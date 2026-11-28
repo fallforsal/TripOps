@@ -69,7 +69,7 @@ export function BookToursPage({
   const [savedFilters] = useState<SavedBookToursState | null>(() => getSavedBookToursState());
 
   const hasExplicitInitialSearch = Boolean(
-    initialSearch?.destination || initialSearch?.guests || initialSearch?.departureDate || initialSearch?.travelStyle
+    initialSearch?.destination || initialSearch?.provinceCode || initialSearch?.guests || initialSearch?.departureDate || initialSearch?.travelStyle
   );
 
   const [searchTerm, setSearchTerm] = useState<string>(() => {
@@ -85,7 +85,7 @@ export function BookToursPage({
     return savedFilters?.searchDeparture ?? initialSearch?.departureDate ?? "";
   });
   const [selectedDestination, setSelectedDestination] = useState<string>(
-    () => (hasExplicitInitialSearch ? "all" : savedFilters?.selectedDestination ?? "all")
+    () => (hasExplicitInitialSearch ? initialSearch?.provinceCode || "all" : savedFilters?.selectedDestination ?? "all")
   );
   const [selectedStyle, setSelectedStyle] = useState<string>(() =>
     hasExplicitInitialSearch ? initialSearch?.travelStyle || "all" : savedFilters?.selectedStyle ?? "all"
@@ -108,15 +108,15 @@ export function BookToursPage({
 
   // Sync when user executes a new search from elsewhere (e.g., header search or home search)
   useEffect(() => {
-    if (initialSearch && (initialSearch.destination || initialSearch.guests || initialSearch.departureDate || initialSearch.travelStyle)) {
+    if (initialSearch && (initialSearch.destination || initialSearch.provinceCode || initialSearch.guests || initialSearch.departureDate || initialSearch.travelStyle)) {
       setSearchTerm(initialSearch.destination || "");
       setSelectedStyle(initialSearch.travelStyle || "all");
       setSearchGuests(initialSearch.guests || "");
       setSearchDeparture(initialSearch.departureDate || "");
-      setSelectedDestination("all");
+      setSelectedDestination(initialSearch.provinceCode || "all");
       setCurrentPage(1);
     }
-  }, [initialSearch?.destination, initialSearch?.guests, initialSearch?.departureDate, initialSearch?.travelStyle]);
+  }, [initialSearch?.destination, initialSearch?.provinceCode, initialSearch?.guests, initialSearch?.departureDate, initialSearch?.travelStyle]);
 
   // Persist current filters & pagination to sessionStorage
   useEffect(() => {

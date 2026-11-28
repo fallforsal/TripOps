@@ -34,7 +34,10 @@ import { HomeTourCard } from "@/app/components/customer/HomeTourCard";
 import {
   heroImage,
   homeDestinations,
+  homeTourImage,
 } from "@/app/components/customer/homepage-media";
+import { currentProvinceCode, getProvinceByCode } from "@/app/data/vietnamProvinces";
+import { http } from "@/app/lib/http";
 import type { TourSearchCriteria } from "@/app/components/customer/tour-search";
 import "@/styles/customer-home.css";
 import { DestinationCombobox } from "@/app/components/common/DestinationCombobox";
@@ -91,6 +94,17 @@ export function HomePage({
   const [videoLoaded, setVideoLoaded] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [bookingRank, setBookingRank] = useState<{ provinceCode: string; bookingCount: number }[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    http<{ provinceCode: string; bookingCount: number }[]>("/tours/popular-destinations?limit=12")
+      .then((items) => active && setBookingRank(Array.isArray(items) ? items : []))
+      .catch(() => undefined); // Không có thống kê thì dùng 6 điểm mặc định
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     // Check system prefers-reduced-motion: if active, never download/play video
@@ -129,21 +143,61 @@ export function HomePage({
 
   const featuredTours = publicTours.slice(0, 6);
 
-  const destinations = homeDestinations.filter((place) =>
-    publicTours.some((tour) =>
-      tour.destination?.toLowerCase().includes(place.name.toLowerCase()) ||
-      place.name.toLowerCase().includes(tour.destination?.toLowerCase()),
-    ),
-  );
+  // Điểm đến nổi bật: luôn 6 ô.
+  // 1) Ưu tiên tỉnh/thành có nhiều lượt đặt tour nhất (thống kê từ backend).
+  // 2) Chưa đủ 6 (hoặc chưa có booking) thì lấp bằng 6 điểm đến mặc định có ảnh riêng
+  //    (ưu tiên điểm đang có tour), rồi tới tỉnh khác đang có nhiều tour.
+  const destinations = (() => {
+    const toursByProvince = new Map<string, Tour[]>();
+    for (const tour of publicTours) {
+      for (const code of new Set((tour.provinceCodes || []).map(currentProvinceCode))) {
+        if (!code) continue;
+        toursByProvince.set(code, [...(toursByProvince.get(code) || []), tour]);
+      }
+    }
+    const bookingsByProvince = new Map<string, number>();
+    for (const item of bookingRank) {
+      const code = currentProvinceCode(item.provinceCode);
+      bookingsByProvince.set(code, (bookingsByProvince.get(code) || 0) + item.bookingCount);
+    }
+    const curated = new Map(homeDestinations.map((d) => [d.provinceCode, d]));
+    const toCard = (code: string) => {
+      const place = curated.get(code);
+      const province = getProvinceByCode(code);
+      const tours = toursByProvince.get(code) || [];
+      return {
+        provinceCode: code,
+        name: place?.name ?? province?.name ?? code,
+        image: place?.image ?? (tours[0] ? homeTourImage(tours[0]) : heroImage),
+        description:
+          place?.description ??
+          (province?.popularDestinations.slice(0, 3).join(", ") || tours[0]?.name || ""),
+        region: place?.region ?? province?.region ?? "",
+        tourCount: tours.length,
+        bookingCount: bookingsByProvince.get(code) || 0,
+      };
+    };
+    const order: string[] = [];
+    const add = (code: string) => {
+      if (code && !order.includes(code) && order.length < 6) order.push(code);
+    };
+    // 1) Nơi được đặt nhiều nhất (chỉ lấy nơi đang có tour để bấm vào có kết quả)
+    [...bookingsByProvince.entries()]
+      .filter(([code, count]) => count > 0 && toursByProvince.has(code))
+      .sort((a, b) => b[1] - a[1])
+      .forEach(([code]) => add(code));
+    // 2) 6 điểm đến mặc định đang có tour
+    homeDestinations.forEach((d) => toursByProvince.has(d.provinceCode) && add(d.provinceCode));
+    // 3) Tỉnh khác đang có nhiều tour
+    [...toursByProvince.entries()]
+      .sort((a, b) => b[1].length - a[1].length)
+      .forEach(([code]) => add(code));
+    // 4) Cuối cùng: điểm mặc định dù chưa có tour
+    homeDestinations.forEach((d) => add(d.provinceCode));
+    return order.map(toCard);
+  })();
 
-  const quickDestinations = [
-    "Ninh Bình",
-    "Sapa",
-    "Đà Nẵng",
-    "Phú Quốc",
-    "Đà Lạt",
-    "Nha Trang",
-  ];
+  const quickDestinations = destinations.slice(0, 6);
 
   const travelThemes = [
     {
@@ -176,9 +230,10 @@ export function HomePage({
     },
   ];
 
-  function search(place = destination, travelStyle?: string) {
+  function search(place = destination, travelStyle?: string, provinceCode?: string) {
     const criteria: TourSearchCriteria = {
       destination: place.trim(),
+      provinceCode,
       travelStyle,
       departureDate: departureDate, // giữ nguyên định dạng yyyy-MM-dd gửi API
       guests,
@@ -365,12 +420,12 @@ export function HomePage({
               <span className="text-white/80 font-medium">Gợi ý phổ biến:</span>
               {quickDestinations.map((place) => (
                 <button
-                  key={place}
+                  key={place.provinceCode}
                   type="button"
-                  onClick={() => search(place)}
+                  onClick={() => search("", undefined, place.provinceCode)}
                   className="px-2.5 py-1 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-sm border border-white/20 text-white text-[11px] font-medium transition-colors cursor-pointer"
                 >
-                  {place}
+                  {place.name}
                 </button>
               ))}
             </div>
@@ -419,8 +474,8 @@ export function HomePage({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {destinations.map((place) => (
               <button
-                key={place.name}
-                onClick={() => search(place.name)}
+                key={place.provinceCode}
+                onClick={() => search("", undefined, place.provinceCode)}
                 className="group relative rounded-[12px] overflow-hidden text-left bg-white border border-[#E5EAE7] hover:border-slate-300 shadow-xs hover:shadow-md transition-all cursor-pointer aspect-[4/3] flex flex-col justify-end p-5"
                 aria-label={`Khám phá tour tại ${place.name}`}
               >
@@ -449,7 +504,11 @@ export function HomePage({
                     </span>
                   </div>
                   <p className="text-xs text-slate-200/90 mt-1 line-clamp-1">
-                    {place.description}
+                    {place.bookingCount > 0
+                      ? `${place.bookingCount} lượt đặt · ${place.tourCount} tour`
+                      : place.tourCount > 0
+                        ? `${place.tourCount} tour · ${place.description}`
+                        : place.description}
                   </p>
                 </div>
               </button>
