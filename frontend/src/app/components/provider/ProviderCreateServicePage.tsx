@@ -34,6 +34,7 @@ import {
 import { Button } from "@/app/components/ui/button";
 import { Badge } from "@/app/components/ui/badge";
 import { GoogleMapLocationPicker } from "./GoogleMapLocationPicker";
+import { SearchableCombobox } from "@/app/components/common/SearchableCombobox";
 import { ProviderServiceDetailPage } from "./ProviderServiceDetailPage";
 import { useAdministrativeAddress } from "@/app/hooks/useAdministrativeAddress";
 import { validServiceAddress } from "@/app/lib/administrativeLocations";
@@ -339,6 +340,22 @@ const parseMoneyNumber = (formatted: string): number => {
   return clean ? parseInt(clean, 10) : 0;
 };
 
+const parseHotelHours = (hours: string) => {
+  const time = "([01]?\\d|2[0-3]):([0-5]\\d)";
+  const checkInMatch = hours.match(new RegExp(`(?:Nhận phòng|Check-?in)\\s*:\\s*${time}`, "i"));
+  const checkOutMatch = hours.match(new RegExp(`(?:Trả phòng|Check-?out)\\s*:\\s*${time}`, "i"));
+  const normalize = (match: RegExpMatchArray | null) => match
+    ? `${match[1].padStart(2, "0")}:${match[2]}` : "";
+  if (checkInMatch || checkOutMatch) {
+    return { checkIn: normalize(checkInMatch), checkOut: normalize(checkOutMatch) };
+  }
+  const times = [...hours.matchAll(new RegExp(time, "g"))];
+  return { checkIn: normalize(times[0] || null), checkOut: normalize(times[1] || null) };
+};
+
+const formatHotelHours = (checkIn: string, checkOut: string) =>
+  `Nhận phòng: ${checkIn} - Trả phòng: ${checkOut}`;
+
 export function ProviderCreateServicePage({
   currentUser,
   onSaveService,
@@ -377,11 +394,20 @@ export function ProviderCreateServicePage({
       initialService?.seats?.toString() ||
       ""
   );
-  const [stars, setStars] = useState(initialService?.stars?.toString() || "4");
+  const [stars, setStars] = useState(initialService ? String(initialService.stars ?? 0) : "4");
   const [description, setDescription] = useState(initialService?.description || "");
   const [operatingHours, setOperatingHours] = useState(
     initialService?.operatingHours || currentConfig.defaultOperatingHours
   );
+  const hotelHours = parseHotelHours(operatingHours);
+  const hasLegacyHotelHours = category === "hotel" && operatingHours.trim() &&
+    !hotelHours.checkIn && !hotelHours.checkOut;
+  const changeHotelHour = (field: "checkIn" | "checkOut", value: string) => {
+    setOperatingHours(formatHotelHours(
+      field === "checkIn" ? value : hotelHours.checkIn,
+      field === "checkOut" ? value : hotelHours.checkOut,
+    ));
+  };
 
   // Policies (stored as string[])
   const normalizePolicies = (raw: any): string[] => {
@@ -423,6 +449,14 @@ export function ProviderCreateServicePage({
   const keepOriginalAddress = !!initialService && !addressChanged;
   const legacyProvince = !!province && !address.provinceLoading && !address.provinceError && !address.selectedProvince;
   const legacyWard = !!ward && !address.wardLoading && !address.wardError && !address.wards.some(w => w.name === ward);
+  const provinceOptions = [
+    ...(legacyProvince ? [{ value: province, label: `${province} (địa chỉ đang lưu)` }] : []),
+    ...address.provinces.map(p => ({ value: p.name, label: p.fullName, keywords: p.name })),
+  ];
+  const wardOptions = [
+    ...(keepOriginalAddress && legacyWard ? [{ value: ward, label: `${ward} (địa chỉ đang lưu)` }] : []),
+    ...address.wards.map(w => ({ value: w.name, label: w.name })),
+  ];
 
   // GPS Map Coordinates
   const [latitude, setLatitude] = useState<number>(
@@ -548,6 +582,12 @@ export function ProviderCreateServicePage({
       return;
     }
 
+    if (category === "hotel" && Boolean(hotelHours.checkIn) !== Boolean(hotelHours.checkOut)) {
+      setSaveError("Vui lòng chọn cả giờ nhận phòng và giờ trả phòng.");
+      setViewMode("form"); setCurrentStep(2);
+      return;
+    }
+
     if (!keepOriginalAddress && (address.provinceLoading || address.wardLoading || address.provinceError || address.wardError ||
       !validServiceAddress(address.provinces, province, address.wards, ward))) {
       setSaveError("Vui lòng chọn tỉnh/thành và phường/xã từ danh mục hiện hành. Nếu chưa tải được danh mục, hãy bấm Thử lại.");
@@ -576,7 +616,7 @@ export function ProviderCreateServicePage({
       priceTo: toVal,
       pricePerPerson: fromVal,
       capacity: capacityVal,
-      stars: category === "hotel" ? parseInt(stars) || 4 : undefined,
+      stars: category === "hotel" && stars !== "0" ? Number(stars) : undefined,
       policies,
       amenities,
       location: fullLocation,
@@ -639,7 +679,7 @@ export function ProviderCreateServicePage({
     priceTo: parseMoneyNumber(priceToDisplay) || parseMoneyNumber(priceFromDisplay),
     pricePerPerson: parseMoneyNumber(priceFromDisplay),
     capacity: parseInt(capacity) || 0,
-    stars: category === "hotel" ? parseInt(stars) || 4 : undefined,
+    stars: category === "hotel" && stars !== "0" ? Number(stars) : undefined,
     policies,
     amenities,
     location: [street, ward, province].filter(Boolean).join(", "),
@@ -899,10 +939,10 @@ export function ProviderCreateServicePage({
                   <div>
                     <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                       <ImageIcon className="w-4 h-4 text-[#075985]" />
-                      Bộ sưu tập hình ảnh & Chọn ảnh đại diện (Thumbnail)
+                      Bộ sưu tập hình ảnh & Chọn ảnh đại diện
                     </h3>
                     <p className="text-sm text-gray-500 mt-1">
-                      Tải lên hình ảnh từ máy tính. Bấm vào nút <strong>"Đặt làm Thumbnail"</strong> hoặc click trực tiếp vào ảnh để chọn làm ảnh bìa chính trên sàn.
+                      Tải lên hình ảnh từ máy tính.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1071,7 +1111,7 @@ export function ProviderCreateServicePage({
                   {/* Tên cơ sở / Dịch vụ */}
                   <div className="md:col-span-2 lg:col-span-3">
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                      Tên dịch vụ / Cơ sở đăng tải *
+                      Tên dịch vụ / Cơ sở đăng tải <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
@@ -1086,7 +1126,7 @@ export function ProviderCreateServicePage({
                   {/* Phân loại chi tiết (subCategory) */}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                      Phân loại chi tiết *
+                      Phân loại chi tiết <span className="text-red-500">*</span>
                     </label>
                     <select
                       value={subCategory}
@@ -1104,7 +1144,7 @@ export function ProviderCreateServicePage({
                   {/* Sức chứa / Quy mô (capacity) */}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                      {currentConfig.capacityLabel} *
+                      {currentConfig.capacityLabel} <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <input
@@ -1126,40 +1166,52 @@ export function ProviderCreateServicePage({
                   {category === "hotel" && (
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                        Xếp hạng sao
+                        Số sao
                       </label>
                       <select
                         value={stars}
                         onChange={(e) => setStars(e.target.value)}
                         className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white"
                       >
-                        <option value="5">5 Sao ⭐⭐⭐⭐⭐ (Sang trọng quốc tế)</option>
-                        <option value="4">4 Sao ⭐⭐⭐⭐ (Cao cấp)</option>
-                        <option value="3">3 Sao ⭐⭐⭐ (Tiêu chuẩn)</option>
-                        <option value="2">2 Sao ⭐⭐ (Kinh tế)</option>
-                        <option value="1">1 Sao ⭐</option>
-                        <option value="0">Tiêu chuẩn du lịch (Chưa xếp sao)</option>
+                        <option value="0">Tiêu chuẩn du lịch</option>
+                        <option value="1">1 sao</option>
+                        <option value="2">2 sao</option>
+                        <option value="3">3 sao</option>
+                        <option value="4">4 sao</option>
+                        <option value="5">5 sao</option>
                       </select>
                     </div>
                   )}
 
                   {/* Khung giờ hoạt động / đón khách (operating_hours) */}
                   <div className={category === "hotel" ? "md:col-span-2 lg:col-span-3" : ""}>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1.5 flex items-center gap-1.5">
+                    <div className="text-xs font-semibold text-gray-700 mb-1.5 flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5 text-blue-600" />
                       {category === "hotel" ? "Khung giờ nhận / trả phòng" : "Khung giờ hoạt động & đón khách"}
-                    </label>
-                    <input
-                      type="text"
-                      value={operatingHours}
-                      onChange={(e) => setOperatingHours(e.target.value)}
-                      placeholder={
-                        category === "hotel"
-                          ? "VD: Nhận phòng: 14:00 - Trả phòng: 12:00"
-                          : "VD: 07:30 - 22:00 hàng ngày"
-                      }
-                      className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white"
-                    />
+                    </div>
+                    {category === "hotel" ? (
+                      <>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label htmlFor="hotel-check-in" className="block text-xs text-gray-600 mb-1">Giờ nhận phòng</label>
+                            <input id="hotel-check-in" type="time" value={hotelHours.checkIn}
+                              onChange={(e) => changeHotelHour("checkIn", e.target.value)}
+                              className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white" />
+                          </div>
+                          <div>
+                            <label htmlFor="hotel-check-out" className="block text-xs text-gray-600 mb-1">Giờ trả phòng</label>
+                            <input id="hotel-check-out" type="time" value={hotelHours.checkOut}
+                              onChange={(e) => changeHotelHour("checkOut", e.target.value)}
+                              className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white" />
+                          </div>
+                        </div>
+                        {hasLegacyHotelHours && <p className="mt-2 text-xs text-gray-500">Giờ đã lưu: {operatingHours}. Chọn lại giờ để cập nhật.</p>}
+                      </>
+                    ) : (
+                      <input type="text" value={operatingHours} onChange={(e) => setOperatingHours(e.target.value)}
+                        placeholder="VD: 07:30 - 22:00 hàng ngày"
+                        className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white" />
+                    )}
                   </div>
 
                   {/* Mô tả giới thiệu */}
@@ -1204,7 +1256,7 @@ export function ProviderCreateServicePage({
                   {/* Mức giá từ */}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                      Mức giá từ (Tối thiểu / {category === "hotel" ? "phòng" : "người"}) *
+                      Mức giá từ (Tối thiểu / {category === "hotel" ? "phòng" : "người"}) <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <input
@@ -1507,49 +1559,32 @@ export function ProviderCreateServicePage({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label htmlFor="service-province" className="block text-sm font-medium text-gray-700 mb-1.5">
-                      Tỉnh / Thành phố *
+                      Tỉnh / Thành phố <span className="text-red-500">*</span>
                     </label>
-                    <select
+                    <SearchableCombobox
                       id="service-province"
+                      options={provinceOptions}
                       value={address.selectedProvince?.name || province}
-                      disabled={saving || address.provinceLoading}
-                      aria-busy={address.provinceLoading}
-                      onChange={(e) => { setProvince(e.target.value); setWard(""); setAddressChanged(true); }}
-                      className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white font-medium"
-                      required
-                    >
-                      <option value="">{address.provinceLoading ? "Đang tải tỉnh/thành..." : "Chọn tỉnh/thành"}</option>
-                      {keepOriginalAddress && province && !address.selectedProvince && <option value={province}>{province} (địa chỉ đang lưu)</option>}
-                      {address.provinces.map((p) => (
-                        <option key={p.code} value={p.name}>
-                          {p.fullName}
-                        </option>
-                      ))}
-                    </select>
+                      disabled={saving}
+                      loading={address.provinceLoading}
+                      onChange={(value) => { setProvince(value); setWard(""); setAddressChanged(true); }}
+                      placeholder="Gõ để tìm tỉnh/thành phố"
+                    />
                   </div>
 
                   <div>
                     <label htmlFor="service-ward" className="block text-sm font-medium text-gray-700 mb-1.5">
-                      Phường / Xã *
+                      Phường / Xã <span className="text-red-500">*</span>
                     </label>
-                    <select
+                    <SearchableCombobox
                       id="service-ward"
+                      options={wardOptions}
                       value={ward}
-                      disabled={saving || address.provinceLoading || address.wardLoading || !address.selectedProvince || !!address.wardError}
-                      aria-busy={address.wardLoading}
-                      onChange={(e) => { setWard(e.target.value); setAddressChanged(true); }}
-                      className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white font-medium"
-                      required
-                    >
-                      <option value="">{address.wardLoading ? "Đang tải phường/xã..." : "Chọn phường/xã"}</option>
-                      {keepOriginalAddress && ward && !address.wards.some(w => w.name === ward) &&
-                        <option value={ward}>{ward} (địa chỉ đang lưu)</option>}
-                      {address.wards.map((w) => (
-                        <option key={w.code} value={w.name}>
-                          {w.name}
-                        </option>
-                      ))}
-                    </select>
+                      disabled={saving || address.provinceLoading || !address.selectedProvince || !!address.wardError}
+                      loading={address.wardLoading}
+                      onChange={(value) => { setWard(value); setAddressChanged(true); }}
+                      placeholder="Gõ để tìm phường/xã"
+                    />
                   </div>
 
                   {(address.provinceError || address.wardError) && <div role="alert" className="sm:col-span-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
