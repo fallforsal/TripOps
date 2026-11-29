@@ -8,6 +8,8 @@
   <ItemGroup>
     <!-- Tạo PDF hợp đồng lữ hành. Giấy phép Community (miễn phí cho đồ án/doanh nghiệp nhỏ). -->
     <PackageReference Include="QuestPDF" Version="2025.7.4" />
+    <!-- Gửi email SMTP (hỗ trợ AUTH PLAIN/LOGIN, STARTTLS/SSL); thay System.Net.Mail.SmtpClient đã lỗi thời. -->
+    <PackageReference Include="MailKit" Version="4.17.0" />
   </ItemGroup>
 
   <PropertyGroup>
