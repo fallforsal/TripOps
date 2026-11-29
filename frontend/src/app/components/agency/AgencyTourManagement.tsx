@@ -1026,8 +1026,8 @@ export function AgencyTourManagement({
                 type="button"
                 onClick={() => setCurrentPage(page)}
                 className={`w-8 h-8 rounded-lg font-semibold border transition-colors ${page === safePage
-                  ? "bg-[#075985] text-white border-[#075985]"
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                    ? "bg-[#075985] text-white border-[#075985]"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                   }`}
               >
                 {page}
@@ -1248,21 +1248,6 @@ export function TourFormPage(props: TourFormPageProps) {
     adminId: "",
     createdAt: "",
   };
-  // Bản nháp khi TẠO TOUR MỚI (tour công khai): lưu tạm trên trình duyệt, chuyển sang trang khác rồi quay lại không mất dữ liệu.
-  const isNewPublicTour = !props.tour && !props.initialTour && !props.customRequest && !props.customRequestData
-    && !props.isCustomTour && !props.isCustomDesign && !props.customerMode;
-  const draftKey = isNewPublicTour ? `tripops:new-tour-draft:${company.id}` : null;
-  const [restoredDraft] = useState<{ tour: Partial<Tour>; savedAt: string } | null>(() => {
-    if (!draftKey) return null;
-    try {
-      const raw = localStorage.getItem(draftKey);
-      const parsed = raw ? JSON.parse(raw) : null;
-      return parsed?.tour ? parsed : null;
-    } catch {
-      return null;
-    }
-  });
-  if (!tour && restoredDraft) tour = restoredDraft.tour as Tour;
   if (ownershipCollaboration && tour?.agencyPricing) {
     const own = tour.agencyPricing.find(p => p.agencyId === company.id)?.tiers || [];
     const leadId = tour.coHosts?.find(h => h.role === "lead")?.companyId || tour.companyId;
@@ -3033,42 +3018,6 @@ export function TourFormPage(props: TourFormPageProps) {
     `${(company?.name || "CÔNG TY LỮ HÀNH").toUpperCase()} KÍNH CHÚC QUÝ KHÁCH MỘT CHUYẾN ĐI THÚ VỊ VÀ Ý NGHĨA!`,
   );
 
-  // Tự lưu nháp tour mới sau mỗi thay đổi (trễ 600ms). Ảnh chưa tải lên (blob:) không lưu được nên bỏ qua.
-  useEffect(() => {
-    if (!draftKey) return;
-    const timer = window.setTimeout(() => {
-      try {
-        const keptImages = images.filter((url) => url && !url.startsWith("blob:"));
-        const draft: Partial<Tour> = {
-          status: "draft", visibility: "hidden", companyId: company.id,
-          tourCode, name, destination, provinceCodes, travelStyle: travelStyle || null,
-          duration, numberOfDays, numberOfNights, price,
-          images: keptImages, image: keptImages[0] || "",
-          operationPeriod, departureLocation, departureCity: departureLocation,
-          minGuests, maxGuests, description,
-          ownedHighlights: highlightItems, highlights: highlightItems.map((h) => h.text),
-          hotels, itinerary, priceTable,
-          ownedInclusions: inclusionItems, inclusions: inclusionItems.map((x) => x.text),
-          ownedExclusions: exclusionItems, exclusions: exclusionItems.map((x) => x.text),
-          ownedRegulations: regulationItems, regulations: regulationItems.map((x) => x.text),
-          companyNote,
-        };
-        localStorage.setItem(draftKey, JSON.stringify({ tour: draft, savedAt: new Date().toISOString() }));
-      } catch {
-        // Hết dung lượng hoặc trình duyệt chặn lưu: bỏ qua, không ảnh hưởng việc tạo tour.
-      }
-    }, 600);
-    return () => window.clearTimeout(timer);
-  }, [draftKey, tourCode, name, destination, provinceCodes, travelStyle, duration, numberOfDays, numberOfNights, price,
-    images, operationPeriod, departureLocation, minGuests, maxGuests, description, highlightItems, hotels, itinerary,
-    priceTable, inclusionItems, exclusionItems, regulationItems, companyNote]);
-
-  const discardDraft = () => {
-    if (draftKey) {
-      try { localStorage.removeItem(draftKey); } catch { /* bỏ qua */ }
-    }
-  };
-
   const [newInclusion, setNewInclusion] = useState("");
   const [newExclusion, setNewExclusion] = useState("");
   const [newRegulation, setNewRegulation] = useState("");
@@ -3498,7 +3447,6 @@ export function TourFormPage(props: TourFormPageProps) {
     setSaveError("");
     try {
       await onSubmit(tourData);
-      discardDraft();
       onBack();
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : "Không thể lưu tour");
@@ -3590,14 +3538,14 @@ export function TourFormPage(props: TourFormPageProps) {
                   ? tour
                     ? `Chỉnh sửa Tour Theo Yêu Cầu: ${tour.name} (v${tour.version || 1})`
                     : "Thiết Kế Tour Riêng Theo Yêu Cầu Của Khách"
-                  : tour && !isNewPublicTour
+                  : tour
                     ? `Chỉnh sửa Tour: ${tour.name}`
                     : "Thiết kế & Tạo Tour Du lịch Mới"}
               </h1>
               <p className="text-xs text-gray-500">
                 {isCustom
                   ? `Mã tour: ${tour?.tourCode || "TC-NEW"} · Khách hàng: ${customRequest?.customerName || customRequest?.contactName || tour?.targetCustomerName || "Khách đặt riêng"}`
-                  : tour && !isNewPublicTour
+                  : tour
                     ? `Mã tour: ${tourCode || suggestTourCode(destination, numberOfDays)} · Cập nhật thông tin chi tiết`
                     : "Cấu hình đầy đủ thông tin, hình ảnh, chỗ ở, chỗ ăn, lộ trình chi tiết và bảng giá"}
               </p>
@@ -3869,7 +3817,9 @@ export function TourFormPage(props: TourFormPageProps) {
                       <option key={s.code} value={s.code}>{s.label}</option>
                     ))}
                   </select>
-
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Tour sẽ hiện khi khách bấm thẻ phong cách tương ứng ở trang chủ.
+                  </p>
                 </div>
               )}
 
@@ -4013,7 +3963,9 @@ export function TourFormPage(props: TourFormPageProps) {
                     </div>
                   )}
 
-
+                  <p className="text-[11px] text-gray-500">
+                    Dùng để tìm tour theo địa bàn và gợi ý agency đồng tổ chức
+                  </p>
                   {provinceFieldError && (
                     <p
                       role="alert"
@@ -4744,8 +4696,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                         return (
                                           <div
                                             className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${isJustAdded
-                                              ? "tripops-card-flash-anim "
-                                              : ""
+                                                ? "tripops-card-flash-anim "
+                                                : ""
                                               }${isCardSelected
                                                 ? "border-[#075985] bg-sky-50/50 ring-2 ring-[#075985]/30 shadow-md"
                                                 : isCustomHotel
@@ -4822,8 +4774,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                               <div className="flex-1 min-w-0">
                                                 <span
                                                   className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${isCustomHotel
-                                                    ? "text-sky-700 bg-sky-100"
-                                                    : "text-sky-700 bg-sky-100"
+                                                      ? "text-sky-700 bg-sky-100"
+                                                      : "text-sky-700 bg-sky-100"
                                                     }`}
                                                 >
                                                   {isCustomHotel
@@ -4933,8 +4885,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                         <div
                                           key={alt.id || aIdx}
                                           className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${isJustAdded
-                                            ? "tripops-card-flash-anim "
-                                            : ""
+                                              ? "tripops-card-flash-anim "
+                                              : ""
                                             }${isCardSelected
                                               ? "border-[#075985] bg-sky-50/50 ring-2 ring-[#075985]/30 shadow-md"
                                               : isCustomHotel
@@ -4963,8 +4915,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                               />
                                               <span
                                                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 shadow-2xs ${isCustomHotel
-                                                  ? "bg-sky-100 text-sky-900 border-sky-300"
-                                                  : "bg-slate-100 text-slate-700 border-slate-300"
+                                                    ? "bg-sky-100 text-sky-900 border-sky-300"
+                                                    : "bg-slate-100 text-slate-700 border-slate-300"
                                                   }`}
                                               >
                                                 Phương án thay thế (Option{" "}
@@ -5017,8 +4969,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                             <div className="flex-1 min-w-0">
                                               <span
                                                 className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${isCustomHotel
-                                                  ? "text-sky-700 bg-sky-100"
-                                                  : "text-sky-700 bg-sky-100"
+                                                    ? "text-sky-700 bg-sky-100"
+                                                    : "text-sky-700 bg-sky-100"
                                                   }`}
                                               >
                                                 {isCustomHotel
@@ -6477,8 +6429,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                                             return (
                                                               <div
                                                                 className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${isJustAdded
-                                                                  ? "tripops-card-flash-anim "
-                                                                  : ""
+                                                                    ? "tripops-card-flash-anim "
+                                                                    : ""
                                                                   }${isCardSelected
                                                                     ? "border-[#075985] bg-sky-50/50 ring-2 ring-[#075985]/30 shadow-md"
                                                                     : isCustomMeal
@@ -6577,8 +6529,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                   <div className="flex-1 min-w-0">
                                                                     <span
                                                                       className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${isCustomMeal
-                                                                        ? "text-sky-700 bg-sky-100"
-                                                                        : "text-[#075985] bg-[#F0F9FF]"
+                                                                          ? "text-sky-700 bg-sky-100"
+                                                                          : "text-[#075985] bg-[#F0F9FF]"
                                                                         }`}
                                                                     >
                                                                       {isCustomMeal
@@ -6696,8 +6648,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                   alt.id || aIdx
                                                                 }
                                                                 className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${isJustAdded
-                                                                  ? "tripops-card-flash-anim "
-                                                                  : ""
+                                                                    ? "tripops-card-flash-anim "
+                                                                    : ""
                                                                   }${isCardSelected
                                                                     ? "border-[#075985] bg-sky-50/50 ring-2 ring-[#075985]/30 shadow-md"
                                                                     : isCustomMeal
@@ -6749,8 +6701,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                     />
                                                                     <span
                                                                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 shadow-2xs ${isCustomMeal
-                                                                        ? "bg-sky-100 text-sky-900 border-sky-300"
-                                                                        : "bg-slate-100 text-slate-700 border-slate-300"
+                                                                          ? "bg-sky-100 text-sky-900 border-sky-300"
+                                                                          : "bg-slate-100 text-slate-700 border-slate-300"
                                                                         }`}
                                                                     >
                                                                       Lựa
@@ -6809,8 +6761,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                   <div className="flex-1 min-w-0">
                                                                     <span
                                                                       className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${isCustomMeal
-                                                                        ? "text-sky-700 bg-sky-100"
-                                                                        : "text-[#075985] bg-[#F0F9FF]"
+                                                                          ? "text-sky-700 bg-sky-100"
+                                                                          : "text-[#075985] bg-[#F0F9FF]"
                                                                         }`}
                                                                     >
                                                                       {isCustomMeal

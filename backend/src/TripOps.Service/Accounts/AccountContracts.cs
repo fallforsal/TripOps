@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 namespace TripOps.Service.Accounts;
 public sealed record RegisterRequest(
-    [Required, StringLength(150, MinimumLength = 2)] string Name,
+    [Required(ErrorMessage = "Vui lòng nhập họ tên."), StringLength(150, MinimumLength = 2, ErrorMessage = "Họ tên phải từ 2 đến 150 ký tự.")] string Name,
     [Required, EmailAddress, StringLength(191)] string Email,
     [Required, StringLength(128, MinimumLength = 8)] string Password,
     [Required] string Role, bool AcceptedTerms);
@@ -11,10 +11,10 @@ public sealed record ChangeGuidePasswordRequest(
     [Required] string ConfirmPassword);
 public sealed record RejectRequest([Required, StringLength(2000)] string Reason);
 public sealed record ProfileRequest(
-    [Required, StringLength(255)] string BusinessName,
-    [Required, StringLength(50)] string TaxCode,
-    [Required, StringLength(30)] string Phone,
-    [Required, StringLength(2000)] string BusinessAddress,
+    [Required(ErrorMessage = "Vui lòng điền đầy đủ thông tin."), StringLength(255)] string BusinessName,
+    [Required(ErrorMessage = "Vui lòng điền đầy đủ thông tin."), StringLength(50)] string TaxCode,
+    [Required(ErrorMessage = "Vui lòng điền đầy đủ thông tin."), StringLength(30)] string Phone,
+    [Required(ErrorMessage = "Vui lòng điền đầy đủ thông tin."), StringLength(2000)] string BusinessAddress,
     [StringLength(5000)] string? Description);
 public sealed record ProfileDto(int Id, string UserId, string? BusinessName, string? TaxCode,
     string? BusinessAddress, string? BusinessLicenseUrl, string? Description, string Status,
