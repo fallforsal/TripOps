@@ -1,13 +1,14 @@
-using System.Net;
-using System.Net.Mail;
+using MailKit.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using MimeKit;
+using MimeKit.Text;
 
 namespace TripOps.Service.Notifications;
 
 /// <summary>
-/// Cấu hình SMTP gửi email (OTP ký hợp đồng...). Mật khẩu đặt bằng user-secrets (Smtp:Password), không ghi vào Git.
-/// Ví dụ Gmail: Host smtp.gmail.com, Port 587, EnableSsl true, mật khẩu ứng dụng (App Password).
+/// Cấu hình SMTP gửi email (OTP ký hợp đồng...). Mật khẩu đặt bằng user-secrets/biến môi trường (Smtp:Password), không ghi vào Git.
+/// Ví dụ: Host mail.tripops.online hoặc smtp.gmail.com, Port 587 (STARTTLS) hoặc 465 (SSL), EnableSsl true.
 /// </summary>
 public sealed class SmtpOptions
 {
@@ -37,7 +38,11 @@ public sealed class SmtpOptions
     }
 }
 
-/// <summary>Gửi email qua SMTP. Lớp ảo để test thay bằng bản giả.</summary>
+/// <summary>
+/// Gửi email qua SMTP bằng MailKit. Không dùng System.Net.Mail.SmtpClient vì lớp đó chỉ đăng nhập bằng
+/// AUTH LOGIN/NTLM, máy chủ chỉ hỗ trợ AUTH PLAIN (như OxMail) sẽ trả "5.7.0 Authentication required".
+/// Lỗi gửi được bọc thành System.Net.Mail.SmtpException để nơi gọi xử lý như cũ. Lớp ảo để test thay bằng bản giả.
+/// </summary>
 public class EmailSender(SmtpOptions options, ILogger<EmailSender> logger)
 {
     public virtual bool IsConfigured => options.IsConfigured;
@@ -45,25 +50,28 @@ public class EmailSender(SmtpOptions options, ILogger<EmailSender> logger)
     public virtual async Task Send(string to, string subject, string htmlBody, CancellationToken ct)
     {
         if (!options.IsConfigured) throw new InvalidOperationException("Chưa cấu hình SMTP.");
-        using var message = new MailMessage
-        {
-            From = new MailAddress(options.FromAddress, options.FromName),
-            Subject = subject,
-            Body = htmlBody,
-            IsBodyHtml = true
-        };
-        message.To.Add(to);
-        using var client = new SmtpClient(options.Host, options.Port) { EnableSsl = options.EnableSsl };
-        if (!string.IsNullOrEmpty(options.UserName))
-            client.Credentials = new NetworkCredential(options.UserName, options.Password);
+        using var message = new MimeMessage();
+        message.From.Add(new MailboxAddress(options.FromName, options.FromAddress));
+        message.To.Add(MailboxAddress.Parse(to));
+        message.Subject = subject;
+        message.Body = new TextPart(TextFormat.Html) { Text = htmlBody };
+
+        var security = !options.EnableSsl
+            ? SecureSocketOptions.None
+            : options.Port == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls;
+        using var client = new MailKit.Net.Smtp.SmtpClient { Timeout = 30_000 };
         try
         {
-            await client.SendMailAsync(message, ct);
+            await client.ConnectAsync(options.Host, options.Port, security, ct);
+            if (!string.IsNullOrEmpty(options.UserName))
+                await client.AuthenticateAsync(options.UserName, options.Password, ct);
+            await client.SendAsync(message, ct);
+            await client.DisconnectAsync(true, ct);
         }
-        catch (Exception exception) when (exception is SmtpException or InvalidOperationException)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogWarning(exception, "Sending email failed");
-            throw;
+            throw new System.Net.Mail.SmtpException("Không gửi được email.", exception);
         }
     }
 }

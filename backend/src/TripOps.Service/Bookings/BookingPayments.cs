@@ -152,7 +152,7 @@ public sealed partial class BookingService
                 "failed" => "Giao dịch không thành công.",
                 _ => "Chưa có giao dịch payOS nào cho đơn này."
             };
-        return new PaymentSyncResultDto(outcome, message, ToDto(booking, booking.Tour?.Name, booking.Tour?.AgencyId, booking.Tour?.Agency?.Name));
+        return new PaymentSyncResultDto(outcome, message, ToDto(booking, booking.Tour?.Name, booking.Tour?.AgencyId, booking.Tour?.Agency?.BusinessProfile?.BusinessName ?? booking.Tour?.Agency?.Name));
     }
 
     /// <summary>Webhook payOS (đã kiểm tra chữ ký ở gateway). Dùng chung xử lý với tra cứu nên không cộng tiền hai lần.</summary>
