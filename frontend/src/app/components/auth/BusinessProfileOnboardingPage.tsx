@@ -151,7 +151,7 @@ export function BusinessProfileOnboardingPage({
     <div className="min-h-screen bg-gradient-to-b from-[#F0F9FF] via-slate-50 to-white text-[#0F172A] font-sans antialiased flex flex-col justify-between">
       {/* TOP MINIMAL NAVBAR */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
           {/* Logo & Brand */}
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#075985] text-white flex items-center justify-center shadow-xs">
@@ -197,7 +197,7 @@ export function BusinessProfileOnboardingPage({
       </header>
 
       {/* MAIN CONTAINER */}
-      <main className="max-w-4xl w-full mx-auto px-4 sm:px-6 py-8 flex-1">
+      <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 flex-1">
         <button
           className="mb-4 text-sm text-blue-700"
           onClick={() =>
@@ -313,7 +313,14 @@ export function BusinessProfileOnboardingPage({
                     hidden
                     onChange={(e) => {
                       const f = e.target.files?.[0];
+                      e.target.value = "";
+                      // Chỉ nhận ảnh JPG/PNG (hộp chọn file vẫn cho phép chọn "All files").
+                      if (f && !["image/png", "image/jpeg"].includes(f.type)) {
+                        setErrorMessage("Giấy phép kinh doanh phải là ảnh JPG hoặc PNG.");
+                        return;
+                      }
                       if (f) {
+                        setErrorMessage("");
                         setLicenseFile(f);
                         setLicenseFileUploaded(true);
                         setLicenseFileName(f.name);
@@ -500,7 +507,7 @@ export function BusinessProfileOnboardingPage({
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
-              className="space-y-6 max-w-3xl mx-auto"
+              className="space-y-6 max-w-5xl mx-auto"
             >
               {/* TOP STATUS CARD */}
               <div className="bg-white rounded-3xl border border-amber-200 shadow-sm p-6 sm:p-8 space-y-6 text-center">
@@ -676,7 +683,7 @@ export function BusinessProfileOnboardingPage({
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
-              className="space-y-6 max-w-3xl mx-auto"
+              className="space-y-6 max-w-5xl mx-auto"
             >
               {/* TOP REJECTED CARD */}
               <div className="bg-white rounded-3xl border border-red-200 shadow-md p-6 sm:p-8 space-y-6 text-center">
