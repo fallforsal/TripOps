@@ -292,7 +292,7 @@ public sealed partial class BookingService(BookingRepository repository, Account
         await EnsureMealCheckinStopsAsync(booking, ct);
 
         var snapshots = await quotations.SelectionSnapshots(id, ct);
-        var dto=await quotations.AllianceDetails(booking,ToDto(booking, booking.Tour?.Name, booking.Tour?.AgencyId, booking.Tour?.Agency?.Name, snapshots),isAgency||isAdmin,ct);
+        var dto=await quotations.AllianceDetails(booking,ToDto(booking, booking.Tour?.Name, booking.Tour?.AgencyId, booking.Tour?.Agency?.BusinessProfile?.BusinessName ?? booking.Tour?.Agency?.Name, snapshots),isAgency||isAdmin,ct);
         var proofPhotos = booking.Timelines.SelectMany(d => d.Attractions).SelectMany(a => a.Checkins)
             .ToDictionary(c => c.Id, c => (
                 Checkin: (IReadOnlyList<string>)GuideCheckinPhotoRules.Decode(c.PhotoUrl)

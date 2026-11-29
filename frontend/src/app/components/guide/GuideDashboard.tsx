@@ -135,7 +135,7 @@ export function GuideDashboard({
   // Guide Personal Notes (Sổ Tay Ghi Chép Nhanh duy nhất)
   const [freeformNotes, setFreeformNotes] = useState<string>(
     currentSchedule?.personalNotes ||
-      "- Bác tài Nam: 0918.234.567 (Xe 29 chỗ Hyundai Universe 51B-987.65)\n- Khách Lê Thị Thu Thảo say xe, ưu tiên ngồi ghế đầu\n- Bàn ăn trưa Lam Viên Quán: Bàn 2 có 1 khách ăn chay trường\n- Khách sạn Heritage check-in 14:00, nhận 2 phòng đôi + 1 phòng đơn",
+    "- Bác tài Nam: 0918.234.567 (Xe 29 chỗ Hyundai Universe 51B-987.65)\n- Khách Lê Thị Thu Thảo say xe, ưu tiên ngồi ghế đầu\n- Bàn ăn trưa Lam Viên Quán: Bàn 2 có 1 khách ăn chay trường\n- Khách sạn Heritage check-in 14:00, nhận 2 phòng đôi + 1 phòng đơn",
   );
   const [noteSavedNotice, setNoteSavedNotice] = useState<string | null>(null);
 
@@ -327,17 +327,17 @@ export function GuideDashboard({
     const updated = passengers.map((p) =>
       p.id === passengerId
         ? {
-            ...p,
-            departureAttendance: (isPresent
-              ? "present"
-              : "absent") as BookingPassenger["departureAttendance"],
-            departureCheckInTime: isPresent
-              ? new Date().toLocaleTimeString("vi-VN", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
-              : undefined,
-          }
+          ...p,
+          departureAttendance: (isPresent
+            ? "present"
+            : "absent") as BookingPassenger["departureAttendance"],
+          departureCheckInTime: isPresent
+            ? new Date().toLocaleTimeString("vi-VN", {
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+            : undefined,
+        }
         : p,
     );
     setPassengers(updated);
@@ -463,11 +463,10 @@ export function GuideDashboard({
         <div className="flex items-center gap-1">
           <button
             onClick={() => setIsMobileFrame(true)}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${
-              isMobileFrame
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${isMobileFrame
                 ? "bg-indigo-600 text-white shadow-xs"
                 : "text-slate-600 hover:bg-slate-100"
-            }`}
+              }`}
             title="Khung điện thoại chuẩn iPhone"
           >
             <Smartphone className="w-3.5 h-3.5" />
@@ -475,11 +474,10 @@ export function GuideDashboard({
           </button>
           <button
             onClick={() => setIsMobileFrame(false)}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${
-              !isMobileFrame
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors ${!isMobileFrame
                 ? "bg-indigo-600 text-white shadow-xs"
                 : "text-slate-600 hover:bg-slate-100"
-            }`}
+              }`}
             title="Mở rộng kích thước đầy đủ"
           >
             <Monitor className="w-3.5 h-3.5" />
@@ -506,11 +504,10 @@ export function GuideDashboard({
 
         {/* Inner Phone Screen */}
         <div
-          className={`bg-slate-50 flex flex-col relative overflow-hidden ${
-            isMobileFrame
+          className={`bg-slate-50 flex flex-col relative overflow-hidden ${isMobileFrame
               ? "h-[740px] rounded-[36px]"
               : "min-h-[750px] rounded-3xl"
-          }`}
+            }`}
         >
           {/* Simulated Mobile Status Bar */}
           <div className="bg-slate-900 text-white px-5 pt-3 pb-2 flex items-center justify-between text-[11px] font-mono shrink-0 select-none">
@@ -600,11 +597,10 @@ export function GuideDashboard({
                 <button
                   type="button"
                   onClick={() => setOperationSubTab("itinerary")}
-                  className={`py-1 rounded-lg text-[11px] font-bold transition-all ${
-                    operationSubTab === "itinerary"
+                  className={`py-1 rounded-lg text-[11px] font-bold transition-all ${operationSubTab === "itinerary"
                       ? "bg-white text-indigo-900 shadow-xs"
                       : "text-blue-100 hover:bg-white/10"
-                  }`}
+                    }`}
                 >
                   📍 Lộ trình
                 </button>
@@ -612,11 +608,10 @@ export function GuideDashboard({
                 <button
                   type="button"
                   onClick={() => setOperationSubTab("rollcall")}
-                  className={`py-1 rounded-lg text-[11px] font-bold transition-all relative ${
-                    operationSubTab === "rollcall"
+                  className={`py-1 rounded-lg text-[11px] font-bold transition-all relative ${operationSubTab === "rollcall"
                       ? "bg-white text-indigo-900 shadow-xs"
                       : "text-blue-100 hover:bg-white/10"
-                  }`}
+                    }`}
                 >
                   👥 Điểm danh
                   {unmarkedCount > 0 && (
@@ -627,11 +622,10 @@ export function GuideDashboard({
                 <button
                   type="button"
                   onClick={() => setOperationSubTab("notes")}
-                  className={`py-1 rounded-lg text-[11px] font-bold transition-all ${
-                    operationSubTab === "notes"
+                  className={`py-1 rounded-lg text-[11px] font-bold transition-all ${operationSubTab === "notes"
                       ? "bg-white text-indigo-900 shadow-xs"
                       : "text-blue-100 hover:bg-white/10"
-                  }`}
+                    }`}
                 >
                   📝 Ghi chú
                 </button>
@@ -639,13 +633,12 @@ export function GuideDashboard({
                 <button
                   type="button"
                   onClick={() => setOperationSubTab("incidents")}
-                  className={`py-1 rounded-lg text-[11px] font-bold transition-all relative ${
-                    operationSubTab === "incidents"
+                  className={`py-1 rounded-lg text-[11px] font-bold transition-all relative ${operationSubTab === "incidents"
                       ? "bg-white text-indigo-900 shadow-xs"
                       : "text-blue-100 hover:bg-white/10"
-                  }`}
+                    }`}
                 >
-                  ⚠️ Sự cố
+                  Sự cố
                   {localIncidents.length > 0 && (
                     <span className="absolute top-0.5 right-1 w-1.5 h-1.5 rounded-full bg-rose-400" />
                   )}
@@ -706,9 +699,8 @@ export function GuideDashboard({
                       (dayName, idx) => (
                         <span
                           key={dayName}
-                          className={`text-[10px] font-bold py-1 ${
-                            idx >= 5 ? "text-amber-600" : "text-slate-500"
-                          }`}
+                          className={`text-[10px] font-bold py-1 ${idx >= 5 ? "text-amber-600" : "text-slate-500"
+                            }`}
                         >
                           {dayName}
                         </span>
@@ -743,17 +735,15 @@ export function GuideDashboard({
                               setSelectedScheduleId(item.schedules[0].id);
                             }
                           }}
-                          className={`h-11 rounded-xl flex flex-col items-center justify-center relative transition-all duration-200 ${
-                            isSelected
+                          className={`h-11 rounded-xl flex flex-col items-center justify-center relative transition-all duration-200 ${isSelected
                               ? "ring-2 ring-indigo-600 ring-offset-1 font-extrabold scale-105 z-10"
                               : ""
-                          } ${
-                            hasTour
+                            } ${hasTour
                               ? "bg-gradient-to-br from-indigo-600 to-blue-600 text-white font-extrabold shadow-xs"
                               : isToday
                                 ? "bg-amber-100 text-amber-900 font-bold border border-amber-300"
                                 : "bg-slate-50 text-slate-700 hover:bg-slate-100"
-                          }`}
+                            }`}
                         >
                           <span className="text-xs">{item.dayNumber}</span>
                           {hasTour && (
@@ -795,11 +785,10 @@ export function GuideDashboard({
                       return (
                         <div
                           key={sch.id}
-                          className={`bg-white rounded-2xl p-3.5 border transition-all shadow-2xs ${
-                            isCurrent
+                          className={`bg-white rounded-2xl p-3.5 border transition-all shadow-2xs ${isCurrent
                               ? "border-indigo-400 ring-1 ring-indigo-200"
                               : "border-slate-200"
-                          }`}
+                            }`}
                         >
                           <div>
                             <div className="flex items-center gap-1.5">
@@ -807,11 +796,10 @@ export function GuideDashboard({
                                 {sch.booking.tour.tourCode || "T-01"}
                               </span>
                               <span
-                                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                                  sch.booking.status === "completed"
+                                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${sch.booking.status === "completed"
                                     ? "bg-slate-100 text-slate-600"
                                     : "bg-emerald-100 text-emerald-800"
-                                }`}
+                                  }`}
                               >
                                 {sch.booking.status === "completed"
                                   ? "Đã hoàn tất"
@@ -880,11 +868,10 @@ export function GuideDashboard({
                           onClick={() => {
                             setSelectedScheduleId(sch.id);
                           }}
-                          className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between text-xs ${
-                            isCurrent
+                          className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between text-xs ${isCurrent
                               ? "bg-indigo-50/70 border-indigo-300 ring-1 ring-indigo-200"
                               : "bg-white border-slate-200 hover:bg-slate-50"
-                          }`}
+                            }`}
                         >
                           <div className="min-w-0 pr-2">
                             <span className="font-bold text-slate-900 block truncate">
@@ -896,11 +883,10 @@ export function GuideDashboard({
                             </span>
                           </div>
                           <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                              isCurrent
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${isCurrent
                                 ? "bg-indigo-600 text-white"
                                 : "bg-slate-100 text-slate-600"
-                            }`}
+                              }`}
                           >
                             {isCurrent ? "Đang chọn" : "Chọn"}
                           </span>
@@ -936,14 +922,13 @@ export function GuideDashboard({
                         <div
                           className="bg-gradient-to-r from-blue-600 to-indigo-600 h-full rounded-full transition-all duration-500"
                           style={{
-                            width: `${
-                              totalLocations > 0
+                            width: `${totalLocations > 0
                                 ? Math.round(
-                                    (completedLocationsCount / totalLocations) *
-                                      100,
-                                  )
+                                  (completedLocationsCount / totalLocations) *
+                                  100,
+                                )
                                 : 0
-                            }%`,
+                              }%`,
                           }}
                         />
                       </div>
@@ -955,11 +940,10 @@ export function GuideDashboard({
                         <button
                           key={d.day}
                           onClick={() => setSelectedDayNumber(d.day)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
-                            d.day === selectedDayNumber
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${d.day === selectedDayNumber
                               ? "bg-indigo-600 text-white shadow-xs"
                               : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
-                          }`}
+                            }`}
                         >
                           Ngày {d.day}
                         </button>
@@ -983,21 +967,19 @@ export function GuideDashboard({
                         return (
                           <div
                             key={loc.id || idx}
-                            className={`bg-white rounded-2xl border p-3.5 shadow-2xs transition-all space-y-2.5 ${
-                              isCheckedIn
+                            className={`bg-white rounded-2xl border p-3.5 shadow-2xs transition-all space-y-2.5 ${isCheckedIn
                                 ? "border-emerald-300 bg-emerald-50/20"
                                 : "border-slate-200"
-                            }`}
+                              }`}
                           >
                             <div className="flex items-center justify-between gap-2.5">
                               {/* Chỉ hiển thị tên địa điểm */}
                               <div className="flex items-center gap-2.5 min-w-0">
                                 <span
-                                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${
-                                    isCheckedIn
+                                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${isCheckedIn
                                       ? "bg-emerald-600 text-white"
                                       : "bg-slate-100 text-slate-700"
-                                  }`}
+                                    }`}
                                 >
                                   {isCheckedIn ? (
                                     <Check className="w-4 h-4" />
@@ -1180,11 +1162,10 @@ export function GuideDashboard({
                         return (
                           <div
                             key={p.id || idx}
-                            className={`bg-white rounded-2xl border p-3 shadow-2xs transition-all space-y-2 ${
-                              isChecked
+                            className={`bg-white rounded-2xl border p-3 shadow-2xs transition-all space-y-2 ${isChecked
                                 ? "border-emerald-300 ring-1 ring-emerald-100 bg-emerald-50/20"
                                 : "border-slate-200"
-                            }`}
+                              }`}
                           >
                             {/* Tên & SĐT bên trái, Checkbox Có mặt bên phải */}
                             <div className="flex items-center justify-between gap-3">
@@ -1220,11 +1201,10 @@ export function GuideDashboard({
                                   className="w-5 h-5 accent-emerald-600 rounded cursor-pointer"
                                 />
                                 <span
-                                  className={`text-xs font-extrabold ${
-                                    isChecked
+                                  className={`text-xs font-extrabold ${isChecked
                                       ? "text-emerald-700"
                                       : "text-slate-500"
-                                  }`}
+                                    }`}
                                 >
                                   {isChecked ? "Có mặt" : "Chưa đến"}
                                 </span>
@@ -1401,18 +1381,16 @@ export function GuideDashboard({
           {/* BOTTOM NAVIGATION BAR: 2 PRIMARY TABS                          */}
           {/* ============================================================== */}
           <div
-            className={`absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 py-1.5 flex items-center justify-around z-30 shadow-lg ${
-              isMobileFrame ? "rounded-b-[36px]" : "rounded-b-3xl"
-            }`}
+            className={`absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 py-1.5 flex items-center justify-around z-30 shadow-lg ${isMobileFrame ? "rounded-b-[36px]" : "rounded-b-3xl"
+              }`}
           >
             {/* TAB 1: LỊCH TOUR */}
             <button
               onClick={() => setActiveTab("calendar")}
-              className={`flex-1 flex flex-col items-center py-1 rounded-xl transition-all ${
-                activeTab === "calendar"
+              className={`flex-1 flex flex-col items-center py-1 rounded-xl transition-all ${activeTab === "calendar"
                   ? "text-indigo-600 font-extrabold scale-105"
                   : "text-slate-400 hover:text-slate-600"
-              }`}
+                }`}
             >
               <CalendarDays className="w-5 h-5" />
               <span className="text-[11px] mt-0.5">Lịch tour</span>
@@ -1423,11 +1401,10 @@ export function GuideDashboard({
               onClick={() => {
                 setActiveTab("operation");
               }}
-              className={`flex-1 flex flex-col items-center py-1 rounded-xl transition-all relative ${
-                activeTab === "operation"
+              className={`flex-1 flex flex-col items-center py-1 rounded-xl transition-all relative ${activeTab === "operation"
                   ? "text-indigo-600 font-extrabold scale-105"
                   : "text-slate-400 hover:text-slate-600"
-              }`}
+                }`}
             >
               <Compass className="w-5 h-5" />
               <span className="text-[11px] mt-0.5">Điều hành tour</span>

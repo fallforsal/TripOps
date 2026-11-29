@@ -73,7 +73,7 @@ const BANK_CODE_MAP: Record<string, string> = {
 };
 
 const REASON_LABELS: Record<RefundReasonType, { label: string; color: string }> = {
-  PRICE_REDUCTION: {label:"Hoàn do giảm giá (tour tiếp tục)",color:"bg-emerald-50 text-emerald-800 border-emerald-200"},
+  PRICE_REDUCTION: { label: "Hoàn do giảm giá (tour tiếp tục)", color: "bg-emerald-50 text-emerald-800 border-emerald-200" },
   CUSTOMER_REQUEST: { label: "Khách đổi kế hoạch", color: "bg-blue-50 text-blue-700 border-blue-200" },
   WEATHER_FORCE_MAJEURE: { label: "Thời tiết / Bất khả kháng", color: "bg-amber-50 text-amber-700 border-amber-200" },
   SERVICE_QUALITY: { label: "Chất lượng dịch vụ", color: "bg-purple-50 text-purple-700 border-purple-200" },
@@ -257,11 +257,10 @@ export function AdminRefundManagement({
         <div className="flex items-center gap-3">
           {payoutAccount && (
             <div
-              className={`p-3 rounded-2xl border shadow-2xs text-[11px] ${
-                payoutAccount.configured && !payoutAccount.error
-                  ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                  : "bg-slate-50 border-slate-200 text-slate-600"
-              }`}
+              className={`p-3 rounded-2xl border shadow-2xs text-[11px] ${payoutAccount.configured && !payoutAccount.error
+                ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                : "bg-slate-50 border-slate-200 text-slate-600"
+                }`}
             >
               <div className="font-medium">Kênh chi hộ payOS</div>
               <div className="text-sm font-black">
@@ -366,20 +365,18 @@ export function AdminRefundManagement({
             <button
               type="button"
               onClick={() => setStatusFilter("ALL")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                statusFilter === "ALL" ? "bg-white text-slate-900 shadow-2xs font-bold" : "text-slate-500"
-              }`}
+              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${statusFilter === "ALL" ? "bg-white text-slate-900 shadow-2xs font-bold" : "text-slate-500"
+                }`}
             >
               Tất cả ({stats.total})
             </button>
             <button
               type="button"
               onClick={() => setStatusFilter("PENDING")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                statusFilter === "PENDING"
-                  ? "bg-amber-500 text-white shadow-2xs font-bold"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${statusFilter === "PENDING"
+                ? "bg-amber-500 text-white shadow-2xs font-bold"
+                : "text-slate-600 hover:text-slate-900"
+                }`}
             >
               <span>Chờ duyệt</span>
               {stats.pending > 0 && (
@@ -391,22 +388,20 @@ export function AdminRefundManagement({
             <button
               type="button"
               onClick={() => setStatusFilter("REVIEWING")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                statusFilter === "REVIEWING"
-                  ? "bg-[#075985] text-white shadow-2xs font-bold"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${statusFilter === "REVIEWING"
+                ? "bg-[#075985] text-white shadow-2xs font-bold"
+                : "text-slate-600 hover:text-slate-900"
+                }`}
             >
               Đang kiểm tra
             </button>
             <button
               type="button"
               onClick={() => setStatusFilter("COMPLETED")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                statusFilter === "COMPLETED"
-                  ? "bg-emerald-600 text-white shadow-2xs font-bold"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${statusFilter === "COMPLETED"
+                ? "bg-emerald-600 text-white shadow-2xs font-bold"
+                : "text-slate-600 hover:text-slate-900"
+                }`}
             >
               Đã hoàn tiền
             </button>
@@ -473,9 +468,8 @@ export function AdminRefundManagement({
                         </div>
                         <div>
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                              REASON_LABELS[item.reason]?.color || "bg-slate-100 text-slate-700"
-                            }`}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${REASON_LABELS[item.reason]?.color || "bg-slate-100 text-slate-700"
+                              }`}
                           >
                             <span>{REASON_LABELS[item.reason]?.label || item.reason}</span>
                           </span>
@@ -497,13 +491,12 @@ export function AdminRefundManagement({
                         </div>
                         <div className="flex items-center gap-2">
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${
-                              item.refundPercentage === 100
-                                ? "bg-emerald-100 text-emerald-800 border-emerald-300"
-                                : item.refundPercentage === 50
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${item.refundPercentage === 100
+                              ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                              : item.refundPercentage === 50
                                 ? "bg-amber-100 text-amber-800 border-amber-300"
                                 : "bg-rose-100 text-rose-800 border-rose-300"
-                            }`}
+                              }`}
                           >
                             Hoàn {item.refundPercentage}%
                           </span>
@@ -737,7 +730,7 @@ export function AdminRefundManagement({
                       </div>
 
                       <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-200 text-slate-600 leading-relaxed text-[11px]">
-                        <strong>{selectedRefund.reason==="PRICE_REDUCTION"?"Khoản giảm đã được duyệt:":"Căn cứ điều khoản hoàn hủy:"}</strong> Yêu cầu gửi lúc{" "}
+                        <strong>{selectedRefund.reason === "PRICE_REDUCTION" ? "Khoản giảm đã được duyệt:" : "Căn cứ điều khoản hoàn hủy:"}</strong> Yêu cầu gửi lúc{" "}
                         {new Date(selectedRefund.createdAt).toLocaleDateString("vi-VN")}. Tỷ lệ khấu trừ được tự động tính
                         toán theo thời gian cách ngày khởi hành ({selectedRefund.refundPercentage}% hoàn trả).
                       </div>
@@ -758,9 +751,8 @@ export function AdminRefundManagement({
                         </span>
                         <div className="mt-1">
                           <span
-                            className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold border ${
-                              REASON_LABELS[selectedRefund.reason]?.color || "bg-slate-100"
-                            }`}
+                            className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold border ${REASON_LABELS[selectedRefund.reason]?.color || "bg-slate-100"
+                              }`}
                           >
                             <span>{REASON_LABELS[selectedRefund.reason]?.label || selectedRefund.reason}</span>
                           </span>
@@ -874,13 +866,11 @@ export function AdminRefundManagement({
 
                         <div className="w-40 h-40 bg-white p-2 rounded-2xl border border-slate-200 shadow-xs mx-auto flex items-center justify-center">
                           <img
-                            src={`https://img.vietqr.io/image/${
-                              BANK_CODE_MAP[selectedRefund.refundBankName] || "VCB"
-                            }-${selectedRefund.refundAccountNumber}-compact2.png?amount=${
-                              selectedRefund.approvedRefundAmount
-                            }&addInfo=${encodeURIComponent(
-                              `Hoan tien ${selectedRefund.bookingCode || selectedRefund.bookingId}`
-                            )}&accountName=${encodeURIComponent(selectedRefund.refundAccountHolder)}`}
+                            src={`https://img.vietqr.io/image/${BANK_CODE_MAP[selectedRefund.refundBankName] || "VCB"
+                              }-${selectedRefund.refundAccountNumber}-compact2.png?amount=${selectedRefund.approvedRefundAmount
+                              }&addInfo=${encodeURIComponent(
+                                `Hoan tien ${selectedRefund.bookingCode || selectedRefund.bookingId}`
+                              )}&accountName=${encodeURIComponent(selectedRefund.refundAccountHolder)}`}
                             alt="VietQR Chuyển tiền"
                             className="w-full h-full object-contain"
                             onError={(e) => {
@@ -977,7 +967,7 @@ export function AdminRefundManagement({
                 <strong>{formatVND(approvingRefund?.refundFee || 0)}</strong>
                 {approvingRefund?.feePercent !== undefined ? ` (${approvingRefund.feePercent}%)` : ""}
               </p>
-              <p>{approvingRefund?.reason==="PRICE_REDUCTION"?"Đây là hoàn tiền do giảm giá. Tour tiếp tục hoạt động, không chuyển sang Đã hủy. Hoàn đúng số tiền đã được chủ trì duyệt.":"Đơn đã hủy khi khách hoặc Agency gửi yêu cầu. Chuyển tiền vào tài khoản trong hồ sơ khách rồi xác nhận bên dưới."}</p>
+              <p>{approvingRefund?.reason === "PRICE_REDUCTION" ? "Đây là hoàn tiền do giảm giá. Tour tiếp tục hoạt động, không chuyển sang Đã hủy. Hoàn đúng số tiền đã được chủ trì duyệt." : "Đơn đã hủy khi khách hoặc Agency gửi yêu cầu. Chuyển tiền vào tài khoản trong hồ sơ khách rồi xác nhận bên dưới."}</p>
             </div>
 
             <div className="space-y-1.5">
@@ -987,9 +977,8 @@ export function AdminRefundManagement({
                   type="button"
                   disabled={!payoutReady || !approvingRefund?.bankBin || !approvingRefund?.refundAccountNumber}
                   onClick={() => setApproveMethod("payout")}
-                  className={`p-2.5 rounded-xl border text-left text-[11px] disabled:opacity-50 disabled:cursor-not-allowed ${
-                    approveMethod === "payout" ? "border-emerald-500 bg-emerald-50 text-emerald-900" : "border-slate-200 bg-white"
-                  }`}
+                  className={`p-2.5 rounded-xl border text-left text-[11px] disabled:opacity-50 disabled:cursor-not-allowed ${approveMethod === "payout" ? "border-emerald-500 bg-emerald-50 text-emerald-900" : "border-slate-200 bg-white"
+                    }`}
                 >
                   <strong className="block">Chi tự động qua payOS</strong>
                   {!payoutReady
@@ -1001,19 +990,14 @@ export function AdminRefundManagement({
                 <button
                   type="button"
                   onClick={() => setApproveMethod("manual")}
-                  className={`p-2.5 rounded-xl border text-left text-[11px] ${
-                    approveMethod === "manual" ? "border-emerald-500 bg-emerald-50 text-emerald-900" : "border-slate-200 bg-white"
-                  }`}
+                  className={`p-2.5 rounded-xl border text-left text-[11px] ${approveMethod === "manual" ? "border-emerald-500 bg-emerald-50 text-emerald-900" : "border-slate-200 bg-white"
+                    }`}
                 >
                   <strong className="block">Đã chuyển khoản tay</strong>
                   Nhập mã giao dịch từ app ngân hàng
                 </button>
               </div>
-              {approveMethod === "payout" && (
-                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
-                  Đây là chuyển tiền thật. Đơn chỉ chuyển sang "Đã hủy" khi payOS báo chuyển thành công; nếu lỗi, yêu cầu quay lại chờ duyệt.
-                </p>
-              )}
+
             </div>
 
             <div className="space-y-1.5">
@@ -1035,7 +1019,7 @@ export function AdminRefundManagement({
             {/* Ô nhập mã giao dịch ngân hàng (chỉ khi chuyển tay) */}
             <div className={`space-y-1.5 ${approveMethod === "payout" ? "hidden" : ""}`}>
               <Label className="text-xs font-bold text-slate-900">
-                Mã giao dịch ngân hàng của khoản hoàn <span className="text-rose-600">(bắt buộc khi số hoàn &gt; 0)</span>
+                Mã giao dịch ngân hàng của khoản hoàn
               </Label>
               <Input
                 value={bankTransCode}
@@ -1044,9 +1028,8 @@ export function AdminRefundManagement({
                   setApprovalError("");
                 }}
                 placeholder="VD: FT26298VCB098877, MBB20261025..."
-                className={`text-xs h-10 font-mono font-bold uppercase ${
-                  approvalError ? "border-rose-500 focus:ring-rose-500" : ""
-                }`}
+                className={`text-xs h-10 font-mono font-bold uppercase ${approvalError ? "border-rose-500 focus:ring-rose-500" : ""
+                  }`}
               />
             </div>
 
@@ -1122,9 +1105,8 @@ export function AdminRefundManagement({
                 }}
                 rows={3}
                 placeholder="Ghi rõ lý do tại sao không thể giải ngân hoàn tiền để thông báo cho khách hàng..."
-                className={`text-xs bg-slate-50 focus:bg-white resize-none ${
-                  rejectError ? "border-rose-500 focus:ring-rose-500" : ""
-                }`}
+                className={`text-xs bg-slate-50 focus:bg-white resize-none ${rejectError ? "border-rose-500 focus:ring-rose-500" : ""
+                  }`}
               />
               {rejectError && <p className="text-[11px] text-rose-600 font-semibold">{rejectError}</p>}
             </div>

@@ -69,6 +69,9 @@ function friendlyNote(text: string): string {
  * Tự động: hệ thống chuyển sau ngày hẹn (mặc định 2 ngày sau khi Agency chủ trì bấm hoàn thành) nếu đủ điều kiện.
  * Thủ công: Admin chuyển qua payOS ngay, hoặc tự chuyển khoản rồi ghi nhận mã giao dịch.
  */
+// Nút "Chạy chuyển tự động ngay" đang ẩn (chuyển tiền thật qua payOS).
+const SHOW_RUN_AUTO_PAYOUT = false;
+
 export function AdminSettlementManagement() {
   const [items, setItems] = useState<SettlementDto[]>([]);
   const [account, setAccount] = useState<PayoutAccountDto | null>(null);
@@ -233,10 +236,12 @@ export function AdminSettlementManagement() {
           <Button variant="outline" onClick={() => void load()} className="h-9 gap-1.5 text-xs">
             <RefreshCw className="w-4 h-4" /> Tải lại
           </Button>
-          <Button onClick={runNow} disabled={running} className="h-9 gap-1.5 text-xs bg-[#075985] hover:bg-[#0C4A6E] text-white">
-            {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlayCircle className="w-4 h-4" />}
-            Chạy chuyển tự động ngay
-          </Button>
+          {SHOW_RUN_AUTO_PAYOUT && (
+            <Button onClick={runNow} disabled={running} className="h-9 gap-1.5 text-xs bg-[#075985] hover:bg-[#0C4A6E] text-white">
+              {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlayCircle className="w-4 h-4" />}
+              Chạy chuyển tự động ngay
+            </Button>
+          )}
         </div>
       </div>
 
