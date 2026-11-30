@@ -106,10 +106,6 @@ class ProfileScreen extends StatelessWidget {
         label: const Text('Đăng xuất',
           style: TextStyle(color: Color(0xFFCE5D5D))),
       ),
-      space(10),
-      const Text('TRIPOPS GUIDE • MOBILE',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 10, color: muted, letterSpacing: 1)),
     ],
   );
 }
