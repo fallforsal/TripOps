@@ -1,6 +1,5 @@
 import { AgencyLogo } from "@/app/components/common/AgencyLogo";
 import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogCancel } from "@/app/components/ui/alert-dialog";
 import { ServiceOptionCard } from "@/app/components/service/ServiceOptionCard";
 import { serviceThumbnail } from "@/app/lib/servicePresentation";
 import { useState, useEffect } from "react";
@@ -46,7 +45,6 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
-  Trash2,
   AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
@@ -84,7 +82,6 @@ interface TourDetailPageProps {
   isAdmin?: boolean;
   previewOnly?: boolean;
   onToggleHideTour?: (tourId: string, reason?: string) => void;
-  onDeleteTour?: (tourId: string) => void;
 }
 
 type TabId = "program" | "regulations" | "pricing" | "custom" | "reviews";
@@ -2088,11 +2085,9 @@ export function TourDetailPage({
   isAdmin,
   previewOnly = false,
   onToggleHideTour,
-  onDeleteTour,
 }: TourDetailPageProps) {
   const [showHideModal, setShowHideModal] = useState(false);
   const [hideReason, setHideReason] = useState("");
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   const quickReasonSuggestions = [
     "Thông tin lộ trình sai lệch, nhảm nhí không đúng thực tế.",
@@ -2178,7 +2173,7 @@ export function TourDetailPage({
                 {tour.status === "hidden" ? (
                   <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-300 font-semibold gap-1.5 py-1 px-2.5 text-xs">
                     <EyeOff className="w-3.5 h-3.5 text-rose-600" />
-                    Đã tạm ẩn trên sàn (Xàm / Vi phạm)
+                    Đã ẩn trên sàn
                   </Badge>
                 ) : (
                   <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 font-semibold gap-1.5 py-1 px-2.5 text-xs">
@@ -2209,18 +2204,9 @@ export function TourDetailPage({
                   className="border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 rounded-xl text-xs font-semibold gap-1.5"
                 >
                   <EyeOff className="w-3.5 h-3.5 text-amber-600" />
-                  Tạm ẩn tour (Xàm / Vi phạm)
+                  Ẩn Tour
                 </Button>
               )}
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setShowDeleteModal(true)}
-                className="border-rose-200 text-rose-600 hover:bg-rose-50 rounded-xl text-xs font-semibold gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Xóa vĩnh viễn
-              </Button>
             </div>
           ) : (
             <div className="flex items-center gap-2">
@@ -2302,6 +2288,12 @@ export function TourDetailPage({
 
             {/* Meta strip */}
             <div className="bg-white border border-gray-200 rounded-xl p-4 flex flex-wrap gap-4">
+              {isAdmin && (tour.companyName || tour.companyId) && (
+                <div className="flex items-center gap-2 text-sm text-gray-700">
+                  <Building2 className="w-4 h-4 text-[#075985]" />
+                  <span>Agency: <strong>{tour.companyName || tour.companyId}</strong></span>
+                </div>
+              )}
               <div className="flex items-center gap-2 text-sm text-gray-700">
                 <MapPin className="w-4 h-4 text-blue-500" />
                 {tour.destination}
@@ -2470,75 +2462,15 @@ export function TourDetailPage({
                 </div>
               </div>
 
-              {isAdmin ? (
-                <div className="space-y-2.5 pt-2 border-t border-gray-100">
-                  <div className="p-3 bg-[#F0F9FF] border border-[#CBD5E1] rounded-xl text-xs text-blue-900">
-                    <p className="font-semibold text-blue-950 flex items-center gap-1.5 mb-1">
-                      <ShieldCheck className="w-4 h-4 text-[#075985]" /> Bảng điều khiển Admin
-                    </p>
-                    <p className="text-[#075985] text-[11px] leading-relaxed">
-                      Bạn đang xem toàn bộ thông tin chi tiết tour. Nếu nội dung sai sự thật, xàm hoặc vi phạm, bạn có thể tạm ẩn hoặc xóa khỏi hệ thống.
-                    </p>
-                  </div>
-
-                  {tour.status === "hidden" ? (
-                    <Button
-                      onClick={() => onToggleHideTour?.(tour.id)}
-                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 shadow-xs text-xs"
-                    >
-                      <Eye className="w-4 h-4" />
-                      Mở hiển thị lại tour
-                    </Button>
-                  ) : (
-                    <Button
-                      onClick={() => setShowHideModal(true)}
-                      className="w-full bg-amber-500 hover:bg-amber-600 text-white font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 shadow-xs text-xs"
-                    >
-                      <EyeOff className="w-4 h-4" />
-                      Tạm ẩn tour (Xàm / Vi phạm)
-                    </Button>
-                  )}
-
-                  <Button
-                    variant="outline"
-                    onClick={() => setShowDeleteModal(true)}
-                    className="w-full border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 text-xs"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    Xóa vĩnh viễn tour này
-                  </Button>
-                </div>
-              ) : previewOnly ? <p className="rounded-lg bg-sky-50 p-3 text-sm text-sky-800">Chỉ xem nội dung phương án</p> : (
-                <>
-                  <Button
-                    onClick={handleBook}
-                    className="w-full bg-[#075985] hover:bg-[#0C4A6E] text-white font-semibold py-3 text-base rounded-xl"
-                  >
-                    {currentUser ? (isCustomTour ? "Đặt Tour Thiết Kế Này Ngay" : "Đặt tour ngay") : "Đăng nhập để đặt"}
-                  </Button>
-
-                  {!currentUser && (
-                    <p className="text-center text-xs text-gray-400">
-                      Đã có tài khoản?{" "}
-                      <button onClick={onShowLogin} className="text-[#075985] hover:underline">
-                        Đăng nhập
-                      </button>
-                    </p>
-                  )}
-                </>
-              )}
-
-              {tour.companyName && (() => {
-                const companyPhone = tour.companyPhone;
-                const companyEmail = tour.companyEmail;
-
-                return (
+              {(() => {
+                const showAgency = Boolean(tour.companyName || (isAdmin && tour.companyId));
+                const agencySection = showAgency ? (
                   <div className="border-t border-gray-100 pt-4 space-y-2.5">
                     <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Liên hệ công ty</p>
 
                     <div className="flex items-center gap-2 text-sm text-gray-800">
                       {tour.companyLogo ? <img src={tour.companyLogo} alt="" className="h-9 w-9 rounded-lg object-cover" /> : <Building2 className="w-5 h-5 text-[#075985] flex-shrink-0" />}
-                      <span className="font-semibold">{tour.companyName}</span>
+                      <span className="font-semibold">{tour.companyName || tour.companyId}</span>
                     </div>
                     {agencyRating && (
                       <div className="flex items-center gap-1.5 text-xs text-gray-600" title="Tính từ đánh giá của tất cả tour thuộc Agency">
@@ -2550,18 +2482,73 @@ export function TourDetailPage({
                     )}
 
                     <div className="space-y-1 text-xs text-gray-600 pl-0.5">
-                      {companyPhone && <div className="flex items-center gap-2">
+                      {tour.companyPhone && <div className="flex items-center gap-2">
                         <Phone className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
-                        <span>SĐT: <strong className="text-gray-900 font-medium">{companyPhone}</strong></span>
+                        <span>SĐT: <strong className="text-gray-900 font-medium">{tour.companyPhone}</strong></span>
                       </div>}
-                      {companyEmail && <div className="flex items-center gap-2">
+                      {tour.companyEmail && <div className="flex items-center gap-2">
                         <Mail className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
-                        <span>Email: <strong className="text-gray-900 font-medium">{companyEmail}</strong></span>
+                        <span>Email: <strong className="text-gray-900 font-medium">{tour.companyEmail}</strong></span>
                       </div>}
                     </div>
 
                     {!previewOnly && <ChatWithButton onRequireLogin={onShowLogin} userId={tour.companyId} context={{ kind: "tour", id: Number(tour.id), version: tour.is_request ? tour.version : undefined, title: tour.name, thumbnailUrl: tour.image }} className="w-full">Tin nhắn</ChatWithButton>}
                   </div>
+                ) : null;
+
+                return (
+                  <>
+                    {isAdmin ? (
+                      <div className="space-y-2.5 pt-2 border-t border-gray-100">
+                        <div className="p-3 bg-[#F0F9FF] border border-[#CBD5E1] rounded-xl text-xs text-blue-900">
+                          <p className="font-semibold text-blue-950 flex items-center gap-1.5 mb-1">
+                            <ShieldCheck className="w-4 h-4 text-[#075985]" /> Bảng điều khiển Admin
+                          </p>
+                          <p className="text-[#075985] text-[11px] leading-relaxed">
+                            Bạn đang xem toàn bộ thông tin chi tiết tour. Nếu nội dung sai sự thật, xàm hoặc vi phạm, bạn có thể tạm ẩn khỏi hệ thống.
+                          </p>
+                        </div>
+
+                        {tour.status === "hidden" ? (
+                          <Button
+                            onClick={() => onToggleHideTour?.(tour.id)}
+                            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 shadow-xs text-xs"
+                          >
+                            <Eye className="w-4 h-4" />
+                            Mở hiển thị lại tour
+                          </Button>
+                        ) : (
+                          <Button
+                            onClick={() => setShowHideModal(true)}
+                            className="w-full bg-amber-500 hover:bg-amber-600 text-white font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 shadow-xs text-xs"
+                          >
+                            <EyeOff className="w-4 h-4" />
+                            Ẩn Tour
+                          </Button>
+                        )}
+                      </div>
+                    ) : previewOnly ? <p className="rounded-lg bg-sky-50 p-3 text-sm text-sky-800">Chỉ xem nội dung phương án</p> : (
+                      <>
+                        <Button
+                          onClick={handleBook}
+                          className="w-full bg-[#075985] hover:bg-[#0C4A6E] text-white font-semibold py-3 text-base rounded-xl"
+                        >
+                          {currentUser ? (isCustomTour ? "Đặt Tour Thiết Kế Này Ngay" : "Đặt tour ngay") : "Đăng nhập để đặt"}
+                        </Button>
+
+                        {!currentUser && (
+                          <p className="text-center text-xs text-gray-400">
+                            Đã có tài khoản?{" "}
+                            <button onClick={onShowLogin} className="text-[#075985] hover:underline">
+                              Đăng nhập
+                            </button>
+                          </p>
+                        )}
+                      </>
+                    )}
+
+                    {agencySection}
+                  </>
                 );
               })()}
             </div>
@@ -2571,8 +2558,7 @@ export function TourDetailPage({
 
       {/* Admin Hide Tour Modal */}
       {isAdmin && (
-        <>
-          <Dialog open={showHideModal} onOpenChange={setShowHideModal}>
+        <Dialog open={showHideModal} onOpenChange={setShowHideModal}>
             <DialogContent className="max-w-md rounded-2xl">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-amber-700 text-base">
@@ -2643,44 +2629,6 @@ export function TourDetailPage({
               </div>
             </DialogContent>
           </Dialog>
-
-          {/* Admin Delete Confirmation Modal */}
-          <AlertDialog open={showDeleteModal} onOpenChange={setShowDeleteModal}>
-            <AlertDialogContent tone="error" className="max-w-md rounded-2xl">
-              <AlertDialogHeader>
-                <AlertDialogTitle className="flex items-center gap-2 text-rose-700 text-base">
-                  <Trash2 className="w-5 h-5 text-rose-600" />
-                  Xác nhận xóa vĩnh viễn tour
-                </AlertDialogTitle>
-                <AlertDialogDescription className="text-xs text-gray-600">
-                  Bạn có chắc chắn muốn xóa tour <strong>"{tour.name}"</strong>? Tour này sẽ bị gỡ bỏ hoàn toàn khỏi hệ thống sàn và không thể khôi phục.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-
-              <div className="flex justify-end gap-2 pt-3">
-                <AlertDialogCancel asChild><Button data-slot="alert-dialog-cancel"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowDeleteModal(false)}
-                  className="rounded-xl text-xs"
-                >
-                  Hủy
-                </Button></AlertDialogCancel>
-                <Button data-slot="alert-dialog-action"
-                  size="sm"
-                  onClick={() => {
-                    onDeleteTour?.(tour.id);
-                    setShowDeleteModal(false);
-                    onBack();
-                  }}
-                  className="bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold"
-                >
-                  Xác nhận Xóa vĩnh viễn
-                </Button>
-              </div>
-            </AlertDialogContent>
-          </AlertDialog>
-        </>
       )}
     </div>
   );

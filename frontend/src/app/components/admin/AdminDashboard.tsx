@@ -32,7 +32,6 @@ interface AdminDashboardProps {
   onApproveTour?: (tourId: string) => void;
   onRejectTour?: (tourId: string, reason: string) => void;
   onToggleHideTour?: (tourId: string, reason?: string) => void;
-  onDeleteTour?: (tourId: string) => void;
   onApproveBooking?: (bookingId: string) => void;
   onRejectBooking?: (bookingId: string, reason?: string) => void;
   onAssignGuide?: (bookingId: string, guideId: string) => void;
@@ -80,7 +79,6 @@ export function AdminDashboard({
   onApproveTour,
   onRejectTour,
   onToggleHideTour,
-  onDeleteTour,
   onApproveBooking,
   onRejectBooking,
   onAssignGuide,
@@ -161,7 +159,6 @@ export function AdminDashboard({
             tours={tours}
             services={services}
             onToggleHideTour={onToggleHideTour}
-            onDeleteTour={onDeleteTour}
             onApproveTour={onApproveTour || (() => { })}
             onRejectTour={onRejectTour || (() => { })}
           />

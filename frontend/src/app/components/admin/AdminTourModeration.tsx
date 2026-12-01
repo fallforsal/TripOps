@@ -1,4 +1,3 @@
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogCancel } from "@/app/components/ui/alert-dialog";
 import { useState } from "react";
 import { Tour, Service } from "@/app/types";
 import {
@@ -8,7 +7,6 @@ import {
   Users,
   Eye,
   EyeOff,
-  Trash2,
   Search,
   Building2,
   AlertTriangle,
@@ -40,7 +38,6 @@ interface AdminTourModerationProps {
   tours: Tour[];
   services?: Service[];
   onToggleHideTour?: (tourId: string, reason?: string) => void;
-  onDeleteTour?: (tourId: string) => void;
   onApproveTour?: (tourId: string) => void;
   onRejectTour?: (tourId: string, reason: string) => void;
 }
@@ -49,13 +46,11 @@ export function AdminTourModeration({
   tours,
   services = [],
   onToggleHideTour,
-  onDeleteTour,
 }: AdminTourModerationProps) {
   const [filterStatus, setFilterStatus] = useState<"all" | "published" | "hidden">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTourForDetail, setSelectedTourForDetail] = useState<Tour | null>(null);
   const [hidingTour, setHidingTour] = useState<Tour | null>(null);
-  const [deletingTour, setDeletingTour] = useState<Tour | null>(null);
   const [hideReason, setHideReason] = useState("");
   const [notification, setNotification] = useState<{ type: "success" | "info"; message: string } | null>(null);
 
@@ -71,10 +66,6 @@ export function AdminTourModeration({
         onBack={() => setSelectedTourForDetail(null)}
         onToggleHideTour={(id, reason) => {
           onToggleHideTour?.(id, reason);
-        }}
-        onDeleteTour={(id) => {
-          onDeleteTour?.(id);
-          setSelectedTourForDetail(null);
         }}
       />
     );
@@ -137,19 +128,6 @@ export function AdminTourModeration({
     setTimeout(() => setNotification(null), 4000);
   };
 
-  const handleConfirmDelete = () => {
-    if (!deletingTour) return;
-    if (onDeleteTour) {
-      onDeleteTour(deletingTour.id);
-    }
-    setNotification({
-      type: "info",
-      message: `Đã xóa vĩnh viễn tour "${deletingTour.name}" khỏi hệ thống!`,
-    });
-    setDeletingTour(null);
-    setTimeout(() => setNotification(null), 4000);
-  };
-
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat("vi-VN", {
       style: "currency",
@@ -167,7 +145,7 @@ export function AdminTourModeration({
             Quản Lý Tour Du Lịch
           </h2>
           <p className="text-sm text-gray-500 mt-1">
-            Giám sát tất cả các tour du lịch trên toàn nền tảng. Xem chi tiết nội dung, tạm ẩn các bài đăng sai lệch / nhảm nhí hoặc xóa vi phạm.
+            Giám sát tất cả các tour du lịch trên toàn nền tảng. Xem chi tiết nội dung và ẩn các tour sai lệch hoặc vi phạm.
           </p>
         </div>
       </div>
@@ -238,7 +216,7 @@ export function AdminTourModeration({
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-amber-700 uppercase tracking-wider">Đã tạm ẩn (Vi phạm / xàm)</span>
+            <span className="text-xs font-bold text-amber-700 uppercase tracking-wider">Đã ẩn</span>
             <EyeOff className="w-5 h-5 text-amber-600" />
           </div>
           <p className="text-3xl font-extrabold text-amber-700 mt-3">{hiddenCount}</p>
@@ -298,7 +276,7 @@ export function AdminTourModeration({
                 : "bg-gray-100 text-gray-600 hover:bg-gray-200"
             }`}
           >
-            Đã tạm ẩn ({hiddenCount})
+            Đã ẩn ({hiddenCount})
           </button>
         </div>
       </div>
@@ -335,7 +313,7 @@ export function AdminTourModeration({
                     {isHidden ? (
                       <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500 text-white flex items-center gap-1 shadow-xs">
                         <EyeOff className="w-3 h-3" />
-                        Đã tạm ẩn
+                        Đã ẩn
                       </span>
                     ) : (
                       <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 text-white flex items-center gap-1 shadow-xs">
@@ -430,22 +408,12 @@ export function AdminTourModeration({
                       setHideReason("");
                     }}
                     className="rounded-xl text-xs font-semibold border-amber-300 text-amber-700 hover:bg-amber-100 gap-1"
-                    title="Tạm ẩn tour nếu thông tin không đúng hoặc xàm"
+                    title="Ẩn tour nếu thông tin không đúng hoặc vi phạm"
                   >
                     <EyeOff className="w-3.5 h-3.5" />
-                    Tạm ẩn
+                    Ẩn Tour
                   </Button>
                 )}
-
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setDeletingTour(tour)}
-                  className="rounded-xl text-xs font-semibold border-red-200 text-red-600 hover:bg-red-50 p-2"
-                  title="Xóa vĩnh viễn tour này"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </Button>
               </div>
             </div>
           );
@@ -483,7 +451,7 @@ export function AdminTourModeration({
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-gray-900 flex items-center gap-2">
               <EyeOff className="w-5 h-5 text-amber-600" />
-              Tạm ẩn Tour du lịch khỏi hệ thống
+              Ẩn Tour du lịch khỏi hệ thống
             </DialogTitle>
             <DialogDescription className="text-xs text-gray-500 mt-1">
               Tour bị ẩn sẽ ngay lập tức không hiển thị cho khách hàng trên sàn du lịch. Bạn có thể mở lại bất cứ lúc nào.
@@ -545,61 +513,13 @@ export function AdminTourModeration({
                   onClick={handleConfirmHide}
                   className="rounded-xl text-xs bg-amber-600 hover:bg-amber-700 text-white font-semibold"
                 >
-                  Xác nhận tạm ẩn Tour
+                  Xác nhận Ẩn Tour
                 </Button>
               </div>
             </div>
           )}
         </DialogContent>
       </Dialog>
-
-      {/* ========================================================================= */}
-      {/* MODAL 3: XÁC NHẬN XÓA VĨNH VIỄN TOUR */}
-      {/* ========================================================================= */}
-      <AlertDialog open={!!deletingTour} onOpenChange={() => setDeletingTour(null)}>
-        <AlertDialogContent tone="error" className="max-w-md rounded-2xl p-6">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-base font-bold text-red-600 flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-red-600" />
-              Xác nhận xóa vĩnh viễn Tour
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs text-gray-500 mt-1">
-              Hành động này sẽ xóa hoàn toàn tour này khỏi cơ sở dữ liệu và không thể hoàn tác.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-
-          {deletingTour && (
-            <div className="space-y-4 pt-2">
-              <p className="text-xs text-gray-700 leading-relaxed">
-                Bạn có chắc chắn muốn xóa tour{" "}
-                <strong className="text-gray-900 font-bold">"{deletingTour.name}"</strong> của đơn vị{" "}
-                <strong>{deletingTour.companyName}</strong> không?
-              </p>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <AlertDialogCancel asChild><Button data-slot="alert-dialog-cancel"
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setDeletingTour(null)}
-                  className="rounded-xl text-xs"
-                >
-                  Hủy bỏ
-                </Button></AlertDialogCancel>
-                <Button data-slot="alert-dialog-action"
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  onClick={handleConfirmDelete}
-                  className="rounded-xl text-xs font-semibold"
-                >
-                  Đồng ý xóa vĩnh viễn
-                </Button>
-              </div>
-            </div>
-          )}
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

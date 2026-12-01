@@ -17,7 +17,12 @@ import {
   XCircle,
 } from "lucide-react";
 import type { CustomTourRequest, Tour, TourCoHost, TourCompany } from "@/app/types";
-import { designPartnerStatusLabel } from "@/app/lib/designAlliance";
+import {
+  designPartnerStatusLabel,
+  formatVietnamDesignDate as date,
+  formatVietnamDesignDateTime as dateTime,
+  parseUtcTimestamp,
+} from "@/app/lib/designAlliance";
 import { http } from "@/app/lib/http";
 import { toast } from "@/app/lib/notifications";
 import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
@@ -43,21 +48,6 @@ const tabs: { id: Filter; label: string }[] = [
 ];
 const closedStatuses = new Set(["rejected", "revoked", "removed"]);
 const closedRequest = (request: CustomTourRequest) => ["cancelled", "rejected", "closed"].includes(request.status);
-const date = (value?: string) =>
-  value && Number.isFinite(Date.parse(value))
-    ? new Date(value).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
-    : "—";
-const dateTime = (value?: string) =>
-  value && Number.isFinite(Date.parse(value))
-    ? new Date(value).toLocaleString("vi-VN", {
-        timeZone: "Asia/Ho_Chi_Minh",
-        hour: "2-digit",
-        minute: "2-digit",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      })
-    : "—";
 const money = (value: number) => `${value.toLocaleString("vi-VN")}đ`;
 const badgeStyle = (status?: TourCoHost["status"]) =>
   status === "accepted"
@@ -131,7 +121,7 @@ export function PartnerInvitationTable({ requests, company, tours, onChanged, on
         [request.id, request.targetCompanyName, request.destinations, ...invitations(request).map(invite => invite.segment)]
           .some(value => value?.toLocaleLowerCase("vi-VN").includes(search.trim().toLocaleLowerCase("vi-VN"))),
     )
-    .sort((a, b) => Math.max(...invitations(b).map(i => Date.parse(i.invitedAt) || 0)) - Math.max(...invitations(a).map(i => Date.parse(i.invitedAt) || 0)));
+    .sort((a, b) => Math.max(...invitations(b).map(i => parseUtcTimestamp(i.invitedAt) || 0)) - Math.max(...invitations(a).map(i => parseUtcTimestamp(i.invitedAt) || 0)));
 
   const inspectedRequest = inspecting ? requests.find(r => r.id === inspecting.request.id) || inspecting.request : null;
   const inspectedInvite = inspectedRequest

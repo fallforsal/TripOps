@@ -6,6 +6,9 @@ namespace TripOps.Service.Tours;
 
 public sealed partial class TourService
 {
+    internal static DateTime SpecifyUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+    internal static DateTime? SpecifyUtc(DateTime? value) => value is { } v ? DateTime.SpecifyKind(v, DateTimeKind.Utc) : null;
+
     private async Task<TourDesignRequest> CollaborativeRequest(string actor,int id,CancellationToken ct,bool leadOnly=false)
     {
         await Agency(actor,ct);
@@ -54,7 +57,7 @@ public sealed partial class TourService
         return rows.Where(a=>includeHistory || a.Status!="excluded" && a.Status!="cancelled").OrderByDescending(a=>a.IsHost).ThenBy(a=>a.Id).Select(a=>{
             var user=agencies[a.AgencyId];var status=a.Status is "excluded" or "cancelled" ? "removed" : !a.IsHost && a.Status=="accepted" && !global.Any(g=>g.AgencyId==a.AgencyId && g.Status=="accepted") ? "revoked" : a.Status;
             return new DesignCoHostDto(a.AgencyId,user.BusinessProfile?.BusinessName??user.Name??"Agency",a.IsHost?"lead":"partner",status,[],a.StageArea,a.SuggestedBudget,
-                Notes:a.Status is "rejected" or "excluded" or "cancelled"?null:a.CommunicationNotes,RejectionReason:a.Status is "rejected" or "excluded" or "cancelled"?a.CommunicationNotes:null,InvitedAt:a.AssignedAt,RespondedAt:a.RespondedAt,CompanyPhone:user.Phone,CompanyEmail:user.Email,Version:version?.VersionNumber,CompanyLogo:user.BusinessProfile?.LogoUrl??user.Avatar);
+                Notes:a.Status is "rejected" or "excluded" or "cancelled"?null:a.CommunicationNotes,RejectionReason:a.Status is "rejected" or "excluded" or "cancelled"?a.CommunicationNotes:null,InvitedAt:SpecifyUtc(a.AssignedAt),RespondedAt:SpecifyUtc(a.RespondedAt),CompanyPhone:user.Phone,CompanyEmail:user.Email,Version:version?.VersionNumber,CompanyLogo:user.BusinessProfile?.LogoUrl??user.Avatar);
         }).ToArray();
     }
     private async Task RequireVersionAccess(string actor,TourDesignRequest request,TourVersion? version,CancellationToken ct,bool pending=false)

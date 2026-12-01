@@ -475,9 +475,15 @@ public sealed partial class TourService(TourRepository repository, AccountServic
     }
     public async Task<TourDto> Get(string actor, int id, bool admin, CancellationToken ct)
     {
-        if (!admin) return Dto(await Owned(actor, id, ct));
-        await Admin(actor, ct);
-        return Dto(await repository.Find(id, null, false, ct) ?? throw new TourException(404, "Tour not found."));
+        Tour tour;
+        if (!admin) tour = await Owned(actor, id, ct);
+        else
+        {
+            await Admin(actor, ct);
+            tour = await repository.Find(id, null, false, ct) ?? throw new TourException(404, "Tour not found.");
+        }
+        var agency = string.IsNullOrWhiteSpace(tour.AgencyId) ? null : await AgencyContact(tour.AgencyId, ct);
+        return Dto(tour) with { Agency = agency };
     }
     public async Task<PublicTourDto> PublicGet(int id, CancellationToken ct)
     {

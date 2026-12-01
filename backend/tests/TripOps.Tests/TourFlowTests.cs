@@ -287,6 +287,10 @@ public sealed partial class TourFlowTests
         tour = await Command(agency, tour, "publish");
         Assert.Equal("completed", tour.Status); Assert.Equal("public", tour.Visibility);
         var queue = await admin.GetFromJsonAsync<TourPage<TourListItem>>("/api/v1/admin/tours"); Assert.Equal(1, queue!.Total);
+        var adminDetail = await admin.GetFromJsonAsync<TourDto>($"/api/v1/admin/tours/{tour.Id}");
+        Assert.Equal("agency", adminDetail!.Agency!.Id);
+        Assert.Equal("agency", adminDetail.Agency.Name);
+        Assert.Equal("agency@example.test", adminDetail.Agency.Email);
         var published = await publicClient.GetFromJsonAsync<PublicTourDto>($"/api/v1/tours/{tour.Id}"); Assert.Equal(tour.Id, published!.Id);
         Assert.Equal("agency", published.Agency!.Id);
         Assert.Equal("agency", published.Agency.Name);
