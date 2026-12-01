@@ -117,6 +117,8 @@ public static class VietnamRegions
     private static readonly string[] Highlands = Codes("Tây Nguyên");
     private static readonly string[] Southeast = Codes("Miền Nam");
     private static readonly string[] Mekong = Codes("Miền Tây");
+    private static readonly string[] MountainNorth =
+        ["LAO_CAI", "YEN_BAI", "HA_GIANG", "DIEN_BIEN", "LAI_CHAU", "SON_LA", "HOA_BINH", "CAO_BANG", "BAC_KAN", "LANG_SON", "TUYEN_QUANG"];
 
     /// <summary>Cụm từ (đã bỏ dấu) → các tỉnh thuộc vùng. Cụm dài được xét trước ("dong nam bo" trước "nam bo").</summary>
     private static readonly (string Phrase, string Label, string[] Codes)[] Phrases =
@@ -131,6 +133,9 @@ public static class VietnamRegions
         ("nam trung bo", "Nam Trung Bộ", ["DA_NANG", "QUANG_NAM", "QUANG_NGAI", "BINH_DINH", "PHU_YEN", "KHANH_HOA", "NINH_THUAN", "BINH_THUAN"]),
         ("dong nam bo", "Đông Nam Bộ", Southeast),
         ("tay nguyen", "Tây Nguyên", Highlands), ("cao nguyen", "Tây Nguyên", Highlands),
+        // "Vùng cao" là vùng núi phía Bắc (Sa Pa, Hà Giang, Tây Bắc), không phải mọi địa danh có chữ "cao" (Cao Lãnh, Cao Bằng).
+        // Đặt sau "cao nguyen" để "vùng cao nguyên" vẫn hiểu là Tây Nguyên.
+        ("vung cao", "vùng cao", MountainNorth), ("vung nui", "vùng núi", MountainNorth), ("mien nui", "vùng núi", MountainNorth),
         ("mien bac", "miền Bắc", North), ("bac bo", "miền Bắc", North), ("phia bac", "miền Bắc", North), ("ngoai bac", "miền Bắc", North),
         ("mien trung", "miền Trung", Central), ("trung bo", "miền Trung", Central),
         ("mien nam", "miền Nam", [.. Southeast, .. Mekong]), ("nam bo", "miền Nam", [.. Southeast, .. Mekong]),
@@ -298,6 +303,25 @@ public static class VietnamRegions
         return Aliases.ContainsKey(key) || Provinces.Count(p => Current(p.Code) == key) <= 1;
     }
 
+    /// <summary>
+    /// Vùng du lịch (Miền Bắc, Miền Trung, Tây Nguyên, Miền Nam, Miền Tây) của tour theo mã tỉnh; null nếu không rõ
+    /// hoặc tour đi nhiều vùng. Mã mới gộp nhiều tỉnh cũ chỉ tính khi các tỉnh cũ cùng một vùng.
+    /// </summary>
+    public static string? RegionOf(IEnumerable<string> tourProvinceCodes)
+    {
+        var regions = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in tourProvinceCodes)
+        {
+            var key = raw.Trim().ToUpperInvariant();
+            // Mã trùng tên tỉnh cũ (vd "LAM_DONG" mới gồm cả Bình Thuận) thì lấy vùng của chính tỉnh đó.
+            if (Provinces.FirstOrDefault(p => p.Code == key) is { } same) { regions.Add(same.Region); continue; }
+            var members = Provinces.Where(p => Current(p.Code) == key).Select(p => p.Region).Distinct().ToList();
+            if (members.Count != 1) return null;
+            regions.Add(members[0]);
+        }
+        return regions.Count == 1 ? regions.First() : null;
+    }
+
     /// <summary>Tên hiển thị của tỉnh (địa giới cũ), ví dụ "LAO_CAI" → "Lào Cai".</summary>
     public static string Name(string code) => Provinces.FirstOrDefault(p => p.Code == code)?.Places[0] ?? code;
 
@@ -326,6 +350,9 @@ public static class VietnamRegions
         .DistinctBy(x => x.Place)
         .OrderByDescending(x => x.Place.Length)
         .ToArray();
+
+    /// <summary>Mọi tên tỉnh/địa danh đã bỏ dấu (≥ 3 ký tự), cụm dài trước; dùng để không so khớp lẻ từng chữ trong tên địa danh.</summary>
+    public static IReadOnlyList<string> FoldedPlaceNames { get; } = PlaceIndex.Select(p => p.Place).ToArray();
 
     private static readonly Dictionary<string, string[]> FoldedPlaces = Provinces.ToDictionary(p => p.Code,
         p => p.Places.Select(GuestAssistantKnowledge.Fold).Where(f => f.Length >= 3).Distinct().ToArray());

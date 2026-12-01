@@ -189,8 +189,8 @@ public sealed partial class BookingFlowTests
         Assert.Equal(new[] { 101, 102, 103 }, answer.ContextTourIds);
         var request = JsonDocument.Parse(model.Bodies[0]).RootElement;
         var tools = request.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("function").GetProperty("name").GetString()).ToArray();
-        // Vẫn khai báo đủ 2 công cụ (bớt công cụ làm gpt-oss/Groq lỗi tool_use_failed); backend tự chặn khi chạy.
-        Assert.Equal(new[] { "search_tours", "get_tour_details" }, tools);
+        // Vẫn khai báo đủ các công cụ (bớt công cụ làm gpt-oss/Groq lỗi tool_use_failed); backend tự chặn khi chạy.
+        Assert.Equal(new[] { "search_tours", "get_tour_details", "get_catalog_summary" }, tools);
         var context = request.GetProperty("messages")[1].GetProperty("content").GetString()!;
         Assert.Contains("DANH SÁCH TOUR VỪA GỢI Ý", context);
         Assert.Contains("\"id\":102", context);
