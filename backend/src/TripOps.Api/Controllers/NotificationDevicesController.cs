@@ -1,3 +1,4 @@
+using TripOps.Api.Infrastructure;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -12,6 +13,7 @@ public sealed record NotificationDeviceRegistration(
     [Required, StringLength(512, MinimumLength = 16)] string Token,
     [Required, AllowedValues("android", "ios")] string Platform);
 
+[RequireGuidePasswordChange]
 [ApiController, Authorize(Roles = "guide"), Route("api/v1/notifications/devices"), Tags("Notifications")]
 public sealed class NotificationDevicesController(TripOpsDbContext db) : ControllerBase
 {
@@ -19,6 +21,8 @@ public sealed class NotificationDevicesController(TripOpsDbContext db) : Control
 
     /// <summary>Register or refresh this authenticated guide's own Firebase token.</summary>
     [HttpPost]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Register(NotificationDeviceRegistration input, CancellationToken ct)
     {
         var token = input.Token.Trim();
@@ -45,6 +49,7 @@ public sealed class NotificationDevicesController(TripOpsDbContext db) : Control
 
     /// <summary>Remove this device's registration on sign-out.</summary>
     [HttpDelete]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Unregister([FromBody] NotificationDeviceRegistration input, CancellationToken ct)
     {
         await db.NotificationDeviceTokens

@@ -20,6 +20,7 @@ export {
 } from "@/app/utils/guestValidation";
 import * as XLSX from "xlsx";
 import { isValidPassengerPhone, phoneFromSpreadsheet } from "@/app/lib/passengerPhone";
+import { isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
 import {
   Tour,
   BookingPassenger,
@@ -1687,10 +1688,17 @@ export function BookingFormPage({
                             name: string;
                             defaultName: string;
                             customized: boolean;
+                          }
+                          | {
+                            kind: "schedule";
+                            key: string;
+                            time: string;
+                            text: string;
                           };
 
                         const activities: TimelineAct[] = [];
                         (day.locations || []).forEach((loc, lIdx) => {
+                          if (isOperationalLocation(loc.name)) return;
                           const matched =
                             dayLocChanges.find(
                               (lc) =>
@@ -1742,6 +1750,9 @@ export function BookingFormPage({
                             customized: !!mealChange,
                           });
                         });
+                        scheduleStepsForDay(day).forEach((step, index) => {
+                          activities.push({ kind: "schedule", key: `schedule-${index}`, time: step.time, text: step.text });
+                        });
                         activities.sort(
                           (a, b) => parseMinutes(a.time) - parseMinutes(b.time),
                         );
@@ -1767,8 +1778,8 @@ export function BookingFormPage({
                               )}
                             </div>
 
-                            {day.description && (
-                              <div className="bg-[#F8FAFC] border border-slate-200 rounded-xl p-3 text-xs text-slate-600 leading-relaxed">
+                            {day.description && scheduleStepsForDay(day).length === 0 && (
+                              <div className="bg-[#F8FAFC] border border-slate-200 rounded-xl p-3 text-xs text-slate-600 leading-relaxed whitespace-pre-line">
                                 {day.description}
                               </div>
                             )}
@@ -1778,6 +1789,21 @@ export function BookingFormPage({
                                 <div className="absolute left-[95px] top-4 bottom-4 w-0.5 bg-gray-200" />
                                 <div className="space-y-3">
                                   {activities.map((act) => {
+                                    if (act.kind === "schedule") {
+                                      return (
+                                        <div key={act.key} className="relative flex items-start gap-2.5">
+                                          <div className="w-[72px] flex-shrink-0 text-right pr-1 pt-2">
+                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-bold font-mono bg-slate-50 text-slate-700 border border-slate-200">
+                                              <Clock className="w-3 h-3" />{act.time}
+                                            </span>
+                                          </div>
+                                          <div className="relative z-10 flex-shrink-0 mt-2 w-7 h-7 rounded-full bg-white border-2 border-slate-300 text-slate-600 flex items-center justify-center">
+                                            <Clock className="w-3.5 h-3.5" />
+                                          </div>
+                                          <div className="flex-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs sm:text-sm text-slate-800">{act.text}</div>
+                                        </div>
+                                      );
+                                    }
                                     if (act.kind === "location") {
                                       const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
                                         (act.customName || act.name) +

@@ -39,10 +39,6 @@ import {
   getAgencyBookings,
   getBookingDetail,
   getCustomerBookings,
-  getGuideBookingDetail,
-  getGuideBookings,
-  recordAttendance,
-  reportIncident,
   BookingDto,
   getAllBookingDetails,
   getAvailableGuides,
@@ -84,7 +80,7 @@ import { UnifiedHeader } from "@/app/components/UnifiedHeader";
 import { HomePage } from "@/app/components/HomePage";
 import { PublicFooter } from "@/app/components/PublicFooter";
 import { UserDashboard } from "@/app/components/user/UserDashboard";
-import { GuideDashboard } from "@/app/components/guide/GuideDashboard";
+import { GuideAppDownloadPage } from "@/app/components/guide/GuideAppDownloadPage";
 import { AdminDashboard } from "@/app/components/admin/AdminDashboard";
 import { ProviderDashboard } from "@/app/components/provider/ProviderDashboard";
 import { ServicePostManagement } from "@/app/components/provider/ServicePostManagement";
@@ -125,9 +121,7 @@ import {
   Tour,
   Booking,
   BookingPassenger,
-  IncidentReport,
   Service,
-  GuideSchedule,
   RoomBooking,
   TourCompany,
   ProviderGroupReservationRequest,
@@ -149,7 +143,6 @@ import {
   mockTours,
   mockBookings,
   mockServices,
-  mockGuideSchedules,
   mockRoomBookings,
   mockUsers,
   mockTourCompanies,
@@ -177,7 +170,6 @@ function Application() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [refundRequests, setRefundRequests] = useState<RefundRequest[]>([]);
   const [services, setServices] = useState<Service[]>([]);
-  const [guideSchedules, setGuideSchedules] = useState<GuideSchedule[]>([]);
   const [roomBookings, setRoomBookings] = useState<RoomBooking[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [companies, setCompanies] = useState<TourCompany[]>([]);
@@ -287,10 +279,9 @@ function Application() {
   useEffect(() => {
     let active = true;
     setBookings([]);
-    setGuideSchedules([]);
     setAvailableGuides([]);
     const role = currentUser?.role;
-    if (role !== "user" && role !== "agency" && role !== "guide") return;
+    if (role !== "user" && role !== "agency") return;
     Promise.all([
       getAllBookingDetails(role),
       role === "agency" ? getAllAgencyGuides() : Promise.resolve([]),
@@ -309,20 +300,6 @@ function Application() {
           ...previous.filter((u) => u.role !== "guide"),
           ...mapped,
         ]);
-        if (role === "guide")
-          setGuideSchedules(
-            rows.map((b) => ({
-              id: "schedule-" + b.id,
-              booking: b,
-              completedLocations: b.tour.itinerary.flatMap((d) =>
-                d.locations.filter((l) => l.checkedIn).map((l) => l.id),
-              ),
-              departureRollCallCompleted:
-                !!b.passengers?.length &&
-                b.passengers.every((p) => p.attendanceStatus !== "PENDING"),
-              incidents: b.guideIncidents || [],
-            })),
-          );
       })
       .catch((e) => active && setApiError(e.message));
     return () => {
@@ -401,6 +378,15 @@ function Application() {
   // URL Hash Sync for direct testing and browser back/forward
   useEffect(() => {
     const handleUrlChange = () => {
+      if (currentUser?.role === "guide") {
+        if (window.location.hash !== "#/guide-app") {
+          window.history.replaceState(window.history.state, "", "#/guide-app");
+          window.scrollTo({ top: 0 });
+        }
+        setCurrentPage("guide-app");
+        return;
+      }
+
       restoreHistoryPosition();
       const [rawHash, query = ""] = window.location.hash
         .replace(/^#\/?/, "")
@@ -490,6 +476,8 @@ function Application() {
         setCurrentPage("my-complaints");
       } else if (rawHash === "messages") {
         setCurrentPage("messages");
+      } else if (rawHash === "guide-app") {
+        setCurrentPage("home");
       } else if (rawHash === "my-reviews") {
         setCurrentPage("my-reviews");
       } else if (rawHash === "user-profile" || rawHash === "account") {
@@ -500,7 +488,7 @@ function Application() {
     handleUrlChange();
     window.addEventListener("hashchange", handleUrlChange);
     return () => window.removeEventListener("hashchange", handleUrlChange);
-  }, [tours, bookings, restoreHistoryPosition]);
+  }, [tours, bookings, currentUser?.role, restoreHistoryPosition]);
 
   // ------------------------------------------------------------ payOS
   // Kết quả thanh toán chỉ lấy từ backend (backend tra cứu payOS và xác minh chữ ký),
@@ -960,40 +948,6 @@ function Application() {
     toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
   };
 
-  // Guide actions
-  const handleCheckIn = async (
-    scheduleId: string,
-    locationId: string,
-    _image?: string,
-    note?: string,
-  ) => {
-    const schedule = guideSchedules.find((s) => s.id === scheduleId);
-    if (!schedule) throw new Error("Không tìm thấy lịch");
-    const dto = await http<BookingDto>(
-      "/guide/bookings/" +
-        schedule.booking.id +
-        "/locations/" +
-        locationId +
-        "/check-in",
-      { method: "POST", body: JSON.stringify({ status: "CheckedIn", note }) },
-    );
-    const booking = fromApiBooking(dto, tours, currentUser);
-    setGuideSchedules((prev) =>
-      prev.map((s) =>
-        s.id === scheduleId
-          ? {
-              ...s,
-              booking,
-              completedLocations: [
-                ...new Set([...s.completedLocations, locationId]),
-              ],
-            }
-          : s,
-      ),
-    );
-    toast.success("Đã lưu check-in điểm tham quan");
-  };
-
   // Admin / Company actions
   const handleApproveBooking = async (bookingId: string) => {
     try {
@@ -1396,83 +1350,6 @@ function Application() {
     toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
   };
 
-  // Departure roll call handler (Guide)
-  const handleDepartureRollCall = async (
-    scheduleId: string,
-    passengers: BookingPassenger[],
-  ) => {
-    const schedule = guideSchedules.find((s) => s.id === scheduleId);
-    if (!schedule) throw new Error("Không tìm thấy chuyến đi.");
-    for (const p of passengers) {
-      await recordAttendance(
-        Number(schedule.booking.id),
-        Number(p.id),
-        p.departureAttendance === "present" || p.departureAttendance === "late"
-          ? "CheckedIn"
-          : p.departureAttendance === "absent"
-            ? "Absent"
-            : "Pending",
-      );
-    }
-    if (
-      schedule.booking.canStartTour &&
-      ["confirmed", "paid"].includes(schedule.booking.status)
-    )
-      await http("/guide/bookings/" + schedule.booking.id + "/start", {
-        method: "POST",
-      });
-    const booking = fromApiBooking(
-      await getGuideBookingDetail(Number(schedule.booking.id)),
-      tours,
-      currentUser,
-    );
-    setGuideSchedules((prev) =>
-      prev.map((s) =>
-        s.id === scheduleId
-          ? {
-              ...s,
-              booking,
-              departureRollCallCompleted: (booking.passengers || []).every(
-                (p) => p.attendanceStatus !== "PENDING",
-              ),
-              departureRollCallTime: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
-            }
-          : s,
-      ),
-    );
-    toast.success("Đã lưu điểm danh trên máy chủ.");
-  };
-
-  // Report incident handler (Guide)
-  const handleReportIncident = async (
-    scheduleId: string,
-    incident: Omit<IncidentReport, "id" | "reportedAt">,
-  ) => {
-    const schedule = guideSchedules.find((s) => s.id === scheduleId);
-    if (!schedule) throw new Error("Không tìm thấy chuyến đi.");
-    await reportIncident(
-      Number(schedule.booking.id),
-      incident.category || "OTHER",
-      incident.title || `Sự cố ${incident.category}`,
-      incident.location
-        ? `Địa điểm: ${incident.location}\n${incident.description}`
-        : incident.description || "Không có mô tả",
-    );
-    const booking = fromApiBooking(
-      await getGuideBookingDetail(Number(schedule.booking.id)),
-      tours,
-      currentUser,
-    );
-    setGuideSchedules((prev) =>
-      prev.map((s) =>
-        s.id === scheduleId
-          ? { ...s, booking, incidents: booking.guideIncidents || [] }
-          : s,
-      ),
-    );
-    toast.success("Đã lưu báo cáo sự cố trên máy chủ.");
-  };
-
   // Passenger update handler (User / Company)
   const handleUpdateBookingPassengers = async (
     bookingId: string,
@@ -1555,11 +1432,6 @@ function Application() {
   // For non-user roles (guide, admin, provider, company_admin), show their dashboard
   if (currentUser && currentUser.role !== "user") {
     const allGuides = users.filter((u) => u.role === "guide");
-    const userGuideSchedules = guideSchedules.filter(
-      (s) => s.booking.guideId === currentUser.id,
-    );
-    const displayedGuideSchedules =
-      userGuideSchedules.length > 0 ? userGuideSchedules : guideSchedules;
 
     // Agency view
     if (currentUser.role === "company_admin" || currentUser.role === "agency") {
@@ -1584,7 +1456,6 @@ function Application() {
               bookings={companyBookings}
               services={services}
               guides={companyGuides}
-              guideSchedules={guideSchedules}
               customTourRequests={customTourRequests}
               allCompanies={companies}
               onCreateTour={handleCompanyCreateTour}
@@ -1635,23 +1506,7 @@ function Application() {
               : "w-full px-4 sm:px-6 lg:px-8 py-8 pt-24"
           }
         >
-          {currentUser.role === "guide" && (
-            <GuideDashboard
-              schedules={displayedGuideSchedules}
-              onCheckIn={handleCheckIn}
-              onDepartureRollCall={handleDepartureRollCall}
-              onReportIncident={handleReportIncident}
-              onUpdateNotes={(scheduleId, personalNotes, guideNotesList) => {
-                setGuideSchedules((prev) =>
-                  prev.map((s) =>
-                    s.id === scheduleId
-                      ? { ...s, personalNotes, guideNotesList }
-                      : s,
-                  ),
-                );
-              }}
-            />
-          )}
+          {currentUser.role === "guide" && <GuideAppDownloadPage />}
 
           {currentUser.role === "admin" && (
             <AdminDashboard
@@ -1660,7 +1515,6 @@ function Application() {
               bookings={bookings}
               services={services}
               guides={allGuides}
-              guideSchedules={guideSchedules}
               providers={users.filter((u) => u.role === "provider")}
               users={users}
               companies={companies}

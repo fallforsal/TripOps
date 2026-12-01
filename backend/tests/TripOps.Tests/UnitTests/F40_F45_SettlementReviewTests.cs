@@ -179,9 +179,9 @@ public sealed partial class BookingFlowTests
     {
         var clock = new TestClock { Fixed = Now() };
         var app = await UtApp(builder => { WithClock(clock)(builder); LocalStorage(builder); });
-        var booking = await Approved(app);
-        await SetBookingStatus(app, booking.Id, BookingStatus.InProgress);
-        await CompleteTour(app, booking.Id);
+        var booking = await StartedBookingForCompletion(app);
+        await ResolveAllAssignments(app, booking.Id);
+        Assert.True(await TryCompleteTour(app, booking.Id));
         return (app, clock, booking.Id);
     }
 

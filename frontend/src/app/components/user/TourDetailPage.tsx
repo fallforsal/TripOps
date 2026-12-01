@@ -64,6 +64,7 @@ import { ServiceBlogDetailModal } from "@/app/components/service/ServiceBlogDeta
 import { getProvinceName } from "@/app/data/vietnamProvinces";
 import { mealAddress } from "@/app/lib/tourServiceAddress";
 import { contractSampleUrl } from "@/app/services/contractTemplate";
+import { isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
 
 export interface TourDetailCustomData {
   customHotelChanges?: CustomHotelChange[];
@@ -225,8 +226,8 @@ function ProgramTab({ tour, services }: { tour: Tour; services: Service[] }) {
 
                 {isOpen && (
                   <div className="px-4 py-4 space-y-4">
-                    {day.description && (
-                      <p className="text-gray-700 leading-relaxed text-xs sm:text-sm bg-[#F0F9FF] p-3 rounded-xl border border-blue-100">
+                    {day.description && scheduleStepsForDay(day).length === 0 && (
+                      <p className="text-gray-700 leading-relaxed whitespace-pre-line text-xs sm:text-sm bg-[#F0F9FF] p-3 rounded-xl border border-blue-100">
                         {day.description}
                       </p>
                     )}
@@ -249,10 +250,11 @@ function ProgramTab({ tour, services }: { tour: Tour; services: Service[] }) {
                           {(() => {
                             type UnifiedItem =
                               | { kind: "location"; loc: (typeof day.locations)[0]; minutes: number; time: string }
-                              | { kind: "meal"; meal: NonNullable<typeof day.meals>[0]; minutes: number; time: string };
+                              | { kind: "meal"; meal: NonNullable<typeof day.meals>[0]; minutes: number; time: string }
+                              | { kind: "schedule"; text: string; minutes: number; time: string };
 
                             const items: UnifiedItem[] = [
-                              ...(day.locations || []).map((loc) => ({
+                              ...(day.locations || []).filter((loc) => !isOperationalLocation(loc.name)).map((loc) => ({
                                 kind: "location" as const,
                                 loc,
                                 time: loc.time || "08:30",
@@ -267,6 +269,12 @@ function ProgramTab({ tour, services }: { tour: Tour; services: Service[] }) {
                                   minutes: parseTimeToMinutes(meal.time || defTime),
                                 };
                               }),
+                              ...scheduleStepsForDay(day).map((step) => ({
+                                kind: "schedule" as const,
+                                text: step.text,
+                                time: step.time,
+                                minutes: parseTimeToMinutes(step.time),
+                              })),
                             ];
 
                             items.sort((a, b) => a.minutes - b.minutes);
@@ -280,6 +288,9 @@ function ProgramTab({ tour, services }: { tour: Tour; services: Service[] }) {
                             }
 
                             return items.map((tItem, idx) => {
+                              if (tItem.kind === "schedule") {
+                                return <ScheduleNoteItem key={`schedule-${idx}`} time={tItem.time} text={tItem.text} />;
+                              }
                               if (tItem.kind === "location") {
                                 const { loc, time } = tItem;
                                 const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc.name + (tour.destination ? " " + tour.destination : ""))}`;
@@ -628,6 +639,24 @@ function parseTimeToMinutes(timeStr?: string): number {
   const hours = parseInt(match[1], 10);
   const mins = match[2] ? parseInt(match[2], 10) : 0;
   return hours * 60 + mins;
+}
+
+function ScheduleNoteItem({ time, text }: { time: string; text: string }) {
+  return (
+    <div className="relative flex items-start gap-2.5">
+      <div className="w-[72px] flex-shrink-0 text-right pr-1 pt-2">
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-bold font-mono bg-slate-50 text-slate-700 border border-slate-200">
+          <Clock className="w-3 h-3" />{time}
+        </span>
+      </div>
+      <div className="relative z-10 w-7 h-7 mt-1.5 rounded-full bg-white border-2 border-slate-300 text-slate-600 flex items-center justify-center flex-shrink-0">
+        <Clock className="w-3.5 h-3.5" />
+      </div>
+      <div className="flex-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs sm:text-sm text-slate-800">
+        {text}
+      </div>
+    </div>
+  );
 }
 
 interface LocationChoice {
@@ -1450,8 +1479,8 @@ function CustomTab({
 
               {/* Day description & Sightseeing locations */}
               <div className="px-4 py-3.5 space-y-3 bg-white">
-                {day.description && (
-                  <p className="text-xs text-gray-600 leading-relaxed bg-gray-50 p-2.5 rounded-lg border border-gray-100">
+                {day.description && scheduleStepsForDay(day).length === 0 && (
+                  <p className="text-xs text-gray-600 leading-relaxed whitespace-pre-line bg-gray-50 p-2.5 rounded-lg border border-gray-100">
                     {day.description}
                   </p>
                 )}
@@ -1460,11 +1489,13 @@ function CustomTab({
                 {(() => {
                   type CustActivity =
                     | { kind: "location"; loc: LocationChoice; time: string; key: string }
-                    | { kind: "meal"; meal: TourMeal; time: string; key: string };
+                    | { kind: "meal"; meal: TourMeal; time: string; key: string }
+                    | { kind: "schedule"; text: string; time: string; key: string };
 
                   const activities: CustActivity[] = [];
                   locations.forEach((loc) => {
                     const origLoc = day.locations?.find((l) => l.id === loc.locationId);
+                    if (origLoc && isOperationalLocation(origLoc.name)) return;
                     const time = (loc as any).time || origLoc?.time || "08:30";
                     activities.push({
                       kind: "location",
@@ -1482,6 +1513,9 @@ function CustomTab({
                       time: meal.time || defaultTime,
                       key: `meal-${meal.type}-${meal.id || mIdx}`,
                     });
+                  });
+                  scheduleStepsForDay(day).forEach((step, index) => {
+                    activities.push({ kind: "schedule", text: step.text, time: step.time, key: `schedule-${index}` });
                   });
 
                   // Chronological order by time
@@ -1502,6 +1536,9 @@ function CustomTab({
 
                       <div className="space-y-3">
                         {activities.map((act) => {
+                          if (act.kind === "schedule") {
+                            return <ScheduleNoteItem key={act.key} time={act.time} text={act.text} />;
+                          }
                           if (act.kind === "location") {
                             const { loc } = act;
                             const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc.locationName + (day.destinationCity ? " " + day.destinationCity : ""))}`;

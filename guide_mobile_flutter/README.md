@@ -36,6 +36,17 @@ Only for development, after generating Android files, configure `android/app/src
 
 Do not enable cleartext in the release manifest. iOS ATS restrictions likewise require an explicit development-only configuration if testing via HTTP.
 
+## Đổi mật khẩu khi nhận tài khoản
+
+HDV được Agency cấp tài khoản hoặc đặt lại mật khẩu sẽ thấy màn hình **Đổi mật khẩu lần đầu**.
+Trạng thái do backend trả qua `auth/login` và `auth/me`, nên mở lại app hoặc đổi thiết bị
+vẫn phải hoàn tất bước này nếu còn dùng mật khẩu tạm. Sau khi vào app, HDV có thể tự đổi
+mật khẩu trong **Cá nhân → Đổi mật khẩu**.
+
+Áp dụng migration `AddGuidePasswordOnboarding` trước khi chạy API mới. Sau khi đã đưa APK
+hỗ trợ đổi mật khẩu lên web portal, đặt `GuidePassword__EnforceOnboarding=true` cho API để
+chặn các API nghiệp vụ HDV khi còn dùng mật khẩu tạm.
+
 ## Contracts implemented
 
 - `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`.
@@ -322,9 +333,20 @@ The notification inbox works without Firebase. To activate background push on An
    `--dart-define=FIREBASE_API_KEY=...`
    `--dart-define=FIREBASE_APP_ID=...`
    alongside the existing `--dart-define=API_BASE_URL=...`.
-4. Configure backend `Firebase__ProjectId` and Application Default Credentials
-   through `GOOGLE_APPLICATION_CREDENTIALS` pointing to a **local** service
-   account file. Never add the service account to Git.
+4. For local development, put the team-provided service account file at
+   `TripOpsSecrets/firebase-admin.json` and add these settings to the local
+   `backend/src/TripOps.Api/appsettings.Development.json`:
+
+   ```json
+   {
+     "Firebase": { "ProjectId": "tripops-45ea5" },
+     "GOOGLE_APPLICATION_CREDENTIALS": "../../../TripOpsSecrets/firebase-admin.json"
+   }
+   ```
+
+   Both the local settings file and the service account directory are ignored
+   by Git. For deployment, configure `Firebase__ProjectId` and use Application
+   Default Credentials or a service account file available to the API process.
 
 The app registers a Firebase Installation ID (FID) through `POST /api/v1/notifications/devices`
 after guide login and unregisters it on logout. Tapping a push with a booking

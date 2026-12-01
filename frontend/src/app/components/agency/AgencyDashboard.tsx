@@ -6,7 +6,6 @@ import {
   Booking,
   User,
   Service,
-  GuideSchedule,
   TourCompany,
   CustomTourRequest,
   BookingAgencyShare,
@@ -17,6 +16,7 @@ import {
 } from "@/app/types";
 import { mockTourCompanies } from "@/app/data/mockData";
 import { AgencyLayout } from "./AgencyLayout";
+import { AgencySubscription } from "./AgencySubscription";
 import { AgencyOverview } from "./AgencyOverview";
 import { AgencyTourManagement } from "./AgencyTourManagement";
 import { AgencyBookingManagement } from "./AgencyBookingManagement";
@@ -43,7 +43,6 @@ interface AgencyDashboardProps {
   bookings: Booking[];
   services?: Service[];
   guides: User[];
-  guideSchedules: GuideSchedule[];
   customTourRequests?: CustomTourRequest[];
   allCompanies?: TourCompany[];
   onCreateTour: (tour: Omit<Tour, "id">) => void;
@@ -77,7 +76,6 @@ export function AgencyDashboard({
   bookings,
   services = [],
   guides,
-  guideSchedules,
   customTourRequests = [],
   allCompanies,
   onCreateTour,
@@ -193,6 +191,7 @@ export function AgencyDashboard({
 
   const renderContent = () => {
     switch (activeSection) {
+      case "subscription": return <AgencySubscription />;
       case "overview":
         return (
           <AgencyOverview

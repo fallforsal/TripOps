@@ -315,34 +315,47 @@ public sealed partial class BookingService(BookingRepository repository, Account
             var ownedStopIds=GuideLocationCheckinRules.OrderedStopsForGuide(booking,actorId,ownAgency).Select(a=>a.Id).ToHashSet();
             var guideCheckinsByLocation = booking.Timelines
                 .SelectMany(d => d.Attractions)
-                .ToDictionary(a => a.Id, a => a.Checkins.SingleOrDefault(c => c.GuideId == actorId));
-            var sourceDays = ownedStopIds.Count > 0
-                ? dto.SnapshotDays?.Select(d => d with { Locations = d.Locations.Where(l => ownedStopIds.Contains(l.Id)).ToArray() }).Where(d => d.Locations.Count > 0)
-                : dto.SnapshotDays;
+                .Where(a => ownedStopIds.Contains(a.Id))
+                .ToDictionary(a => a.Id, a => a.Checkins.Single(c => c.GuideId == actorId && c.AgencyId == ownAgency));
+            // An empty route must remain empty; never fall back to the full snapshot.
+            var sourceDays = dto.SnapshotDays?.Select(d => d with
+                { Locations = d.Locations.Where(l => ownedStopIds.Contains(l.Id)).ToArray() })
+                .Where(d => d.Locations.Count > 0);
+            var now = UtcNow;
+            var canOperate = GuideLocationCheckinRules.CanCheckIn(booking, actorId, ownAgency, now);
+            var nextStopId = GuideLocationCheckinRules.NextUncheckedStopIdForGuide(booking, actorId, ownAgency);
             var guideDays = sourceDays?.Select(d => d with
             {
                 Locations = d.Locations.Select(l =>
                 {
-                    var own = guideCheckinsByLocation.GetValueOrDefault(l.Id);
-                    if (own is not null)
+                    var own = guideCheckinsByLocation[l.Id];
+                    var photos = proofPhotos.GetValueOrDefault(own.Id);
+                    var scheduledDate = GuideLocationCheckinRules.ScheduledDate(booking, d.DayNumber);
+                    var dateAllowed = GuideLocationCheckinRules.IsDateReached(scheduledDate, now);
+                    var status = own.AttendanceStatus?.ToString() ?? "Pending";
+                    var isPending = status is not ("CheckedIn" or "CheckedOut" or "Skipped");
+                    var isTerminal = status is "CheckedOut" or "Skipped";
+                    var canAct = canOperate && dateAllowed && nextStopId == l.Id;
+                    var blockedReason = isTerminal ? null
+                        : !dateAllowed ? "Chưa đến ngày thực hiện của điểm đến này."
+                        : !canOperate ? "Tour không còn cho phép thao tác hoặc chưa khởi hành."
+                        : nextStopId != l.Id ? "Cần check-out hoặc bỏ qua điểm trước đó."
+                        : null;
+                    return l with
                     {
-                        var photos = proofPhotos.GetValueOrDefault(own.Id);
-                        return l with
-                        {
-                            AttendanceStatus = own.AttendanceStatus?.ToString() ?? "Pending",
-                            PhotoUrls = photos.Checkin ?? [],
-                            CheckinNote = own.Note,
-                            CheckoutPhotoUrls = photos.Checkout ?? [],
-                            CheckoutNote = own.CheckoutNote,
-                            CheckoutAt = own.CheckoutTime
-                        };
-                    }
-                    var hasOtherGuideCheckins = booking.Timelines
-                        .SelectMany(t => t.Attractions)
-                        .Any(a => a.Id == l.Id && a.Checkins.Count > 0);
-                    return hasOtherGuideCheckins
-                        ? l with { AttendanceStatus = "Pending", PhotoUrls = [], CheckinNote = null, CheckoutPhotoUrls = [], CheckoutNote = null, CheckoutAt = null }
-                        : l;
+                        AttendanceStatus = own.AttendanceStatus?.ToString() ?? "Pending",
+                        PhotoUrls = photos.Checkin ?? [],
+                        CheckinNote = own.Note,
+                        CheckoutPhotoUrls = photos.Checkout ?? [],
+                        CheckoutNote = own.CheckoutNote,
+                        CheckoutAt = own.CheckoutTime,
+                        ScheduledDate = scheduledDate,
+                        IsDateAllowed = dateAllowed,
+                        CanCheckIn = canAct && isPending,
+                        CanCheckOut = canAct && status == "CheckedIn" && !own.CheckoutTime.HasValue,
+                        CanSkip = canAct && isPending,
+                        ActionBlockedReason = blockedReason
+                    };
                 }).ToArray()
             }).ToArray();
             var ownAgencyName=booking.BookingAgencies.FirstOrDefault(a=>a.AgencyId==ownAgency)?.Agency?.BusinessProfile?.BusinessName
@@ -350,13 +363,14 @@ public sealed partial class BookingService(BookingRepository repository, Account
                 ?? dto.AgencyName;
             dto=dto with {
                 StartDate=schedule.StartDate,EndDate=schedule.EndDate,AgencyName=ownAgencyName,SnapshotDays=guideDays,
-                AttractionCheckins=dto.AttractionCheckins?.Where(c=>c.GuideId==actorId).ToArray(),
+                AttractionCheckins=dto.AttractionCheckins?.Where(c=>c.GuideId==actorId && c.AgencyId==ownAgency && ownedStopIds.Contains(c.LocationId)).ToArray(),
                 Participants=dto.Participants.Where(p=>p.AgencyId==ownAgency).ToArray(),TotalGuests=BookingAlliance.GuestCount(booking,ownAgency),
-                CanStartTour=GuideBookingRules.CanStartTour(booking,actorId,ownAgency,UtcNow),
-                CanRecordAttendance=GuideBookingRules.CanRecordAttendance(booking,actorId,ownAgency,UtcNow),
+                CanStartTour=GuideBookingRules.CanStartTour(booking,actorId,ownAgency,now) &&
+                     BookingCompletionRules.HasCompleteGuideCoverage(booking) && BookingCompletionRules.HasClosingStop(booking),
+                CanRecordAttendance=GuideBookingRules.CanRecordAttendance(booking,actorId,ownAgency,now),
                 AttendanceDate=schedule.StartDate,
-                CanCheckInLocations=GuideLocationCheckinRules.CanCheckIn(booking,actorId,ownAgency,UtcNow),
-                NextLocationCheckInId=GuideLocationCheckinRules.NextUncheckedStopIdForGuide(booking,actorId,ownAgency)};
+                CanCheckInLocations=canOperate,
+                NextLocationCheckInId=nextStopId};
         } else if(isOwner && !isAgency && !isAdmin) {
             dto=dto with {Incidents=dto.Incidents?.Select(i=>i with {EvidenceUrls=[]}).ToArray(),
                 Participants=dto.Participants.GroupBy(p=>p.ParticipantIndex).Select(g=> {
@@ -487,6 +501,7 @@ public sealed partial class BookingService(BookingRepository repository, Account
     {
         await using var transaction = await repository.BeginGuideAssignment(ct);
         await repository.LockGuide(request.GuideId, ct);
+        await repository.LockBooking(id, ct);
         var booking = await repository.Find(id, ct) ?? throw new BookingException(404, "Không tìm thấy đơn đặt tour.");
         if (!BookingAlliance.IsMember(booking,agencyId))
             throw new BookingException(403, "Agency không thuộc booking này.");

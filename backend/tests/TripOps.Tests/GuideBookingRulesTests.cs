@@ -81,4 +81,58 @@ public sealed class GuideBookingRulesTests
         Assert.True(GuideLocationCheckinRules.CanCheckIn(booking, "g-partner", "partner", day3Utc));
         Assert.True(GuideBookingRules.CanRecordAttendance(booking, "g-partner", "partner", day3Utc));
     }
+
+    [Fact]
+    public void Stop_date_uses_original_booking_start_and_Vietnam_midnight()
+    {
+        var booking = new Booking
+        {
+            StartDate = new DateTime(2026, 11, 28),
+            Timelines = [
+                new BookingTimeline { DayNumber = 1, Attractions = [new BookingTimelineAttraction { Id = 1 }] },
+                new BookingTimeline { DayNumber = 2, Attractions = [new BookingTimelineAttraction { Id = 2 }] }
+            ]
+        };
+        var before = new DateTime(2026, 11, 28, 16, 59, 59, DateTimeKind.Utc);
+        Assert.Equal(new DateOnly(2026, 11, 29), GuideLocationCheckinRules.ScheduledDate(booking, 2));
+        Assert.True(GuideLocationCheckinRules.IsStopDateReached(booking, 1, before));
+        Assert.False(GuideLocationCheckinRules.IsStopDateReached(booking, 2, before));
+        Assert.True(GuideLocationCheckinRules.IsStopDateReached(booking, 2, before.AddSeconds(1)));
+        Assert.True(GuideLocationCheckinRules.IsStopDateReached(booking, 1, before.AddDays(1)));
+        Assert.False(GuideLocationCheckinRules.IsStopDateReached(booking, 999, before));
+    }
+
+    [Fact]
+    public void GuideLocationCheckin_RouteAndScheduleDoNotExpandWhenLastAssignmentIsCompleted()
+    {
+        var start = new DateTime(2026, 11, 19);
+        var assigned = new BookingAttractionCheckin { GuideId = "guide", AgencyId = "host" };
+        var booking = new Booking
+        {
+            StartDate = start,
+            Status = TripOps.Data.Enums.BookingStatus.Confirmed,
+            Tour = new Tour { AgencyId = "host" },
+            Timelines = [
+                new BookingTimeline { DayNumber = 1, Attractions = [new BookingTimelineAttraction { Id = 1, AgencyId = "host" }] },
+                new BookingTimeline { DayNumber = 2, Attractions = [new BookingTimelineAttraction { Id = 2, AgencyId = "host", Checkins = [assigned] }] },
+                new BookingTimeline { DayNumber = 3, Attractions = [new BookingTimelineAttraction { Id = 3, AgencyId = "host" }] }
+            ]
+        };
+        var before = GuideBookingRules.Schedule(booking, "guide", "host");
+        Assert.Equal(start.AddDays(1), before.StartDate);
+        Assert.Equal(start.AddDays(1), before.EndDate);
+        Assert.False(before.IsAssignedToDayOne);
+        Assert.Equal(2, GuideLocationCheckinRules.NextUncheckedStopIdForGuide(booking, "guide", "host"));
+
+        assigned.AttendanceStatus = TripOps.Data.Enums.AttractionCheckinStatus.CheckedOut;
+        Assert.Equal(before, GuideBookingRules.Schedule(booking, "guide", "host"));
+        Assert.Equal(2, Assert.Single(GuideLocationCheckinRules.OrderedStopsForGuide(booking, "guide", "host")).Id);
+        Assert.Null(GuideLocationCheckinRules.NextUncheckedStopIdForGuide(booking, "guide", "host"));
+
+        booking.Timelines.Single(d => d.DayNumber == 2).Attractions.Single().Checkins.Clear();
+        Assert.Empty(GuideLocationCheckinRules.OrderedStopsForGuide(booking, "guide", "host"));
+        Assert.False(GuideBookingRules.IsAssignedToDayOne(booking, "guide", "host"));
+        Assert.False(GuideLocationCheckinRules.CanCheckIn(booking, "guide", "host", start.AddDays(3)));
+    }
+
 }

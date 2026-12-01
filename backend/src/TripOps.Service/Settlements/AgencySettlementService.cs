@@ -37,7 +37,7 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
     // ------------------------------------------------------------ Agency chủ trì hoàn thành tour
 
     /// <summary>
-    /// Gọi khi Agency chủ trì bấm hoàn thành (người gọi tự SaveChanges). Chốt phí sàn và hẹn ngày chuyển tự động.
+    /// Gọi khi backend xác nhận toàn bộ booking hoàn thành (người gọi tự SaveChanges). Chốt phí sàn và hẹn ngày chuyển tự động.
     /// </summary>
     public async Task MarkTourCompleted(Booking booking, CancellationToken ct)
     {

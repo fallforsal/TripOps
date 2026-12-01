@@ -49,6 +49,13 @@ public sealed class BookingAllianceOperationsController(TripOpsDbContext db,Book
             var location=own.Single(a=>a.Id==item.LocationId);
             var checks=await db.BookingAttractionCheckins.Where(c=>c.BookingTimelineAttractionId==location.Id && c.AgencyId==Actor).ToListAsync(ct);
             if(checks.Any(c=>c.AttendanceStatus!=AttractionCheckinStatus.Pending && !item.GuideIds.Contains(c.GuideId)))throw new BookingException(409,"Không gỡ phân công đã check-in.");
+            if(b.Status == BookingStatus.InProgress && item.GuideIds.Length == 0)
+                throw new BookingException(409,"Điểm đến của tour đang diễn ra phải có HDV phụ trách.");
+            // Do not remove unfinished obligations or add work to an already visited stop.
+            if(b.Status == BookingStatus.InProgress &&
+                checks.Any(c => c.AttendanceStatus is not (null or AttractionCheckinStatus.Pending)) &&
+                !checks.Select(c => c.GuideId).ToHashSet().SetEquals(item.GuideIds))
+                throw new BookingException(409,"Không thay đổi phân công của điểm đến đã bắt đầu thực hiện.");
             db.BookingAttractionCheckins.RemoveRange(checks.Where(c=>!item.GuideIds.Contains(c.GuideId)));
             foreach(var guide in item.GuideIds.Where(g=>checks.All(c=>c.GuideId!=g)))db.BookingAttractionCheckins.Add(new BookingAttractionCheckin {BookingTimelineAttractionId=location.Id,GuideId=guide,AgencyId=Actor});
             foreach (var guide in item.GuideIds.Where(g => prior.All(p => p.BookingTimelineAttractionId != location.Id || p.GuideId != g)))

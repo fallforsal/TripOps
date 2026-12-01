@@ -120,7 +120,7 @@ public sealed partial class TourFlowTests
         Assert.All(guideView.Participants,p=>Assert.Equal("other",p.AgencyId));
         var foreign=charged.Participants.First(p=>p.AgencyId=="agency");
         Assert.Equal(HttpStatusCode.Forbidden,(await guide.PostAsJsonAsync($"/api/v1/guide/bookings/{created.Id}/attendance",new AttendanceCheckinRequest(foreign.Id,"CheckedIn"))).StatusCode);
-        var ownLocation=charged.SnapshotDays!.SelectMany(d=>d.Locations).Single(l=>l.AgencyId=="other");
+        var ownLocation=charged.SnapshotDays!.SelectMany(d=>d.Locations).Single(l=>l.AgencyId=="other" && l.OriginalName=="Partner visit");
         var foreignLocation=charged.SnapshotDays!.SelectMany(d=>d.Locations).First(l=>l.AgencyId=="agency");
         var changes=baseUrl+"/location-changes";
         Assert.Equal(HttpStatusCode.Forbidden,(await lead.PostAsJsonAsync(changes,new BookingLocationChange(ownLocation.Id,"Host cannot replace","Điểm do đối tác tạo",charged.TotalAmount))).StatusCode);
@@ -222,7 +222,7 @@ public sealed partial class TourFlowTests
         var work=await Read<TourDto>(await partner.GetAsync(root+"/working-tour"));
         var days=work.Configuration.Timelines!;
         var pricing=work.Configuration.AgencyPricing!.Single(a=>a.AgencyId=="agency").Tiers.Select(t=>t with {PricePerGuest=t.MinAge==12?600000:300000}).ToArray();
-        days[2]=days[2] with {Activities=[new("Partner day 3 visit",Id:"partner-d3",AgencyId:"other")],Accommodations=[new("Partner hotel","Second destination",ServiceId:102,Id:"partner-hotel",AgencyId:"other")],Meals=[]};
+        days[2]=days[2] with {Activities=[new("Partner day 3 visit",Id:"partner-d3",AgencyId:"other")],Accommodations=[],Meals=[]};
         var modified=await Read<TourDto>(await partner.PutAsJsonAsync(root+"/segment",new DesignSegmentInput(work.Revision,days,pricing)));
         var final=await Read<TourDto>(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(modified.Revision,modified.Configuration with {PricingTiers=modified.Configuration.AgencyPricing!.Single(a=>a.AgencyId=="agency").Tiers},true)));
         var shared=await Share(lead,request.Id,final);
@@ -237,9 +237,10 @@ public sealed partial class TourFlowTests
             var gb=new User {Id="guideb",Name="Guide B",Email="guideb@example.test",AgencyId="other",Role=UserRole.TourGuide,Status=UserStatus.Active};gb.PasswordHash=hasher.HashPassword(gb,"TourTest123!");
             db.Users.AddRange(ga,gb);await db.SaveChangesAsync();
         });
-        var leadStop=approved.SnapshotDays!.SelectMany(d=>d.Locations).First(l=>l.AgencyId=="agency");
-        var partnerStop=approved.SnapshotDays!.SelectMany(d=>d.Locations).Single(l=>l.AgencyId=="other" && l.Name=="Partner day 3 visit");
-        Assert.Equal(HttpStatusCode.OK,(await lead.PutAsJsonAsync(baseUrl+"/guide-routing",new {locations=new[]{new {locationId=leadStop.Id,guideIds=new[]{"guidea"}}}})).StatusCode);
+        var routedPlan=await Read<BookingDto>(await lead.GetAsync(baseUrl));
+        var leadStops=routedPlan.SnapshotDays!.SelectMany(d=>d.Locations).Where(l=>l.AgencyId=="agency").ToArray();
+        var partnerStop=routedPlan.SnapshotDays!.SelectMany(d=>d.Locations).Single(l=>l.AgencyId=="other" && l.Name=="Partner day 3 visit");
+        Assert.Equal(HttpStatusCode.OK,(await lead.PutAsJsonAsync(baseUrl+"/guide-routing",new {locations=leadStops.Select(stop=>new {locationId=stop.Id,guideIds=new[]{"guidea"}}).ToArray()})).StatusCode);
         Assert.Equal(HttpStatusCode.OK,(await partner.PutAsJsonAsync(baseUrl+"/guide-routing",new {locations=new[]{new {locationId=partnerStop.Id,guideIds=new[]{"guideb"}}}})).StatusCode);
 
         using var guideLead=await app.Login("guidea");

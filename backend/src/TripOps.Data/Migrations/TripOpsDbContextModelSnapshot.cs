@@ -659,10 +659,6 @@ namespace TripOps.Data.Migrations
                         .HasColumnType("datetime2")
                         .HasColumnName("checked_at");
 
-                    b.Property<DateTime?>("CheckoutTime")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("checked_out_at");
-
                     b.Property<string>("CheckoutNote")
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("checkout_notes");
@@ -670,6 +666,10 @@ namespace TripOps.Data.Migrations
                     b.Property<string>("CheckoutPhotoUrl")
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("checkout_photo_proof_url");
+
+                    b.Property<DateTime?>("CheckoutTime")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("checked_out_at");
 
                     b.Property<DateTime?>("CreatedAt")
                         .ValueGeneratedOnAdd()
@@ -3771,6 +3771,9 @@ namespace TripOps.Data.Migrations
                         .HasColumnType("nvarchar(255)")
                         .HasColumnName("address_line");
 
+                    b.Property<bool>("AgencyAiSubscribed")
+                        .HasColumnType("bit");
+
                     b.Property<string>("AgencyId")
                         .HasMaxLength(36)
                         .HasColumnType("nvarchar(36)")
@@ -3824,6 +3827,12 @@ namespace TripOps.Data.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("is_verified");
 
+                    b.Property<bool>("MustChangePassword")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("must_change_password");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -3836,6 +3845,7 @@ namespace TripOps.Data.Migrations
                         .HasColumnName("organization_name");
 
                     b.Property<DateTime?>("PasswordChangedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("datetime2")
                         .HasColumnName("password_changed_at");
 

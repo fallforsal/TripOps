@@ -54,6 +54,8 @@ public sealed partial class BookingFlowTests
                     }
                 ]
             };
+            foreach (var stop in booking.Timelines.SelectMany(d => d.Attractions))
+                stop.Checkins.Add(new BookingAttractionCheckin { GuideId = "guide1", AgencyId = "agency1" });
             db.Bookings.Add(booking);
             await db.SaveChangesAsync();
             bookingId = booking.Id;
@@ -120,6 +122,43 @@ public sealed partial class BookingFlowTests
         detail = await guide.GetFromJsonAsync<BookingDto>($"/api/v1/guide/bookings/{bookingId}");
         Assert.Equal(secondId, detail!.NextLocationCheckInId);
 
+        // Completing every assigned stop on day one cannot unlock a future day.
+        (await Check(secondId)).EnsureSuccessStatusCode();
+        (await Checkout(secondId)).EnsureSuccessStatusCode();
+        detail = await guide.GetFromJsonAsync<BookingDto>($"/api/v1/guide/bookings/{bookingId}");
+        Assert.Equal(thirdId, detail!.NextLocationCheckInId);
+        var future = detail.SnapshotDays!.Single(d => d.DayNumber == 2).Locations.Single();
+        Assert.Equal(DateOnly.FromDateTime(today.AddDays(1)), future.ScheduledDate);
+        Assert.False(future.IsDateAllowed);
+        Assert.False(future.CanCheckIn);
+        Assert.False(future.CanCheckOut);
+        Assert.False(future.CanSkip);
+        Assert.Equal(HttpStatusCode.Conflict, (await Check(thirdId)).StatusCode);
+        using (var skipForm = PhotoForm(1, status: "Skipped"))
+            Assert.Equal(HttpStatusCode.Conflict,
+                (await guide.PostAsync($"/api/v1/guide/bookings/{bookingId}/locations/{thirdId}/check-in-with-images", skipForm)).StatusCode);
+
+        // Even an invalid previously checked-in future stop cannot be checked out early.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TripOpsDbContext>();
+            var row = await db.BookingAttractionCheckins.SingleAsync(c => c.BookingTimelineAttractionId == thirdId && c.GuideId == "guide1");
+            Assert.Null(row.CheckinTime);
+            row.AttendanceStatus = AttractionCheckinStatus.CheckedIn;
+            row.CheckinTime = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.Conflict, (await Checkout(thirdId)).StatusCode);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TripOpsDbContext>();
+            var row = await db.BookingAttractionCheckins.SingleAsync(c => c.BookingTimelineAttractionId == thirdId && c.GuideId == "guide1");
+            Assert.Null(row.CheckoutTime);
+            row.AttendanceStatus = AttractionCheckinStatus.Pending;
+            row.CheckinTime = null;
+            await db.SaveChangesAsync();
+        }
+
         // Multi-day tour: the guide may still check in after the departure day.
         using (var scope = app.Services.CreateScope())
         {
@@ -128,10 +167,15 @@ public sealed partial class BookingFlowTests
             booking.StartDate = today.AddDays(-1);
             await db.SaveChangesAsync();
         }
-        (await Check(secondId)).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await Check(thirdId)).StatusCode);
-        (await Checkout(secondId)).EnsureSuccessStatusCode();
+        detail = await guide.GetFromJsonAsync<BookingDto>($"/api/v1/guide/bookings/{bookingId}");
+        var due = detail!.SnapshotDays!.Single(d => d.DayNumber == 2).Locations.Single();
+        Assert.Equal(DateOnly.FromDateTime(today), due.ScheduledDate);
+        Assert.True(due.IsDateAllowed);
+        Assert.True(due.CanCheckIn);
+        Assert.True(due.CanSkip);
         (await Check(thirdId)).EnsureSuccessStatusCode();
+        detail = await guide.GetFromJsonAsync<BookingDto>($"/api/v1/guide/bookings/{bookingId}");
+        Assert.True(detail!.SnapshotDays!.Single(d => d.DayNumber == 2).Locations.Single().CanCheckOut);
         (await Checkout(thirdId)).EnsureSuccessStatusCode();
 
         detail = await customer.GetFromJsonAsync<BookingDto>($"/api/v1/bookings/{bookingId}");
@@ -233,6 +277,8 @@ public sealed partial class BookingFlowTests
                     }
                 ]
             };
+            foreach (var stop in booking.Timelines.SelectMany(d => d.Attractions))
+                stop.Checkins.Add(new BookingAttractionCheckin { GuideId = "guide1", AgencyId = "agency1" });
             db.Bookings.Add(booking);
             await db.SaveChangesAsync();
             bookingId = booking.Id;
@@ -351,6 +397,8 @@ public sealed partial class BookingFlowTests
         using var g1 = await app.Client("guide1@example.test");
         using var g2 = await app.Client("guide2@example.test");
 
+        (await g1.PostAsync($"/api/v1/guide/bookings/{bookingId}/start", null)).EnsureSuccessStatusCode();
+
         // Guide 1 checks in & checks out Stop 1 -> advances to Stop 2 for Guide 1.
         using (var form = PhotoForm(1, note: "G1 in"))
             (await g1.PostAsync($"/api/v1/guide/bookings/{bookingId}/locations/{firstId}/check-in-with-images", form)).EnsureSuccessStatusCode();
@@ -377,5 +425,124 @@ public sealed partial class BookingFlowTests
         Assert.Equal("CheckedOut", g2ViewAfter.SnapshotDays![0].Locations[0].AttendanceStatus);
         Assert.Equal("G2 in", g2ViewAfter.SnapshotDays[0].Locations[0].CheckinNote);
         Assert.Equal("G2 out", g2ViewAfter.SnapshotDays[0].Locations[0].CheckoutNote);
+        Assert.Equal("InProgress", (await CompleteGuideRoute(g1, bookingId)).Status);
+        // Completing one's own route must not close the other guide's route.
+        var pending = (await g2.GetFromJsonAsync<BookingDto>($"/api/v1/guide/bookings/{bookingId}"))!;
+        Assert.Equal(secondId, pending.NextLocationCheckInId);
+        Assert.Equal("Completed", (await CompleteGuideRoute(g2, bookingId)).Status);
+        using var scopeAfter = app.Services.CreateScope();
+        var dbAfter = scopeAfter.ServiceProvider.GetRequiredService<TripOpsDbContext>();
+        Assert.Equal(BookingStatus.Completed, (await dbAfter.Bookings.SingleAsync(b => b.Id == bookingId)).Status);
+        Assert.NotNull((await dbAfter.BookingAgencies.SingleAsync(a => a.BookingId == bookingId)).TourCompletedAt);
     }
+
+    [Fact]
+    public async Task GuideLocationCheckin_EmptyOrFinishedRouteNeverGrantsUnassignedStops()
+    {
+        using var app = new App(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Storage:UseLocal"] = "true" })));
+        await app.Initialize();
+        var bookingId = await MakeCheckinPhotoBooking(app);
+        int first, second;
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TripOpsDbContext>();
+            var days = await db.BookingTimelines.Include(d => d.Attractions)
+                .Where(d => d.BookingId == bookingId).ToListAsync();
+            var ordered = GuideLocationCheckinRules.OrderedStops(days);
+            first = ordered[0].Id;
+            second = ordered[1].Id;
+            var guide2 = await db.Users.SingleAsync(u => u.Id == "guide2");
+            guide2.AgencyId = "agency1";
+            await db.SaveChangesAsync();
+        }
+
+        using var agency = await app.Client("agency1@example.test");
+        using var guide = await app.Client("guide1@example.test");
+        var routeUrl = $"/api/v1/agency/bookings/{bookingId}/guide-routing";
+        var detailUrl = $"/api/v1/guide/bookings/{bookingId}";
+        var prefix = detailUrl + "/locations";
+
+        async Task Route(int locationId, params string[] guideIds)
+        {
+            (await agency.PutAsJsonAsync(routeUrl, new
+            {
+                locations = new[] { new { locationId, guideIds } }
+            })).EnsureSuccessStatusCode();
+        }
+        async Task<HttpStatusCode> Act(int locationId, string action, string status = "CheckedIn")
+        {
+            using var form = PhotoForm(1, status: status);
+            using var response = await guide.PostAsync($"{prefix}/{locationId}/{action}", form);
+            return response.StatusCode;
+        }
+        async Task AssertDenied(int locationId)
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, await Act(locationId, "check-in-with-images"));
+            Assert.Equal(HttpStatusCode.Forbidden, await Act(locationId, "check-in-with-images", "Skipped"));
+            Assert.Equal(HttpStatusCode.Forbidden, await Act(locationId, "check-out-with-images"));
+            Assert.Equal(HttpStatusCode.Forbidden, (await guide.PostAsJsonAsync(
+                $"{prefix}/{locationId}/check-in", new { status = "CheckedIn" })).StatusCode);
+        }
+
+        // Routes can be removed before departure. Membership alone grants no location actions.
+        await SetBookingStatus(app, bookingId, BookingStatus.Confirmed);
+        await Route(first);
+        await Route(second);
+        var empty = (await guide.GetFromJsonAsync<BookingDto>(detailUrl))!;
+        Assert.Empty(empty.SnapshotDays!);
+        Assert.Null(empty.NextLocationCheckInId);
+        Assert.False(empty.CanCheckInLocations);
+        Assert.False(empty.CanStartTour);
+        await AssertDenied(first);
+        await AssertDenied(second);
+
+        // A different guide's assignment also grants no access.
+        await Route(second, "guide2");
+        await AssertDenied(second);
+        await Route(second);
+        await AssertDenied(second);
+
+        // Model an existing in-progress booking with incomplete coverage.
+        await Route(first, "guide1");
+        await SetBookingStatus(app, bookingId, BookingStatus.InProgress);
+        var assigned = (await guide.GetFromJsonAsync<BookingDto>(detailUrl))!;
+        Assert.Equal(first, Assert.Single(assigned.SnapshotDays!.SelectMany(d => d.Locations)).Id);
+        Assert.Equal(first, assigned.NextLocationCheckInId);
+        await AssertDenied(second);
+        Assert.Equal(HttpStatusCode.OK, await Act(first, "check-in-with-images"));
+        Assert.Equal(HttpStatusCode.OK, await Act(first, "check-out-with-images"));
+
+        // Completing the last assigned stop must not expand the route.
+        var finished = (await guide.GetFromJsonAsync<BookingDto>(detailUrl))!;
+        Assert.Null(finished.NextLocationCheckInId);
+        Assert.Equal(first, Assert.Single(finished.SnapshotDays!.SelectMany(d => d.Locations)).Id);
+        await AssertDenied(second);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TripOpsDbContext>();
+            Assert.False(await db.BookingAttractionCheckins.AnyAsync(c => c.BookingTimelineAttractionId == second));
+            var unassigned = await db.BookingTimelineAttractions.SingleAsync(a => a.Id == second);
+            Assert.Null(unassigned.GuideId);
+            Assert.Equal("Pending", unassigned.AttendanceStatus);
+        }
+
+        // During a tour a pending stop can be reassigned, but cannot be left without a guide.
+        await Route(second, "guide2");
+        await AssertDenied(second);
+        using var rejected = await agency.PutAsJsonAsync(routeUrl, new
+        {
+            locations = new[] { new { locationId = second, guideIds = Array.Empty<string>() } }
+        });
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+        await AssertDenied(second);
+
+        // Only a new Agency assignment opens the next stop for this guide.
+        await Route(second, "guide1");
+        var updated = (await guide.GetFromJsonAsync<BookingDto>(detailUrl))!;
+        Assert.Equal(second, updated.NextLocationCheckInId);
+        Assert.Equal(HttpStatusCode.OK, await Act(second, "check-in-with-images"));
+        Assert.Equal(HttpStatusCode.OK, await Act(second, "check-out-with-images"));
+    }
+
 }

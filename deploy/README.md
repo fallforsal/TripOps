@@ -121,6 +121,27 @@ curl -fsS https://tripops.online/health      # -> Healthy
 
 Mở `https://tripops.online`, đăng nhập các tài khoản demo, thử: tìm tour, đặt tour, chat (SignalR), xuất hợp đồng PDF (tiếng Việt có dấu), upload ảnh.
 
+### Phát hành APK TripOps Guide
+
+Build APK với URL API production và keystore release cố định; kiểm tra bằng `apksigner verify --print-certs app-release.apk` (không dùng Android Debug cho phát hành chính thức).
+
+Từ máy Windows, tải bản APK đã kiểm tra lên VPS:
+
+```powershell
+scp -P 7180 .\app-release.apk root@103.178.235.226:/tmp/tripops-guide-release.apk
+```
+
+Trên VPS, sau khi cập nhật code chứa script:
+
+```bash
+cd /opt/tripops
+bash deploy/scripts/publish-guide-apk.sh /tmp/tripops-guide-release.apk
+```
+
+Script ghi file vào volume `api-appdata`, kiểm tra SHA-256 trước khi thay thế bản cũ, không rebuild hoặc restart API. Script dùng đường dẫn APK mặc định; nếu đã đặt `GuideApp__ApkPath` khác, cần phát hành vào đường dẫn cấu hình tương ứng.
+
+Đăng nhập bằng tài khoản HDV, mở trang `https://tripops.online/#/guide-app`, kiểm tra dung lượng và tải APK. Không commit APK vào Git. Với lần cập nhật tiếp theo, tăng versionCode và giữ nguyên package ID và keystore release.
+
 ## 7. payOS
 
 Trên my.payos.vn → kênh thanh toán → **Webhook URL**:

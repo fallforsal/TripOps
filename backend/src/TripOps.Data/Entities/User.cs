@@ -9,6 +9,7 @@ public string? PasswordHash { get; set; }
 public UserRole Role { get; set; } = UserRole.User;
 public string? Avatar { get; set; }
 public bool IsVerified { get; set; } = true;
+public bool AgencyAiSubscribed { get; set; }
 public string? AgencyId { get; set; }
 public UserStatus Status { get; set; } = UserStatus.Active;
 public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -31,4 +32,5 @@ public string? WardCode { get; set; }
 public string? WardName { get; set; }
 // Lần đổi mật khẩu gần nhất: phiên đăng nhập tạo trước mốc này bị đăng xuất (đăng xuất mọi thiết bị khi đổi/đặt lại mật khẩu).
 public DateTime? PasswordChangedAt { get; set; }
+public bool MustChangePassword { get; set; }
 }

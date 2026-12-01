@@ -35,6 +35,15 @@ npm ci
 npm run dev
 ```
 
+## Tải ứng dụng Android cho HDV
+
+Sau khi đăng nhập web bằng tài khoản HDV, chọn **Tải ứng dụng HDV** trên thanh điều hướng.
+Đặt APK đã ký và cấu hình URL API đúng môi trường vào
+`backend/src/TripOps.Api/App_Data/downloads/tripops-guide.apk` khi chạy local.
+Khi deploy bằng Docker Compose, đặt file tại `/app/App_Data/downloads/tripops-guide.apk`
+trong volume `api-appdata`, với quyền đọc cho tiến trình API.
+Có thể chọn đường dẫn khác bằng cấu hình `GuideApp:ApkPath` hoặc biến môi trường `GuideApp__ApkPath`.
+
 ## Tài khoản test
 
 Mật khẩu chung: **12345678**.

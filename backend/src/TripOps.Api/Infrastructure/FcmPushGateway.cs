@@ -13,9 +13,10 @@ public interface INotificationPushGateway
     Task<bool> SendAsync(NotificationDeviceToken device, WorkflowNotification notification, CancellationToken ct);
 }
 
-/// <summary>Firebase Cloud Messaging HTTP v1. Uses ADC, never a hard-coded service account.</summary>
+/// <summary>Firebase Cloud Messaging HTTP v1 using a configured service account or ADC.</summary>
 public sealed class FcmPushGateway(
-    HttpClient http, IConfiguration config, ILogger<FcmPushGateway> logger) : INotificationPushGateway
+    HttpClient http, IConfiguration config, IWebHostEnvironment environment,
+    ILogger<FcmPushGateway> logger) : INotificationPushGateway
 {
     private const string Scope = "https://www.googleapis.com/auth/firebase.messaging";
     private readonly string _projectId = config["Firebase:ProjectId"]?.Trim() ?? "";
@@ -24,6 +25,19 @@ public sealed class FcmPushGateway(
 
     public bool Enabled => !string.IsNullOrWhiteSpace(_projectId);
 
+    private async Task<GoogleCredential> LoadCredential(CancellationToken ct)
+    {
+        const string credentialsKey = "GOOGLE_APPLICATION_CREDENTIALS";
+        var configuredPath = config[credentialsKey]?.Trim();
+        if (string.IsNullOrEmpty(configuredPath) ||
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(credentialsKey)))
+            return await GoogleCredential.GetApplicationDefaultAsync(ct);
+
+        var path = Path.GetFullPath(configuredPath, environment.ContentRootPath);
+        var account = await CredentialFactory.FromFileAsync<ServiceAccountCredential>(path, ct);
+        return account.ToGoogleCredential();
+    }
+
     private async Task<string> AccessToken(CancellationToken ct)
     {
         if (_credential is null)
@@ -31,8 +45,7 @@ public sealed class FcmPushGateway(
             await _credentialLock.WaitAsync(ct);
             try
             {
-                _credential ??= (await GoogleCredential.GetApplicationDefaultAsync(ct))
-                    .CreateScoped(Scope);
+                _credential ??= (await LoadCredential(ct)).CreateScoped(Scope);
             }
             finally { _credentialLock.Release(); }
         }
@@ -44,22 +57,25 @@ public sealed class FcmPushGateway(
     {
         if (!Enabled) return true;
         var uri = $"https://fcm.googleapis.com/v1/projects/{Uri.EscapeDataString(_projectId)}/messages:send";
+        var content = NotificationPushContent.Build(notification);
         var payload = new
         {
             message = new
             {
                 // Flutter Messaging 17 registers a Firebase Installation ID (FID).
                 fid = device.Token,
-                // Avoid showing potentially sensitive incident/customer details
-                // on the lock screen; authenticated inbox displays full content.
-                notification = new { title = "TripOps", body = "Bạn có thông báo mới. Mở ứng dụng để xem chi tiết." },
+                notification = new { title = content.Title, body = content.Body },
                 data = new Dictionary<string, string>
                 {
                     ["notificationId"] = notification.Id.ToString(),
                     ["bookingId"] = notification.BookingId?.ToString() ?? "",
                     ["requestId"] = notification.RequestId?.ToString() ?? ""
                 },
-                android = new { priority = "high" }
+                android = new
+                {
+                    priority = "high",
+                    notification = new { icon = "ic_stat_tripops", color = "#096B69" }
+                }
             }
         };
         using var request = new HttpRequestMessage(HttpMethod.Post, uri)

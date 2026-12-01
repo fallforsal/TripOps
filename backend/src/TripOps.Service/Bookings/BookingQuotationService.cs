@@ -439,7 +439,7 @@ public sealed partial class BookingQuotationService(TripOpsDbContext db, TripOps
                 RequestPassengers(b,r).OrderBy(p => p.ParticipantIndex)
                     .Select(p => new ProviderGuestView(p.FullName, p.Gender, p.TierName, p.RoommateNote, p.RestaurantNote,
                         p.DateOfBirth.HasValue ? BookingAlliance.Age(p.DateOfBirth.Value,v.ServiceDateFrom ?? b.StartDate) : null,
-                        null,
+                        p.PhoneNumber,
                         r.SlotKey.StartsWith("meal:") ? null : p.IdentityNumber))
                     .ToArray(), b.Timelines.SelectMany(day=>day.Meals).FirstOrDefault(meal=>r.SlotKey == $"meal:{meal.Id}")?.Time?.TimeOfDay,
                 AgencyId: agencyId, AgencyLogo: agency?.Logo, ParentRequestId: r.ParentRequestId, IsSupplement: v.IsSupplement);
