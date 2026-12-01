@@ -1036,10 +1036,6 @@ function Application() {
     toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
   };
 
-  const handleDeleteTour = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
-  };
-
   // Provider actions
   const [showCreateServiceForm, setShowCreateServiceForm] = useState(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
@@ -1521,7 +1517,6 @@ function Application() {
               onApproveTour={handleApproveTour}
               onRejectTour={handleRejectTour}
               onToggleHideTour={handleToggleHideTour}
-              onDeleteTour={handleDeleteTour}
               onApproveBooking={handleApproveBooking}
               onRejectBooking={handleRejectBooking}
               onAssignGuide={handleAssignGuide}

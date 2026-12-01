@@ -104,12 +104,13 @@ public sealed partial class DesignRequestService(TripOpsDbContext db, AccountSer
                     ?? versions!.Cast<int?>().FirstOrDefault();
             }
             var hosts=await tours.CoHosts(request.Id,ct,selectedVersion,agencyView);
-            var invitations=agencyView?await db.TourVersionAgencies.AsNoTracking()
+            var rawInvitations=agencyView?await db.TourVersionAgencies.AsNoTracking()
                 .Where(a=>a.TourVersion.Tour.DesignRequestId==request.Id && !a.IsHost && a.Status!="uninvited" && (request.AgencyId==actor || a.AgencyId==actor))
                 .OrderByDescending(a=>a.TourVersion.VersionNumber)
                 .Select(a=>new DesignInvitationDto(a.AgencyId,a.TourVersion.VersionNumber,a.Status=="excluded" || a.Status=="cancelled" || db.TourDesignRequestAgencies.Any(g=>g.TourDesignRequestId==request.Id && g.AgencyId==a.AgencyId && g.Status=="cancelled")?"removed":a.Status,a.StageArea,a.AssignedAt,a.RespondedAt,a.SuggestedBudget,a.Status=="rejected"||a.Status=="excluded"||a.Status=="cancelled"?null:a.CommunicationNotes,a.Status=="rejected"||a.Status=="excluded"||a.Status=="cancelled"?a.CommunicationNotes:null)).ToArrayAsync(ct):null;
+            var invitations=rawInvitations?.Select(i=>i with {InvitedAt=TourService.SpecifyUtc(i.InvitedAt),RespondedAt=TourService.SpecifyUtc(i.RespondedAt)}).ToArray();
             var status=booking.HasValue?"booked":request.Status==CustomRequestStatus.Booked?"closed":mapped.Status;
-            mapped=mapped with {Status=status,BookingId=booking,ArchivedAt=membership?.ArchivedAt,ClosedAt=request.ClosedAt,
+            mapped=mapped with {Status=status,BookingId=booking,ArchivedAt=TourService.SpecifyUtc(membership?.ArchivedAt),ClosedAt=TourService.SpecifyUtc(request.ClosedAt),
                 CloseReason=request.CloseReason??(request.Status==CustomRequestStatus.Booked && !booking.HasValue?"Booking đã hủy hoặc bị từ chối. Agency có thể mở lại yêu cầu.":null),
                 CoHosts=agencyView?hosts:null,CurrentVersion=agencyView?selectedVersion:mapped.SharedVersion,CollaborationVersions=versions,CollaborationInvitations=invitations,HasCollaborations=await db.TourVersionAgencies.AnyAsync(a=>a.TourVersion.Tour.DesignRequestId==request.Id && !a.IsHost && a.Status!="uninvited",ct)};
             if(agencyView && request.AgencyId!=actor && !hosts.Any(h=>h.CompanyId==actor && h.Status=="accepted"))
@@ -182,8 +183,8 @@ public sealed partial class DesignRequestService(TripOpsDbContext db, AccountSer
             agency?.BusinessProfile?.BusinessName ?? agency?.Name ?? "Agency",
             r.ContactName, r.ContactEmail, r.ContactPhone, r.Destination,
             r.StartDate, r.EndDate, r.NumberOfGuests ?? 0, r.BudgetPerPerson,
-            r.HotelRatingRequirement, r.SpecialRequirements, r.BusinessName, status, r.CreatedAt ?? DateTime.UnixEpoch,
-            tour?.Id, tour?.Version, null, r.RejectionReason, r.RespondedAt, tour?.SharedVersion, ShareAllVersions: shareAll,
+            r.HotelRatingRequirement, r.SpecialRequirements, r.BusinessName, status, TourService.SpecifyUtc(r.CreatedAt ?? DateTime.UnixEpoch),
+            tour?.Id, tour?.Version, null, r.RejectionReason, TourService.SpecifyUtc(r.RespondedAt), tour?.SharedVersion, ShareAllVersions: shareAll,
             DepartureProvinceCode: r.DepartureProvinceCode,
             DepartureProvinceName: VietnamProvinceCatalog.Find(r.DepartureProvinceCode)?.Name);
     }
