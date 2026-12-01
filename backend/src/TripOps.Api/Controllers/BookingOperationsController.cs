@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Data;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using TripOps.Data;
 using TripOps.Data.Entities;
 using TripOps.Data.Enums;
+using TripOps.Data.Repositories;
 using TripOps.Service.Bookings;
 using TripOps.Service.Payments;
 using TripOps.Service.Accounts;
@@ -39,7 +39,7 @@ public sealed class GuideCheckoutImagesForm
 
 [ApiController, Authorize, Route("api/v1/bookings/{id:int}")]
 [Tags("Booking Management")]
-public sealed class BookingOperationsController(TripOpsDbContext db, BookingService bookings) : ControllerBase
+public sealed class BookingOperationsController(TripOpsDbContext db, BookingService bookings, BookingRepository repository) : ControllerBase
 {
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     [HttpPut("participants"), Authorize(Roles = "agency")]
@@ -67,6 +67,7 @@ public sealed class BookingOperationsController(TripOpsDbContext db, BookingServ
     [ProducesResponseType<BookingDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> RemoveGuide(int id, string guideId, CancellationToken ct)
     {
+        await using var transaction = await repository.BeginPaymentChange(id, ct);
         var b = await db.Bookings.Include(x => x.Tour).Include(x=>x.BookingAgencies).Include(x => x.AssignedGuides).Include(x => x.Participants).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new BookingException(404, "Booking not found.");
         if (!BookingAlliance.IsMember(b,Actor)) throw new BookingException(403, "Agency không thuộc booking.");
         if (b.Status is BookingStatus.InProgress or BookingStatus.Completed) throw new BookingException(409, "Cannot remove a guide after departure.");
@@ -84,12 +85,13 @@ public sealed class BookingOperationsController(TripOpsDbContext db, BookingServ
         WorkflowNotice.Queue(db, guideId, $"Agency đã hủy phân công booking {b.BookingCode}.",
             id, actorId: Actor);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return Ok(await bookings.Get(Actor, id, ct));
     }
 }
 
 [ApiController, Authorize(Roles = "guide"), Route("api/v1/guide/bookings/{id:int}"), Tags("Guide Operations")]
-public sealed class GuideOperationsController(TripOpsDbContext db, BookingService bookings, CloudinaryStorage media) : ControllerBase
+public sealed class GuideOperationsController(TripOpsDbContext db, BookingService bookings, CloudinaryStorage media, BookingRepository repository) : ControllerBase
 {
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     private async Task<Booking> Assigned(int id, CancellationToken ct) => await db.Bookings
@@ -107,15 +109,19 @@ public sealed class GuideOperationsController(TripOpsDbContext db, BookingServic
     [ProducesResponseType<BookingDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Start(int id, CancellationToken ct)
     {
+        await using var transaction = await repository.BeginPaymentChange(id, ct);
         var b = await Assigned(id, ct);
         var ownAgency = b.AssignedGuides.Single(a => a.GuideId == Actor).AgencyId;
         if (!GuideBookingRules.IsAssignedToDayOne(b, Actor, ownAgency))
             throw new BookingException(403, "Chỉ hướng dẫn viên được phân công vào Ngày 1 mới có quyền bắt đầu tour.");
         if (b.Status is not (BookingStatus.Confirmed or BookingStatus.Paid) || b.StartDate.Date > PaymentRules.VietnamDate(DateTime.UtcNow))
             throw new BookingException(409, "Booking is not ready to depart.");
+        if (!BookingCompletionRules.HasCompleteGuideCoverage(b) || !BookingCompletionRules.HasClosingStop(b))
+            throw new BookingException(409, "Cần phân công HDV cho tất cả điểm đến và có điểm kết thúc vào ngày cuối trước khi khởi hành.");
         b.Status = BookingStatus.InProgress;
         WorkflowNotice.Queue(db, b.Tour!.AgencyId, $"Hướng dẫn viên đã bắt đầu tour booking {b.BookingCode}.", id, actorId: Actor);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return Ok(await bookings.Get(Actor, id, ct));
     }
     [HttpPost("locations/{locationId:int}/check-in")]
@@ -144,7 +150,7 @@ public sealed class GuideOperationsController(TripOpsDbContext db, BookingServic
         int id, int locationId, [FromForm] GuideCheckoutImagesForm request, CancellationToken ct)
     {
         GuideCheckinPhotoRules.ValidateFiles(request.Images.Select(f => (f.Length, f.ContentType)).ToArray());
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await using var transaction = await repository.BeginPaymentChange(id, ct);
         var booking = await Assigned(id, ct);
         var days = await db.BookingTimelines
             .Include(d => d.Attractions).ThenInclude(a => a.Checkins)
@@ -182,6 +188,7 @@ public sealed class GuideOperationsController(TripOpsDbContext db, BookingServic
         checkin.CheckoutTime = DateTime.UtcNow;
         checkin.AttendanceStatus = AttractionCheckinStatus.CheckedOut;
         GuideLocationCheckinRules.SyncAttractionStatus(location);
+        await bookings.TryAutoCompleteAsync(booking, DateTime.UtcNow, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Ok(await bookings.Get(Actor, id, ct));
@@ -195,9 +202,9 @@ public sealed class GuideOperationsController(TripOpsDbContext db, BookingServic
         if (images is not null)
             GuideCheckinPhotoRules.ValidateFiles(images.Select(f => (f.Length, f.ContentType)).ToArray());
 
-        // Preserve the original sequential/date/Agency validation for JSON and multipart.
-        // Serializable transaction prevents two parallel check-ins from racing forward.
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        // All writes for this booking share the same row lock, including payment
+        // and guide routing. Read the route only after taking the lock.
+        await using var transaction = await repository.BeginPaymentChange(id, ct);
         var booking = await Assigned(id, ct);
 
         // Read the complete itinerary rather than only the requested stop.
@@ -252,6 +259,7 @@ public sealed class GuideOperationsController(TripOpsDbContext db, BookingServic
         checkin.CheckinTime = DateTime.UtcNow;
         checkin.Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
         GuideLocationCheckinRules.SyncAttractionStatus(location);
+        if (skipped) await bookings.TryAutoCompleteAsync(booking, DateTime.UtcNow, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Ok(await bookings.Get(Actor, id, ct));

@@ -365,7 +365,8 @@ public sealed partial class BookingService(BookingRepository repository, Account
                 StartDate=schedule.StartDate,EndDate=schedule.EndDate,AgencyName=ownAgencyName,SnapshotDays=guideDays,
                 AttractionCheckins=dto.AttractionCheckins?.Where(c=>c.GuideId==actorId && c.AgencyId==ownAgency && ownedStopIds.Contains(c.LocationId)).ToArray(),
                 Participants=dto.Participants.Where(p=>p.AgencyId==ownAgency).ToArray(),TotalGuests=BookingAlliance.GuestCount(booking,ownAgency),
-                CanStartTour=GuideBookingRules.CanStartTour(booking,actorId,ownAgency,now),
+                CanStartTour=GuideBookingRules.CanStartTour(booking,actorId,ownAgency,now) &&
+                     BookingCompletionRules.HasCompleteGuideCoverage(booking) && BookingCompletionRules.HasClosingStop(booking),
                 CanRecordAttendance=GuideBookingRules.CanRecordAttendance(booking,actorId,ownAgency,now),
                 AttendanceDate=schedule.StartDate,
                 CanCheckInLocations=canOperate,
@@ -500,6 +501,7 @@ public sealed partial class BookingService(BookingRepository repository, Account
     {
         await using var transaction = await repository.BeginGuideAssignment(ct);
         await repository.LockGuide(request.GuideId, ct);
+        await repository.LockBooking(id, ct);
         var booking = await repository.Find(id, ct) ?? throw new BookingException(404, "Không tìm thấy đơn đặt tour.");
         if (!BookingAlliance.IsMember(booking,agencyId))
             throw new BookingException(403, "Agency không thuộc booking này.");
