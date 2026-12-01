@@ -22,7 +22,7 @@ class HistoryScreen extends StatelessWidget {
     );
     final guests = history.fold<int>(0, (total, b) => total + b.guestCount);
     final header = <Widget>[
-        const Text('Những hành trình đã hoàn tất',
+        const Text('Các chuyến đi đã hoàn thành',
           style: TextStyle(color: ink, fontSize: 30, letterSpacing: -0.7,
             fontWeight: FontWeight.w700)),
         space(6),

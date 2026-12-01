@@ -1,3 +1,4 @@
+using TripOps.Api.Infrastructure;
 using System.Security.Claims;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
@@ -90,6 +91,7 @@ public sealed class BookingOperationsController(TripOpsDbContext db, BookingServ
     }
 }
 
+[RequireGuidePasswordChange]
 [ApiController, Authorize(Roles = "guide"), Route("api/v1/guide/bookings/{id:int}"), Tags("Guide Operations")]
 public sealed class GuideOperationsController(TripOpsDbContext db, BookingService bookings, CloudinaryStorage media, BookingRepository repository) : ControllerBase
 {

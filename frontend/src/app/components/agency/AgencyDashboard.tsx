@@ -6,7 +6,6 @@ import {
   Booking,
   User,
   Service,
-  GuideSchedule,
   TourCompany,
   CustomTourRequest,
   BookingAgencyShare,
@@ -44,7 +43,6 @@ interface AgencyDashboardProps {
   bookings: Booking[];
   services?: Service[];
   guides: User[];
-  guideSchedules: GuideSchedule[];
   customTourRequests?: CustomTourRequest[];
   allCompanies?: TourCompany[];
   onCreateTour: (tour: Omit<Tour, "id">) => void;
@@ -78,7 +76,6 @@ export function AgencyDashboard({
   bookings,
   services = [],
   guides,
-  guideSchedules,
   customTourRequests = [],
   allCompanies,
   onCreateTour,

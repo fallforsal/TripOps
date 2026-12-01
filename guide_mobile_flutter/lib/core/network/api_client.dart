@@ -97,6 +97,14 @@ class TripOpsApi {
     }
   }
 
+  Future<void> putVoid(String route, {required Map<String, dynamic> data}) async {
+    try {
+      await _dio.put<void>(route, data: data);
+    } on DioException catch (e) {
+      throw _failure(e);
+    }
+  }
+
   Future<void> deleteVoid(String route, {Map<String, dynamic>? data}) async {
     try {
       await _dio.delete<void>(route, data: data);

@@ -8,11 +8,12 @@ import '../../auth/domain/guide_account.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
-    super.key, required this.account, required this.onLogout,
+    super.key, required this.account, required this.onLogout, required this.onChangePassword,
   });
 
   final GuideAccount account;
   final Future<void> Function() onLogout;
+  final VoidCallback onChangePassword;
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -100,6 +101,13 @@ class ProfileScreen extends StatelessWidget {
         message: 'Thông tin hồ sơ được cung cấp từ tài khoản do Agency quản lý. Chỉnh sửa hồ sơ chưa được hỗ trợ trong ứng dụng.',
       ),
       space(25),
+      Card(child: ListTile(
+        leading: const Icon(Icons.lock_outline, color: teal),
+        title: const Text('Đổi mật khẩu'),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: onChangePassword,
+      )),
+      space(10),
       OutlinedButton.icon(
         onPressed: onLogout,
         icon: const Icon(Icons.logout_rounded, color: Color(0xFFCE5D5D)),

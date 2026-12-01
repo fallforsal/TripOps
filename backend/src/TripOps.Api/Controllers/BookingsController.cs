@@ -1,3 +1,4 @@
+using TripOps.Api.Infrastructure;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -177,6 +178,7 @@ public sealed class GuideIncidentImagesForm
     public List<IFormFile> Images { get; set; } = [];
 }
 
+[RequireGuidePasswordChange]
 [ApiController, Authorize(Roles = "guide"), Route("api/v1/guide/bookings")]
 [Tags("Tour Operations")]
 public sealed class GuideBookingsController(BookingService bookings, CloudinaryStorage media) : ControllerBase

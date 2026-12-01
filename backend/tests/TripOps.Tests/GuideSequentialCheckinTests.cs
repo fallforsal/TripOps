@@ -485,7 +485,8 @@ public sealed partial class BookingFlowTests
                 $"{prefix}/{locationId}/check-in", new { status = "CheckedIn" })).StatusCode);
         }
 
-        // Booking membership alone grants no location actions, including after all routes are removed.
+        // Routes can be removed before departure. Membership alone grants no location actions.
+        await SetBookingStatus(app, bookingId, BookingStatus.Confirmed);
         await Route(first);
         await Route(second);
         var empty = (await guide.GetFromJsonAsync<BookingDto>(detailUrl))!;
@@ -496,8 +497,15 @@ public sealed partial class BookingFlowTests
         await AssertDenied(first);
         await AssertDenied(second);
 
-        // An explicit route allows only its assigned stop.
+        // A different guide's assignment also grants no access.
+        await Route(second, "guide2");
+        await AssertDenied(second);
+        await Route(second);
+        await AssertDenied(second);
+
+        // Model an existing in-progress booking with incomplete coverage.
         await Route(first, "guide1");
+        await SetBookingStatus(app, bookingId, BookingStatus.InProgress);
         var assigned = (await guide.GetFromJsonAsync<BookingDto>(detailUrl))!;
         Assert.Equal(first, Assert.Single(assigned.SnapshotDays!.SelectMany(d => d.Locations)).Id);
         Assert.Equal(first, assigned.NextLocationCheckInId);
@@ -519,10 +527,14 @@ public sealed partial class BookingFlowTests
             Assert.Equal("Pending", unassigned.AttendanceStatus);
         }
 
-        // A different guide's assignment is also forbidden, and removing it grants nothing.
+        // During a tour a pending stop can be reassigned, but cannot be left without a guide.
         await Route(second, "guide2");
         await AssertDenied(second);
-        await Route(second);
+        using var rejected = await agency.PutAsJsonAsync(routeUrl, new
+        {
+            locations = new[] { new { locationId = second, guideIds = Array.Empty<string>() } }
+        });
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
         await AssertDenied(second);
 
         // Only a new Agency assignment opens the next stop for this guide.

@@ -89,7 +89,7 @@ void main() {
     await tester.ensureVisible(_submit);
     await tester.tap(_submit);
     await tester.pumpAndSettle();
-    expect(find.text('Nhập mật khẩu'), findsOneWidget);
+    expect(tester.state<FormFieldState<String>>(_password).errorText, 'Nhập mật khẩu');
     expect(tester.widget<EditableText>(find.byType(EditableText).at(1)).focusNode.hasFocus, isTrue);
     await tester.enterText(_password, 'secret');
     await tester.ensureVisible(_visibility);

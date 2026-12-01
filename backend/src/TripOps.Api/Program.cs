@@ -62,6 +62,10 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                 context.RejectPrincipal();
                 await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             }
+            else if (account.MustChangePassword && context.Principal.IsInRole("guide"))
+            {
+                context.HttpContext.Items[RequireGuidePasswordChangeAttribute.PendingPasswordChange] = true;
+            }
         } catch (AccountException) { context.RejectPrincipal(); }
     };
 });

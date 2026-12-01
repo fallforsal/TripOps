@@ -32,6 +32,7 @@ void main() {
         guides: _FakeGuides(),
         onLogout: () async {},
         onSessionExpired: () async {},
+        onChangePassword: () {},
       ),
     ));
     await tester.pumpAndSettle();

@@ -7,6 +7,7 @@ import '../../../core/widgets/view_helpers.dart';
 import '../../assigned_tours/data/guide_repository.dart';
 import '../data/auth_repository.dart';
 import '../domain/guide_account.dart';
+import 'change_password_screen.dart';
 import 'login_screen.dart';
 import 'widgets/login_glass_components.dart';
 
@@ -44,7 +45,7 @@ class _GuideEntryState extends State<GuideEntry> {
         _expired = false;
         _loading = false;
       });
-      if (account != null) unawaited(GuidePushService.attach(widget.auth.api));
+      if (account != null) _attachPushWhenReady(account);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -70,20 +71,76 @@ class _GuideEntryState extends State<GuideEntry> {
         _errorMessage = null;
         _expired = false;
       });
-      unawaited(GuidePushService.attach(widget.auth.api));
+      _attachPushWhenReady(account);
     } finally {
       _authenticating = false;
     }
   }
 
-  Future<void> _sessionExpired() async {
+  void _attachPushWhenReady(GuideAccount account) {
+    if (!account.mustChangePassword) {
+      unawaited(GuidePushService.attach(widget.auth.api));
+    }
+  }
+
+  Future<void> _changeTemporaryPassword(
+    String current, String password, String confirm,
+  ) async {
+    Object? failure;
+    try {
+      await widget.auth.changePassword(current, password, confirm);
+    } catch (error) {
+      failure = error;
+    }
+
+    final GuideAccount? account;
+    try {
+      account = await widget.auth.restore();
+    } catch (error) {
+      if (failure != null) throw failure;
+      throw const ApiFailure('Đã lưu mật khẩu mới nhưng chưa xác nhận được phiên. Vui lòng thử lại.');
+    }
+    if (!mounted) return;
+    if (account == null) {
+      await _sessionExpired(
+        message: 'Phiên đã hết hạn. Nếu đã lưu mật khẩu mới, hãy dùng mật khẩu đó để đăng nhập lại.',
+      );
+      return;
+    }
+    if (account.mustChangePassword) {
+      throw failure ?? const ApiFailure('Chưa xác nhận được mật khẩu mới. Vui lòng thử lại.');
+    }
+    setState(() => _account = account);
+    _attachPushWhenReady(account);
+  }
+
+  Future<void> _openChangePassword() async {
+    final navigator = Navigator.of(context);
+    final changed = await navigator.push<bool>(
+      MaterialPageRoute(builder: (_) => ChangePasswordScreen(
+        onSubmit: widget.auth.changePassword,
+        onSessionExpired: () async {
+          navigator.pop();
+          await _sessionExpired();
+        },
+      )),
+    );
+    if (!mounted || changed != true) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Đã đổi mật khẩu.')),
+    );
+  }
+
+  Future<void> _sessionExpired({
+    String message = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+  }) async {
     await GuidePushService.detach(widget.auth.api);
     await widget.auth.api.discardSession();
     if (!mounted) return;
     setState(() {
       _account = null;
       _expired = true;
-      _errorMessage = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+      _errorMessage = message;
     });
   }
 
@@ -105,6 +162,12 @@ class _GuideEntryState extends State<GuideEntry> {
   @override
   Widget build(BuildContext context) {
     if (_loading) return const BrandedSessionLoading();
+    if (_account?.mustChangePassword == true) {
+      return ChangePasswordScreen(
+        onSubmit: _changeTemporaryPassword,
+        onLogout: _logout,
+      );
+    }
     if (_account != null) {
       // Only animate the incoming authenticated screen. Never retain the
       // previous shell after logout or the password form after login.
@@ -116,7 +179,8 @@ class _GuideEntryState extends State<GuideEntry> {
         curve: Curves.easeOutCubic,
         builder: (context, value, child) => Opacity(opacity: value, child: child),
         child: GuideShell(account: _account!, guides: widget.guides,
-          onLogout: _logout, onSessionExpired: _sessionExpired),
+          onLogout: _logout, onSessionExpired: _sessionExpired,
+          onChangePassword: _openChangePassword),
       );
     }
     return LoginScreen(
