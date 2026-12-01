@@ -119,6 +119,9 @@ public sealed class GuideOperationsController(TripOpsDbContext db, BookingServic
         if (!BookingCompletionRules.HasCompleteGuideCoverage(b) || !BookingCompletionRules.HasClosingStop(b))
             throw new BookingException(409, "Cần phân công HDV cho tất cả điểm đến và có điểm kết thúc vào ngày cuối trước khi khởi hành.");
         b.Status = BookingStatus.InProgress;
+        // Legacy clients can record stops before Start. Reconcile already resolved
+        // routes here without allowing a bare start to complete a tour.
+        await bookings.TryAutoCompleteAsync(b, DateTime.UtcNow, ct);
         WorkflowNotice.Queue(db, b.Tour!.AgencyId, $"Hướng dẫn viên đã bắt đầu tour booking {b.BookingCode}.", id, actorId: Actor);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

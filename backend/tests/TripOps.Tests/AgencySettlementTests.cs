@@ -26,6 +26,7 @@ public sealed partial class BookingFlowTests
             ["PayOsPayout:BaseUrl"] = "https://payout.test",
             // Test tự gọi lượt quét bằng API "run"; không để tác vụ chạy ngầm chạy song song.
             ["Settlement:AutoPayoutEnabled"] = "false",
+            ["Storage:UseLocal"] = "true",
             ["Settlement:AutoPayoutDelayDays"] = "2",
             ["Settlement:BankAccountCooldownHours"] = "0",
         }));
@@ -36,9 +37,10 @@ public sealed partial class BookingFlowTests
         });
     });
 
-    /// <summary>Tour 10.000.000đ được Agency chủ trì xác nhận hoàn thành lúc clock.Fixed. paid = khách đã trả đủ chưa.</summary>
+    /// <summary>Tour 10.000.000đ tự động hoàn thành sau checkout cuối lúc clock.Fixed. paid = khách đã trả đủ chưa.</summary>
     private static async Task<(HttpClient Admin, HttpClient Agency, BookingDto Booking)> CompletedTour(App app, bool paid)
     {
+        await SeedCompletionItinerary(app);
         var customer = await app.Client("customer1@example.test");
         var agency = await app.Client("agency1@example.test");
         var guide = await app.Client("guide1@example.test");
@@ -53,7 +55,8 @@ public sealed partial class BookingFlowTests
                 new { locations })).EnsureSuccessStatusCode();
         (await guide.PostAsync($"/api/v1/guide/bookings/{booking.Id}/start", null)).EnsureSuccessStatusCode();
         if (paid) await PayInFull(app, booking.Id);
-        (await agency.PostAsync($"/api/v1/agency/bookings/{booking.Id}/complete", null)).EnsureSuccessStatusCode();
+        await MoveBookingToFinalDay(app, booking.Id);
+        Assert.Equal("Completed", (await CompleteGuideRoute(guide, booking.Id)).Status);
         await Read<AgencyPayoutAccountDto>(await agency.PutAsJsonAsync("/api/v1/agency/payout-account",
             new PayoutAccountInput("Vietcombank", "0123 456 789", "Nguyễn Văn Đức")));
         return (await app.Client("admin1@example.test"), agency, booking);

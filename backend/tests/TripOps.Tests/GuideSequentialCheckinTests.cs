@@ -397,6 +397,8 @@ public sealed partial class BookingFlowTests
         using var g1 = await app.Client("guide1@example.test");
         using var g2 = await app.Client("guide2@example.test");
 
+        (await g1.PostAsync($"/api/v1/guide/bookings/{bookingId}/start", null)).EnsureSuccessStatusCode();
+
         // Guide 1 checks in & checks out Stop 1 -> advances to Stop 2 for Guide 1.
         using (var form = PhotoForm(1, note: "G1 in"))
             (await g1.PostAsync($"/api/v1/guide/bookings/{bookingId}/locations/{firstId}/check-in-with-images", form)).EnsureSuccessStatusCode();
@@ -423,6 +425,15 @@ public sealed partial class BookingFlowTests
         Assert.Equal("CheckedOut", g2ViewAfter.SnapshotDays![0].Locations[0].AttendanceStatus);
         Assert.Equal("G2 in", g2ViewAfter.SnapshotDays[0].Locations[0].CheckinNote);
         Assert.Equal("G2 out", g2ViewAfter.SnapshotDays[0].Locations[0].CheckoutNote);
+        Assert.Equal("InProgress", (await CompleteGuideRoute(g1, bookingId)).Status);
+        // Completing one's own route must not close the other guide's route.
+        var pending = (await g2.GetFromJsonAsync<BookingDto>($"/api/v1/guide/bookings/{bookingId}"))!;
+        Assert.Equal(secondId, pending.NextLocationCheckInId);
+        Assert.Equal("Completed", (await CompleteGuideRoute(g2, bookingId)).Status);
+        using var scopeAfter = app.Services.CreateScope();
+        var dbAfter = scopeAfter.ServiceProvider.GetRequiredService<TripOpsDbContext>();
+        Assert.Equal(BookingStatus.Completed, (await dbAfter.Bookings.SingleAsync(b => b.Id == bookingId)).Status);
+        Assert.NotNull((await dbAfter.BookingAgencies.SingleAsync(a => a.BookingId == bookingId)).TourCompletedAt);
     }
 
     [Fact]
