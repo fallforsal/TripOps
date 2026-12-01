@@ -38,11 +38,16 @@ public sealed class TourSaveForm
     public async Task<TourConfiguration> Upload(TourConfiguration configuration,CloudinaryStorage storage,string actor,CancellationToken ct)
     {
         if(configuration is null)throw new TourException(400,"Thiếu thông tin tour.");
-        var urls=configuration.OwnedImages?.Select(x=>x.Url).ToArray() ?? configuration.Images ?? [];
+        var ownedUrls=configuration.OwnedImages?.Select(x=>x.Url).ToArray();
+        var urls=configuration.Images?.Any(url=>url.StartsWith("upload:",StringComparison.Ordinal))==true
+            ? configuration.Images : ownedUrls ?? configuration.Images ?? [];
         var uploaded=await UploadImages(urls,storage,actor,ct);
+        var ownedImagesMatch=ownedUrls is not null && ownedUrls.SequenceEqual(urls);
         return configuration with {
-            Images=(configuration.Images ?? []).Select(url=>uploaded.GetValueOrDefault(url,url)).ToArray(),
-            OwnedImages=configuration.OwnedImages?.Select(x=>x with {Url=uploaded.GetValueOrDefault(x.Url,x.Url)}).ToArray()
+            Images=urls.Select(url=>uploaded.GetValueOrDefault(url,url)).ToArray(),
+            OwnedImages=ownedImagesMatch
+                ? configuration.OwnedImages!.Select(x=>x with {Url=uploaded.GetValueOrDefault(x.Url,x.Url)}).ToArray()
+                : null
         };
     }
 }

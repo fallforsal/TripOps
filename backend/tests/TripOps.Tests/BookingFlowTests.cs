@@ -45,6 +45,8 @@ public sealed partial class BookingFlowTests
                 ["Smtp:Host"] = "",
                 ["Smtp:UserName"] = "",
                 ["Smtp:Password"] = "",
+                // Check-in evidence must stay local and deterministic in integration tests.
+                ["Storage:UseLocal"] = "true",
             }));
             builder.ConfigureServices(services =>
             {

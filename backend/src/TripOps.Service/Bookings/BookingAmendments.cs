@@ -84,7 +84,7 @@ public sealed partial class BookingQuotationService
         var reasonText = string.IsNullOrWhiteSpace(input.Reason) ? null : input.Reason.Trim();
         location.CurrentLocationName = input.Name.Trim();
         location.IsCustomized = location.CurrentLocationName != location.OriginalLocationName;
-        location.CustomerNote = "__AGENCY_CHANGED__";
+        location.CustomerNote = reasonText ?? "__AGENCY_CHANGED__";
         location.PriceDifference = (location.PriceDifference ?? 0) + input.PriceDifference;
         if (input.PriceDifference != 0)
             await ApplyPrice(b, actor, b.TotalAmount + input.PriceDifference, reasonText ?? $"Agency đổi điểm {oldName} → {location.CurrentLocationName}", ct);

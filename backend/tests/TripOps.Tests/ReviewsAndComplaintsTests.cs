@@ -15,7 +15,7 @@ namespace TripOps.Tests;
 // Đánh giá (7 ngày, sao tour; sao Agency tính bằng công thức) và khiếu nại (chuyến đi trong 1 ngày / nền tảng; khách ↔ Admin).
 public sealed partial class BookingFlowTests
 {
-    private static App ReviewApp(TestClock clock, bool localStorage = false) => new(builder =>
+    private static App ReviewApp(TestClock clock, bool localStorage = true) => new(builder =>
     {
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {

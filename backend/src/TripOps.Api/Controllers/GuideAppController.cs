@@ -8,14 +8,15 @@ namespace TripOps.Api.Controllers;
 public sealed class GuideAppController(IWebHostEnvironment environment, IConfiguration configuration) : ControllerBase
 {
     private const string FileName = "tripops-guide.apk";
+    public sealed record GuideAppAvailability(bool Available, long? SizeBytes);
 
     [HttpGet]
     [EndpointSummary("Check whether the Android guide app is available")]
-    public IActionResult Availability()
+    public ActionResult<GuideAppAvailability> Availability()
     {
         var file = ApkFile();
         var size = file.Exists ? file.Length : 0;
-        return Ok(new { Available = size > 0, SizeBytes = size > 0 ? size : (long?)null });
+        return Ok(new GuideAppAvailability(size > 0, size > 0 ? size : null));
     }
 
     [HttpGet("apk")]

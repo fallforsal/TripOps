@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using TripOps.Data;
 using TripOps.Data.Entities;
 using TripOps.Data.Enums;
@@ -61,6 +62,7 @@ public sealed partial class TourFlowTests
                 ["RegionalDemo:Password"] = RegionalDemoPassword
             }));
             builder.ConfigureServices(services => {
+                services.RemoveAll<IHostedService>();
                 services.RemoveAll<DbContextOptions<TripOpsDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<TripOpsDbContext>>();
                 services.AddDbContext<TripOpsDbContext>(o => { if (sqlServer is null) o.UseSqlite(connection); else o.UseSqlServer(sqlServer); });

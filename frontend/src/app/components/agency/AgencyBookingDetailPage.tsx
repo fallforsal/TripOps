@@ -2918,7 +2918,7 @@ export function AgencyBookingDetailPage({
                                                       Địa điểm gốc: <del className="text-gray-400">{originalLocationName}</del>
                                                     </p>
                                                     <p className="text-sm font-medium text-amber-800 mt-0.5">
-                                                      {locationReason === "__AGENCY_CHANGED__"
+                                                      {locationReason !== "__CUSTOMER_CHANGED__"
                                                         ? `Địa điểm công ty đổi: ${currentLocationName}`
                                                         : `Địa điểm khách đổi: ${currentLocationName}`}
                                                     </p>

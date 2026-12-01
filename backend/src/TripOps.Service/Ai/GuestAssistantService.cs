@@ -14,7 +14,7 @@ namespace TripOps.Service.Ai;
 /// Chỉ dùng dữ liệu CÔNG KHAI: tour đang mở bán và chính sách chung. Không có công cụ đọc booking, tài khoản hay dữ liệu cá nhân,
 /// nên dù người dùng cố "ra lệnh" cho AI thì cũng không có gì riêng tư để lộ.
 ///
-/// Luồng: câu hỏi → (có khóa OpenAI) model + 2 công cụ chỉ đọc search_tours / get_tour_details → câu trả lời + thẻ tour.
+/// Luồng: câu hỏi → (có khóa OpenAI) model + 3 công cụ chỉ đọc search_tours / get_tour_details / get_catalog_summary → câu trả lời + thẻ tour.
 /// Không có khóa hoặc OpenAI lỗi → bộ quy tắc dự phòng (tìm tour theo từ khóa, trả lời chính sách) để web vẫn dùng được.
 ///
 /// Ngữ cảnh: frontend gửi kèm ID danh sách tour vừa gợi ý (ContextTourIds). Backend tải lại các tour đó (chỉ tour còn công khai)
@@ -56,6 +56,21 @@ public sealed partial class GuestAssistantService(
           nói rõ các tour này KHÔNG đi tới điểm đến khách hỏi. Nếu count = 0 thì KHÔNG tìm thêm tour ở nơi khác để gợi ý cho đủ,
           KHÔNG gọi search_tours với điểm đến khác hay để trống; chỉ báo chưa có và gợi ý "Thiết kế tour theo yêu cầu".
           KHÔNG nhắc tới công cụ hay cách tìm.
+        - Hiểu câu hỏi theo Ý NGHĨA, không theo mặt chữ: "vùng cao" là vùng núi phía Bắc (Sa Pa, Hà Giang, Tây Bắc);
+          "Cao Lãnh" là một địa danh ở Đồng Tháp (miền Tây); "cao nguyên" là Tây Nguyên (Đà Lạt, Gia Lai, Đắk Lắk).
+          Khi gọi search_tours giữ nguyên cụm vùng miền khách dùng (vd query "vùng cao"). Chỉ giới thiệu tour có điểm đến đúng ý khách;
+          tour chỉ giống chữ (vd tour Cao Lãnh khi khách hỏi vùng cao) thì KHÔNG nêu.
+        - Câu hỏi dạng "tour rẻ nhất", "giá cao nhất", "được đánh giá cao nhất", "được đặt nhiều nhất", "tour mới nhất":
+          gọi search_tours với sort_by tương ứng (price_asc, price_desc, rating, popular, newest); có điểm đến thì truyền kèm query.
+          KHÔNG trả lời "chưa có thông tin" khi chưa gọi công cụ. Kết quả có no_ranking_data = true thì nói chưa đủ đánh giá / lượt đặt
+          để xếp hạng và gợi ý xem theo giá hoặc điểm đến. Với sort_by = popular chỉ nói thứ tự (popularity_rank), KHÔNG nêu số đơn đặt.
+          Với sort_by = rating nêu điểm (rating) kèm số lượt đánh giá (review_count).
+        - Khách hỏi có bao nhiêu tour, tour ở những vùng nào, giá khoảng bao nhiêu: gọi get_catalog_summary.
+        - Khách hỏi tour cho tự chọn khách sạn / nhà hàng: gọi search_tours với has_selectable_hotel / has_selectable_meal = true
+          (kèm query nếu có điểm đến). Các lựa chọn cụ thể và phần chênh giá xem bằng get_tour_details (hotel_options, meal_options).
+        - Câu hỏi quá chung chung, chưa có điểm đến, sở thích, số ngày hay ngân sách (vd "đi chơi đâu", "gợi ý tour đi"):
+          hỏi lại ĐÚNG MỘT câu ngắn về điểm đến hoặc sở thích (biển, núi, miền Tây...), có thể nêu vài vùng đang có tour từ get_catalog_summary.
+        - Tour chỉ khớp một phần (lệch ngân sách, số ngày, số khách): có thể đề xuất nhưng nói rõ điểm chưa khớp.
         - Chỉ trả lời về du lịch và TripOps. Từ chối lịch sự các yêu cầu ngoài phạm vi (làm bài tập, viết code, chính trị...).
         - Không giới thiệu nền tảng hay công ty du lịch bên ngoài TripOps.
         - Đơn đặt tour của khách: bạn CHỈ biết qua phần "ĐƠN CỦA KHÁCH" (chỉ có khi khách đã đăng nhập tài khoản khách hàng).
@@ -86,14 +101,17 @@ public sealed partial class GuestAssistantService(
             "type": "function",
             "function": {
               "name": "search_tours",
-              "description": "Tìm tour đang mở bán công khai trên TripOps. Trả về tối đa 5 tour (id, tên, điểm đến, thời lượng, giá từ, số khách, công ty).",
+              "description": "Tìm tour đang mở bán công khai trên TripOps, lọc theo điểm đến / vùng miền, ngân sách, số khách, số ngày, tour cho tự chọn khách sạn hoặc nhà hàng; sắp xếp theo giá, đánh giá, lượt đặt hoặc mới nhất. Trả về tối đa 5 tour (id, tên, điểm đến, thời lượng, giá từ, số khách, công ty, có cho chọn khách sạn / nhà hàng không).",
               "parameters": {
                 "type": "object",
                 "properties": {
-                  "query": { "type": "string", "description": "Điểm đến, vùng miền hoặc từ khóa tên tour, ví dụ 'Đà Lạt', 'Phú Quốc', 'Sapa', 'miền Tây', 'Tây Bắc', 'miền Trung', 'Tây Nguyên'. Giữ nguyên tên vùng miền khách dùng. Bỏ trống để lấy tour mới." },
+                  "query": { "type": "string", "description": "Điểm đến, vùng miền hoặc từ khóa tên tour, ví dụ 'Đà Lạt', 'Phú Quốc', 'Sapa', 'miền Tây', 'Tây Bắc', 'vùng cao', 'cao nguyên', 'miền Trung', 'Tây Nguyên'. Giữ nguyên tên vùng miền khách dùng. Bỏ trống khi khách không nhắc điểm đến (vd hỏi tour rẻ nhất trên toàn hệ thống)." },
                   "max_price_vnd": { "type": "number", "description": "Giá tối đa mỗi khách (VND)." },
                   "guests": { "type": "integer", "description": "Số khách trong đoàn." },
-                  "max_days": { "type": "integer", "description": "Số ngày tối đa của tour." }
+                  "max_days": { "type": "integer", "description": "Số ngày tối đa của tour." },
+                  "sort_by": { "type": "string", "enum": ["price_asc", "price_desc", "rating", "popular", "newest"], "description": "Sắp xếp: price_asc = rẻ nhất, price_desc = giá cao nhất, rating = đánh giá cao nhất, popular = được đặt nhiều nhất, newest = mới nhất. Bỏ trống = phù hợp nhất." },
+                  "has_selectable_hotel": { "type": "boolean", "description": "true = chỉ tour cho khách tự chọn khách sạn." },
+                  "has_selectable_meal": { "type": "boolean", "description": "true = chỉ tour cho khách tự chọn nhà hàng / bữa ăn." }
                 },
                 "additionalProperties": false
               }
@@ -103,13 +121,21 @@ public sealed partial class GuestAssistantService(
             "type": "function",
             "function": {
               "name": "get_tour_details",
-              "description": "Xem chi tiết một tour công khai: giá theo độ tuổi, lịch trình từng ngày, bao gồm/không bao gồm.",
+              "description": "Xem chi tiết một tour công khai: giá theo độ tuổi, lịch trình từng ngày, bao gồm/không bao gồm, các khách sạn / nhà hàng khách được chọn và phần chênh giá.",
               "parameters": {
                 "type": "object",
                 "properties": { "tour_id": { "type": "integer", "description": "id lấy từ search_tours." } },
                 "required": ["tour_id"],
                 "additionalProperties": false
               }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "get_catalog_summary",
+              "description": "Tổng quan các tour đang mở bán trên TripOps: tổng số tour, số tour theo vùng miền, khoảng giá, số tour cho tự chọn khách sạn / nhà hàng.",
+              "parameters": { "type": "object", "properties": {}, "additionalProperties": false }
             }
           }
         ]
@@ -232,7 +258,7 @@ public sealed partial class GuestAssistantService(
         foreach (var m in history) messages.Add(new JsonObject { ["role"] = m.Role, ["content"] = m.Content });
 
         // Hỏi tiếp về danh sách cũ: backend chặn search_tours và chỉ cho get_tour_details với id trong danh sách.
-        // Vẫn khai báo đủ 2 công cụ: bớt công cụ khiến model (vd gpt-oss trên Groq) gọi công cụ không có → lỗi 400 tool_use_failed.
+        // Vẫn khai báo đủ các công cụ: bớt công cụ khiến model (vd gpt-oss trên Groq) gọi công cụ không có → lỗi 400 tool_use_failed.
         var followUp = intent == GuestIntent.FollowUp;
         var tools = useTools ? Tools : null;
         var allowed = followUp ? context.Tours.Select(t => t.Id).ToHashSet() : null;
@@ -319,7 +345,10 @@ public sealed partial class GuestAssistantService(
                     Text(args, "query"),
                     Number(args, "max_price_vnd") is { } price and > 0 ? price : null,
                     Number(args, "guests") is { } guests and > 0 and < 1000 ? (int)guests : null,
-                    Number(args, "max_days") is { } days and > 0 and < 60 ? (int)days : null);
+                    Number(args, "max_days") is { } days and > 0 and < 60 ? (int)days : null,
+                    SortBy: TourSort.Normalize(Text(args, "sort_by")),
+                    SelectableHotel: Bool(args, "has_selectable_hotel") == true ? true : null,
+                    SelectableMeal: Bool(args, "has_selectable_meal") == true ? true : null);
                 // Đã hỏi một địa danh trong lượt này: không cho tìm tour ở nơi xa (hoặc tìm trống) để gợi ý bù.
                 var folded = GuestAssistantKnowledge.Fold(criteria.Text);
                 var places = folded.Length > 0 ? VietnamRegions.DetectPlaces(folded) : null;
@@ -335,10 +364,14 @@ public sealed partial class GuestAssistantService(
                     match = result.Places.Count == 0 ? "keyword" : result.Nearby ? "nearby" : found.Count > 0 ? "exact" : "none",
                     asked_places = result.Places,
                     nearby_places = result.Nearby ? result.NearbyPlaces : [],
-                    note = result.Nearby
+                    sort_by = result.SortBy,
+                    no_ranking_data = result.NoRankingData,
+                    note = result.NoRankingData
+                        ? (result.SortBy == TourSort.Rating ? "Các tour phù hợp chưa có đánh giá nào, chưa xếp hạng được." : "Các tour phù hợp chưa có lượt đặt gần đây, chưa xếp hạng được.")
+                        : result.Nearby
                         ? $"Chưa có tour đi {string.Join(", ", result.Places)}. Các tour dưới đây ở vùng lân cận, KHÔNG đi {string.Join(", ", result.Places)}."
                         : result.Places.Count > 0 && found.Count == 0 ? $"Chưa có tour đi {string.Join(", ", result.Places)} hay vùng lân cận." : null,
-                    tours = found.Select(PublicTourFinder.Summary),
+                    tours = found.Select(t => PublicTourFinder.Summary(t, result.Stats.GetValueOrDefault(t.Id))),
                 };
                 return (JsonSerializer.Serialize(payload, Json), found.Select(PublicTourFinder.Card).ToList(), true);
             }
@@ -352,6 +385,20 @@ public sealed partial class GuestAssistantService(
                 var terms = await contractTemplates.TermsFor(tour.AgencyId, ct);
                 return (JsonSerializer.Serialize(PublicTourFinder.Details(tour, terms), Json), new List<AiTourCard> { PublicTourFinder.Card(tour) }, false);
             }
+            case "get_catalog_summary":
+            {
+                var o = await finder.Overview(ct);
+                var payload = new
+                {
+                    total_public_tours = o.Total,
+                    by_region = o.ByRegion.Select(r => new { region = r.Region, tours = r.Count }),
+                    lowest_price_from_vnd = o.LowestPrice,
+                    highest_price_from_vnd = o.HighestPrice,
+                    tours_with_selectable_hotel = o.WithSelectableHotel,
+                    tours_with_selectable_meal = o.WithSelectableMeal,
+                };
+                return (JsonSerializer.Serialize(payload, Json), new List<AiTourCard>(), false);
+            }
             default:
                 return ("""{"error":"Công cụ không tồn tại."}""", new List<AiTourCard>(), false);
         }
@@ -359,6 +406,14 @@ public sealed partial class GuestAssistantService(
 
     private static string? Text(JsonObject args, string name) =>
         args[name] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s.Trim()[..Math.Min(s.Trim().Length, 120)] : null;
+
+    private static bool? Bool(JsonObject args, string name)
+    {
+        if (args[name] is not JsonValue v) return null;
+        if (v.TryGetValue<bool>(out var b)) return b;
+        if (v.TryGetValue<string>(out var s)) return bool.TryParse(s, out var parsed) ? parsed : null;
+        return null;
+    }
 
     private static decimal? Number(JsonObject args, string name)
     {
@@ -376,6 +431,10 @@ public sealed partial class GuestAssistantService(
     {
         if (intent == GuestIntent.FollowUp) return FollowUpOffline(question, context);
         var folded = GuestAssistantKnowledge.Fold(question);
+        if (intent != GuestIntent.Other && AsksCatalogueSize(folded)) return await OverviewOffline(context, ct);
+        var (sort, sortPhrase) = SortIntent(folded);
+        var (wantHotel, wantMeal) = SelectableIntent(folded);
+        if (sort is not null || wantHotel || wantMeal) return await RankedOffline(folded, sort, sortPhrase, wantHotel, wantMeal, ct);
         var parts = PolicyParts(folded);
         var policyOnly = parts.Count > 0 && !Has(folded, "tour di", "tour o", "tour den", "goi y", "tim tour", "co tour", "tour nao");
         // Lời chào/câu chung chung ("xin chào", "bạn là ai") thì không liệt kê tour.
@@ -403,6 +462,101 @@ public sealed partial class GuestAssistantService(
                 : "Mình có thể giúp bạn tìm tour (ví dụ: \"Tour Đà Lạt 3 ngày dưới 5 triệu\"), giải thích cách đặt tour, chính sách thanh toán và hủy tour. Bạn muốn hỏi gì nào?");
         // Đã tìm mới thì danh sách mới thay danh sách cũ; không tìm thì giữ danh sách cũ (đã kiểm tra lại).
         return new AiChatResponse(text.ToString().Trim(), cards, false, policyOnly ? context.Ids.ToList() : cards.Select(c => c.Id).ToList());
+    }
+
+    /// <summary>"Có bao nhiêu tour", "tổng số tour đang mở bán".</summary>
+    internal static bool AsksCatalogueSize(string folded) =>
+        Has(folded, "bao nhieu tour", "tong so tour", "may tour", "so luong tour", "so tour dang");
+
+    /// <summary>Câu hỏi xếp hạng: rẻ nhất, đắt nhất, đánh giá cao, đặt nhiều, mới nhất. Trả về cách sắp và cụm từ đã nhận ra.</summary>
+    internal static (string? Sort, string? Phrase) SortIntent(string folded)
+    {
+        (string Sort, string[] Phrases)[] rules =
+        [
+            // Đánh giá và lượt đặt xét trước giá: "đánh giá cao nhất" có chứa "giá cao nhất".
+            (TourSort.Rating, ["danh gia cao", "danh gia tot", "danh gia nhieu sao", "nhieu sao nhat", "rating cao", "duoc danh gia"]),
+            (TourSort.Popular, ["dat nhieu", "nhieu nguoi dat", "ban chay", "pho bien nhat", "hot nhat", "duoc chon nhieu", "nhieu luot dat"]),
+            (TourSort.PriceAsc, ["re nhat", "gia thap nhat", "gia re nhat", "re hon het", "gia mem nhat"]),
+            (TourSort.PriceDesc, ["dat nhat", "gia cao nhat", "mac nhat", "cao cap nhat"]),
+            (TourSort.Newest, ["moi nhat", "vua mo ban", "moi mo ban"]),
+        ];
+        foreach (var (sort, phrases) in rules)
+            foreach (var phrase in phrases)
+                if ($" {folded} ".Contains($" {phrase} ", StringComparison.Ordinal)) return (sort, phrase);
+        return (null, null);
+    }
+
+    /// <summary>Khách hỏi tour cho tự chọn khách sạn / nhà hàng.</summary>
+    internal static (bool Hotel, bool Meal) SelectableIntent(string folded)
+    {
+        if (!Has(folded, "tu chon", "duoc chon", "chon khach san", "chon nha hang", "doi khach san", "doi nha hang", "lua chon khach san", "lua chon nha hang"))
+            return (false, false);
+        return (Has(folded, "khach san", "cho o", "luu tru", "resort"), Has(folded, "nha hang", "bua an", "an uong", "quan an"));
+    }
+
+    private async Task<AiChatResponse> OverviewOffline(GuestTourContext context, CancellationToken ct)
+    {
+        var o = await finder.Overview(ct);
+        var text = new StringBuilder();
+        if (o.Total == 0)
+            text.Append("Hiện TripOps chưa có tour nào đang mở bán. Bạn có thể dùng \"Thiết kế tour theo yêu cầu\" để công ty lữ hành lên lịch trình riêng nhé.");
+        else
+        {
+            text.AppendLine($"Hiện TripOps có {o.Total} tour đang mở bán.");
+            if (o.ByRegion.Count > 0) text.AppendLine("Theo vùng: " + string.Join(", ", o.ByRegion.Select(r => $"{r.Region} {r.Count} tour")) + ".");
+            if (o.LowestPrice is { } low && o.HighestPrice is { } high) text.AppendLine($"Giá từ {Money(low)} đến {Money(high)}/khách.");
+            text.Append("Bạn muốn đi vùng nào, bao nhiêu ngày để mình gợi ý tour phù hợp?");
+        }
+        return new AiChatResponse(text.ToString().Trim(), [], false, context.Ids.ToList());
+    }
+
+    /// <summary>Trả lời dự phòng cho câu hỏi xếp hạng / tour cho tự chọn dịch vụ: dữ liệu lấy từ hệ thống, không đoán.</summary>
+    private async Task<AiChatResponse> RankedOffline(string folded, string? sort, string? sortPhrase, bool wantHotel, bool wantMeal, CancellationToken ct)
+    {
+        // Bỏ cụm xếp hạng khỏi câu; phần còn lại có từ khóa (điểm đến) thì tìm theo đó, không thì xét mọi tour đang mở bán.
+        var rest = sortPhrase is null ? folded : $" {folded} ".Replace($" {sortPhrase} ", " ", StringComparison.Ordinal).Trim();
+        foreach (var phrase in new[] { "tu chon", "duoc chon", "khach san", "nha hang", "bua an", "co", "va", "de khach", "cho khach" })
+            rest = $" {rest} ".Replace($" {phrase} ", " ", StringComparison.Ordinal).Trim();
+        var text = PublicTourFinder.HasKeywords(rest) ? rest : null;
+        var result = await finder.Find(new TourSearchCriteria(text, MaxPrice(folded), Guests(folded), MaxDays(folded), 5, sort,
+            wantHotel ? true : null, wantMeal ? true : null), ct);
+        var cards = result.Tours.Select(PublicTourFinder.Card).ToList();
+        var where = result.Places.Count > 0 ? $" {string.Join(", ", result.Places)}" : string.Empty;
+        var reply = new StringBuilder();
+        if (result.NoRankingData)
+            reply.Append(sort == TourSort.Rating
+                ? $"Các tour{where} đang mở bán chưa có đánh giá nào nên mình chưa xếp hạng theo đánh giá được. Bạn muốn xem theo giá hoặc theo điểm đến không?"
+                : $"Các tour{where} đang mở bán chưa có lượt đặt gần đây nên mình chưa xếp hạng được. Bạn muốn xem theo giá hoặc theo điểm đến không?");
+        else if (cards.Count == 0)
+            reply.Append(result.Places.Count > 0
+                ? $"Hiện TripOps chưa có tour{where} phù hợp đang mở bán. Bạn có thể dùng \"Thiết kế tour theo yêu cầu\" để công ty lữ hành lên lịch trình riêng nhé."
+                : "Hiện mình chưa thấy tour đang mở bán phù hợp. Bạn thử điểm đến khác hoặc dùng \"Thiết kế tour theo yêu cầu\" nhé.");
+        else
+        {
+            var what = (wantHotel, wantMeal) switch
+            {
+                (true, true) => " cho khách tự chọn khách sạn và nhà hàng",
+                (true, false) => " cho khách tự chọn khách sạn",
+                (false, true) => " cho khách tự chọn nhà hàng",
+                _ => string.Empty,
+            };
+            reply.AppendLine(sort switch
+            {
+                TourSort.PriceAsc => $"Các tour{where}{what} có giá thấp nhất đang mở bán:",
+                TourSort.PriceDesc => $"Các tour{where}{what} có giá cao nhất đang mở bán:",
+                TourSort.Rating => $"Các tour{where}{what} được đánh giá cao nhất:",
+                TourSort.Popular => $"Các tour{where}{what} được đặt nhiều nhất gần đây:",
+                TourSort.Newest => $"Các tour{where}{what} mới mở bán:",
+                _ => $"Các tour{where}{what} đang mở bán:",
+            });
+            foreach (var c in cards)
+            {
+                var stat = result.Stats.GetValueOrDefault(c.Id);
+                reply.AppendLine($"- {c.Name}{(c.DurationDays is { } d ? $" ({d} ngày)" : string.Empty)}{(c.Price is { } p ? $", từ {Money(p)}/khách" : string.Empty)}"
+                    + (stat?.Rating is { } r ? $", {r.ToString("0.0", CultureInfo.InvariantCulture)}★ ({stat.ReviewCount} đánh giá)" : string.Empty));
+            }
+        }
+        return new AiChatResponse(reply.ToString().Trim(), cards, false, cards.Select(c => c.Id).ToList());
     }
 
     private static List<string> PolicyParts(string folded)

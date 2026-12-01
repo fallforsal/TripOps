@@ -9,12 +9,13 @@ namespace TripOps.Api.Controllers;
 public sealed class AgencySubscriptionController(AccountService accounts) : ControllerBase
 {
     public sealed record SubscriptionInput(bool Active);
+    public sealed record SubscriptionState(bool Active);
+
     [HttpGet]
-    public async Task<IActionResult> Get(CancellationToken ct) => Ok(new {
-        active = (await accounts.Current(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct)).AgencyAiSubscribed
-    });
+    public async Task<ActionResult<SubscriptionState>> Get(CancellationToken ct) =>
+        Ok(new SubscriptionState((await accounts.Current(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct)).AgencyAiSubscribed));
 
     [HttpPut]
-    public async Task<IActionResult> Update(SubscriptionInput input, CancellationToken ct) =>
-        Ok(new { active = await accounts.SetAgencySubscription(User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Active, ct) });
+    public async Task<ActionResult<SubscriptionState>> Update(SubscriptionInput input, CancellationToken ct) =>
+        Ok(new SubscriptionState(await accounts.SetAgencySubscription(User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Active, ct)));
 }
