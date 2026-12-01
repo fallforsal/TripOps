@@ -114,7 +114,7 @@ export function APITestPage() {
         {/* Info Box */}
         <div className="mt-8 bg-[#F0F9FF] border-2 border-[#CBD5E1] rounded-lg p-6">
           <h3 className="font-bold text-blue-900 mb-2 flex items-center gap-2">
-            💡 Thông tin
+            Thông tin
           </h3>
           <div className="text-sm text-blue-800 space-y-2">
             <p>

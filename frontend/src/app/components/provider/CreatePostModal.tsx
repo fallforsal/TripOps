@@ -369,7 +369,7 @@ export function CreatePostModal({
           {step === "category" && (
             <div className="space-y-4">
               <div className="bg-[#F0F9FF]/70 border border-[#CBD5E1] rounded-xl p-4 text-xs text-blue-800">
-                💡 <strong>Hệ thống mở:</strong> Bất kỳ Nhà cung cấp nào cũng có thể đăng nhiều loại dịch vụ khác nhau (Khách sạn, Nhà hàng ẩm thực, Điểm tham quan, Tour trải nghiệm, Vận chuyển) để kết nối trực tiếp với các đơn vị tổ chức Tour.
+                <strong>Hệ thống mở:</strong> Bất kỳ Nhà cung cấp nào cũng có thể đăng nhiều loại dịch vụ khác nhau (Khách sạn, Nhà hàng ẩm thực, Điểm tham quan, Tour trải nghiệm, Vận chuyển) để kết nối trực tiếp với các đơn vị tổ chức Tour.
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
@@ -442,17 +442,16 @@ export function CreatePostModal({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       className="w-full px-3.5 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#075985] focus:outline-none"
-                      placeholder={`Ví dụ: ${
-                        category === "hotel"
+                      placeholder={`Ví dụ: ${category === "hotel"
                           ? "Khách sạn Sunrise Beach Resort & Spa"
                           : category === "fnb"
-                          ? "Nhà hàng Hải Sản Gió Biển"
-                          : category === "attraction"
-                          ? "Vé tham quan Thung lũng Tình Yêu"
-                          : category === "activity"
-                          ? "Trải nghiệm Chèo Sup & Ngắm Bình Minh Hồ Tuyền Lâm"
-                          : "Xe Limousine 16 chỗ đưa đón sân bay"
-                      }`}
+                            ? "Nhà hàng Hải Sản Gió Biển"
+                            : category === "attraction"
+                              ? "Vé tham quan Thung lũng Tình Yêu"
+                              : category === "activity"
+                                ? "Trải nghiệm Chèo Sup & Ngắm Bình Minh Hồ Tuyền Lâm"
+                                : "Xe Limousine 16 chỗ đưa đón sân bay"
+                        }`}
                       required
                     />
                   </div>
@@ -477,10 +476,10 @@ export function CreatePostModal({
                       {category === "hotel"
                         ? "Giá niêm yết (VNĐ/đêm) *"
                         : category === "attraction"
-                        ? "Giá vé người lớn (VNĐ/vé) *"
-                        : category === "transportation"
-                        ? "Giá thuê (VNĐ/ngày hoặc chuyến) *"
-                        : "Giá niêm yết (VNĐ) *"}
+                          ? "Giá vé người lớn (VNĐ/vé) *"
+                          : category === "transportation"
+                            ? "Giá thuê (VNĐ/ngày hoặc chuyến) *"
+                            : "Giá niêm yết (VNĐ) *"}
                     </label>
                     <input
                       type="number"
@@ -522,8 +521,8 @@ export function CreatePostModal({
                       {category === "hotel"
                         ? "Sức chứa tối đa (Khách/phòng)"
                         : category === "transportation"
-                        ? "Số lượng chỗ ngồi (Ghế) *"
-                        : "Sức chứa tối đa / Lượt đón (Người)"}
+                          ? "Số lượng chỗ ngồi (Ghế) *"
+                          : "Sức chứa tối đa / Lượt đón (Người)"}
                     </label>
                     <input
                       type="number"

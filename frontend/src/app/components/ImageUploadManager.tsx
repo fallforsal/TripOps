@@ -133,11 +133,10 @@ export function ImageUploadManager({
                     {images.map((img, index) => (
                       <div
                         key={index}
-                        className={`relative group ${
-                          thumbnailIndex === index
+                        className={`relative group ${thumbnailIndex === index
                             ? "ring-4 ring-yellow-500"
                             : ""
-                        }`}
+                          }`}
                       >
                         <img
                           src={img}
@@ -162,19 +161,17 @@ export function ImageUploadManager({
                           <button
                             type="button"
                             onClick={() => handleSetThumbnail(index)}
-                            className={`p-2 bg-yellow-500 text-white rounded-full hover:bg-yellow-600 transition-colors ${
-                              thumbnailIndex === index
+                            className={`p-2 bg-yellow-500 text-white rounded-full hover:bg-yellow-600 transition-colors ${thumbnailIndex === index
                                 ? "ring-2 ring-white"
                                 : ""
-                            }`}
+                              }`}
                             title="Đặt làm ảnh đại diện"
                           >
                             <Star
-                              className={`w-4 h-4 ${
-                                thumbnailIndex === index
+                              className={`w-4 h-4 ${thumbnailIndex === index
                                   ? "fill-current"
                                   : ""
-                              }`}
+                                }`}
                             />
                           </button>
                           <button
@@ -210,7 +207,7 @@ export function ImageUploadManager({
               {/* Instructions */}
               <div className="bg-gradient-to-br from-yellow-50 to-orange-50 rounded-xl p-4 border-2 border-yellow-200">
                 <h4 className="font-semibold text-gray-900 mb-2">
-                  💡 Hướng dẫn:
+                  Hướng dẫn:
                 </h4>
                 <ul className="text-sm text-gray-700 space-y-1">
                   <li>• Nhấn vào biểu tượng ⭐ để chọn ảnh đại diện</li>
@@ -235,11 +232,10 @@ export function ImageUploadManager({
                   type="button"
                   onClick={handleSave}
                   disabled={images.length === 0}
-                  className={`flex-1 px-6 py-3 rounded-lg transition-colors font-semibold ${
-                    images.length === 0
+                  className={`flex-1 px-6 py-3 rounded-lg transition-colors font-semibold ${images.length === 0
                       ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                       : "bg-[#075985] text-white hover:from-blue-700 hover:to-purple-700"
-                  }`}
+                    }`}
                 >
                   Lưu hình ảnh ({images.length})
                 </button>
