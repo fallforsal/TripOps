@@ -288,8 +288,8 @@ export function UserBookingDetailPage({
     return (
       <span
         className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full border ${isLeadOwner
-            ? "bg-sky-50 text-sky-800 border-sky-200"
-            : "bg-amber-50 text-amber-900 border-amber-200"
+          ? "bg-sky-50 text-sky-800 border-sky-200"
+          : "bg-amber-50 text-amber-900 border-amber-200"
           }`}
       >
         {ownerLogo ? (
@@ -395,6 +395,14 @@ export function UserBookingDetailPage({
           <h2 className="font-bold">{isRejectedBooking ? "Agency đã từ chối tiếp nhận đoàn" : "Đơn đặt tour đã được hủy"}</h2>
           <p className="mt-1 whitespace-pre-line text-sm">{isRejectedBooking ? bookingRefusalReason(booking.bookingNotes, booking.cancellationReason) : bookingCancellationReason(booking.bookingNotes, booking.cancellationReason)}</p>
         </div>}
+
+        {/* Đơn đã đóng: phần bên phải bị ẩn, nên hiện trạng thái hoàn tiền ngay dưới thông báo hủy. */}
+        {isClosedBooking && cancellation && (
+          <CancellationStatusCard
+            cancellation={cancellation}
+            onSaveRefundAccount={onUpdateRefundAccount ? (input) => onUpdateRefundAccount(booking.id, input) : undefined}
+          />
+        )}
 
         {/* 2-Columns Main Layout (Similar to Company Booking Detail Page) */}
         <div className="grid grid-cols-1 min-[1800px]:grid-cols-[minmax(0,1fr)_360px] gap-6">
@@ -740,10 +748,10 @@ export function UserBookingDetailPage({
                             <td className="px-3 py-3 text-gray-700 whitespace-nowrap">{p.gender === "male" ? "Nam" : "Nữ"}</td>
                             <td className="px-3 py-3">
                               <span className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full font-medium text-[11px] ${p.ageGroup === "adult"
-                                  ? "bg-teal-50 text-teal-700"
-                                  : p.ageGroup === "child_2_11"
-                                    ? "bg-sky-50 text-[#075985]"
-                                    : "bg-orange-50 text-orange-700"
+                                ? "bg-teal-50 text-teal-700"
+                                : p.ageGroup === "child_2_11"
+                                  ? "bg-sky-50 text-[#075985]"
+                                  : "bg-orange-50 text-orange-700"
                                 }`}>
                                 {p.ageGroup === "adult" ? "Người lớn" : p.ageGroup === "child_2_11" ? "Trẻ em" : "Em bé"}
                               </span>
@@ -1103,8 +1111,8 @@ export function UserBookingDetailPage({
                                           {/* Dot */}
                                           <div
                                             className={`relative z-10 flex-shrink-0 mt-1.5 w-7 h-7 rounded-full flex items-center justify-center border-2 shadow-2xs ${isLocChanged
-                                                ? "bg-amber-400 border-amber-400 text-white"
-                                                : "bg-white border-blue-400 text-blue-500"
+                                              ? "bg-amber-400 border-amber-400 text-white"
+                                              : "bg-white border-blue-400 text-blue-500"
                                               }`}
                                           >
                                             <MapPin className="w-3.5 h-3.5" />
@@ -1176,10 +1184,10 @@ export function UserBookingDetailPage({
                                           {/* Time pill */}
                                           <div className="w-[72px] flex-shrink-0 text-right pr-1 pt-2">
                                             <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-bold font-mono border shadow-2xs ${mealType === "breakfast"
-                                                ? "bg-amber-50 text-amber-800 border-amber-200"
-                                                : mealType === "lunch"
-                                                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                                  : "bg-purple-50 text-[#EA580C] border-purple-200"
+                                              ? "bg-amber-50 text-amber-800 border-amber-200"
+                                              : mealType === "lunch"
+                                                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                                : "bg-purple-50 text-[#EA580C] border-purple-200"
                                               }`}>
                                               <Clock className={`w-3 h-3 ${mealType === "breakfast" ? "text-amber-600" : mealType === "lunch" ? "text-emerald-600" : "text-[#F97316]"
                                                 }`} />
@@ -1190,10 +1198,10 @@ export function UserBookingDetailPage({
                                           {/* Dot */}
                                           <div
                                             className={`relative z-10 flex-shrink-0 mt-1.5 w-7 h-7 rounded-full flex items-center justify-center border-2 shadow-2xs ${mealType === "breakfast"
-                                                ? "bg-amber-100 border-amber-400 text-amber-700"
-                                                : mealType === "lunch"
-                                                  ? "bg-emerald-100 border-emerald-500 text-emerald-700"
-                                                  : "bg-[#F97316]/15 border-purple-500 text-[#EA580C]"
+                                              ? "bg-amber-100 border-amber-400 text-amber-700"
+                                              : mealType === "lunch"
+                                                ? "bg-emerald-100 border-emerald-500 text-emerald-700"
+                                                : "bg-[#F97316]/15 border-purple-500 text-[#EA580C]"
                                               }`}
                                           >
                                             {mealType === "breakfast" ? (
@@ -1208,22 +1216,22 @@ export function UserBookingDetailPage({
                                           {/* Meal card */}
                                           <div
                                             className={`flex-1 rounded-xl border p-3 shadow-2xs transition-all ${isChanged
-                                                ? "border-emerald-300 bg-emerald-50/30"
-                                                : mealType === "breakfast"
-                                                  ? "border-amber-200 bg-amber-50/30"
-                                                  : mealType === "lunch"
-                                                    ? "border-emerald-200 bg-emerald-50/30"
-                                                    : "border-purple-200 bg-[#F0F9FF]/40"
+                                              ? "border-emerald-300 bg-emerald-50/30"
+                                              : mealType === "breakfast"
+                                                ? "border-amber-200 bg-amber-50/30"
+                                                : mealType === "lunch"
+                                                  ? "border-emerald-200 bg-emerald-50/30"
+                                                  : "border-purple-200 bg-[#F0F9FF]/40"
                                               }`}
                                           >
                                             <div className="flex items-center justify-between gap-2 flex-wrap">
                                               <div className="flex items-center gap-2.5 min-w-0">
                                                 <div
                                                   className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${mealType === "breakfast"
-                                                      ? "bg-amber-100 text-amber-700"
-                                                      : mealType === "lunch"
-                                                        ? "bg-emerald-100 text-emerald-700"
-                                                        : "bg-[#F97316]/15 text-[#EA580C]"
+                                                    ? "bg-amber-100 text-amber-700"
+                                                    : mealType === "lunch"
+                                                      ? "bg-emerald-100 text-emerald-700"
+                                                      : "bg-[#F97316]/15 text-[#EA580C]"
                                                     }`}
                                                 >
                                                   {mealType === "breakfast" ? (
@@ -1237,10 +1245,10 @@ export function UserBookingDetailPage({
                                                 <div className="min-w-0">
                                                   <div className="flex items-center gap-2 mb-0.5">
                                                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wide border ${mealType === "breakfast"
-                                                        ? "bg-amber-100 text-amber-800 border-amber-300"
-                                                        : mealType === "lunch"
-                                                          ? "bg-emerald-100 text-emerald-800 border-emerald-300"
-                                                          : "bg-[#F97316]/15 text-[#EA580C] border-purple-300"
+                                                      ? "bg-amber-100 text-amber-800 border-amber-300"
+                                                      : mealType === "lunch"
+                                                        ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                                                        : "bg-[#F97316]/15 text-[#EA580C] border-purple-300"
                                                       }`}>
                                                       {mealLabel}
                                                     </span>
@@ -1470,12 +1478,12 @@ export function UserBookingDetailPage({
                                 <p className="font-bold text-gray-900">{pr.description}</p>
                               </div>
                               <span className={`px-2 py-0.5 rounded text-[10px] font-bold border flex-shrink-0 ${isPaid
-                                  ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-                                  : pr.status === "overdue"
-                                    ? "bg-red-100 text-red-800 border-red-200"
-                                    : pr.status === "scheduled"
-                                      ? "bg-gray-100 text-gray-700 border-gray-200"
-                                      : "bg-amber-100 text-amber-800 border-amber-200"
+                                ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                                : pr.status === "overdue"
+                                  ? "bg-red-100 text-red-800 border-red-200"
+                                  : pr.status === "scheduled"
+                                    ? "bg-gray-100 text-gray-700 border-gray-200"
+                                    : "bg-amber-100 text-amber-800 border-amber-200"
                                 }`}>
                                 {isPaid ? "Đã thanh toán" : pr.status === "overdue" ? "Quá hạn" : pr.status === "scheduled" ? "Mở sau khi đủ cọc" : pr.status === "not_issued" ? "Chưa phát hành" : "Chờ thanh toán"}
                               </span>
@@ -1523,10 +1531,10 @@ export function UserBookingDetailPage({
                 {/* Xác nhận kết quả payOS: chỉ tin trạng thái backend đã tra cứu từ payOS */}
                 {(paymentCheck || hasPendingGatewayPayment) && (
                   <div className={`pt-3 border-t border-gray-100 text-[11px] rounded-lg p-2.5 border ${paymentCheck?.phase === "paid"
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                      : paymentCheck?.phase === "error" || paymentCheck?.phase === "review"
-                        ? "bg-orange-50 border-orange-200 text-orange-900"
-                        : "bg-sky-50 border-sky-200 text-sky-900"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                    : paymentCheck?.phase === "error" || paymentCheck?.phase === "review"
+                      ? "bg-orange-50 border-orange-200 text-orange-900"
+                      : "bg-sky-50 border-sky-200 text-sky-900"
                     }`}>
                     <p className="font-semibold">
                       {paymentCheck?.phase === "checking"
@@ -1879,17 +1887,7 @@ export function UserBookingDetailPage({
                 </div>
               </div>
 
-              <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-[11px] text-amber-950 flex items-start gap-2.5 leading-relaxed">
-                <Info className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-amber-900">Giao dịch tiền thật qua payOS</p>
-                  <p>
-                    Bạn sẽ được chuyển sang trang payOS để chuyển khoản/quét VietQR.
-                    Khoản này chỉ được ghi nhận khi máy chủ xác minh kết quả trực tiếp với payOS.
-                    Đóng trang hoặc quay lại không có nghĩa là giao dịch đã bị hủy.
-                  </p>
-                </div>
-              </div>
+
 
               <Button
                 disabled={paymentBusy || !onPayWithPayOs}
@@ -1961,8 +1959,8 @@ export function UserBookingDetailPage({
                             </span>
                           )}
                           <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${isPositive
-                              ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                              : "bg-rose-100 text-rose-800 border border-rose-200"
+                            ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                            : "bg-rose-100 text-rose-800 border border-rose-200"
                             }`}>
                             {isPositive ? `+${formatVND(adj.adjustmentAmount)}` : `-${formatVND(Math.abs(adj.adjustmentAmount))}`}
                           </span>

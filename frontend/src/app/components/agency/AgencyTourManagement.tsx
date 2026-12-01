@@ -3639,7 +3639,7 @@ export function TourFormPage(props: TourFormPageProps) {
       </div>
 
       {/* Main Page Content */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
+      <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         {/* TAB 1: THÔNG TIN CHUNG, HÌNH ẢNH & ĐIỂM NHẤN */}
         {activeTab === "general" && (
           <div className="space-y-6">
@@ -4629,7 +4629,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                     </p>
                                   </div>
                                 ) : (
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                  <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 items-stretch">
                                     <style>{`
                                       @keyframes tripops-card-flash {
                                         0% {
@@ -4748,7 +4748,7 @@ export function TourFormPage(props: TourFormPageProps) {
 
                                             {/* Body thẻ */}
                                             <div className="flex gap-3">
-                                              <div className="relative w-24 h-22 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
+                                              <div className="relative w-24 h-24 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
                                                 {isCustomHotel || !thumbUrl ? (
                                                   <div className="w-full h-full bg-gradient-to-br from-sky-100 via-sky-50 to-sky-200/80 flex flex-col items-center justify-center p-1.5 text-center select-none">
                                                     <div className="w-9 h-9 rounded-xl bg-white/90 border border-sky-200/80 shadow-2xs flex items-center justify-center text-sky-700 mb-1">
@@ -4766,7 +4766,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                   />
                                                 )}
                                                 {hotel.stars && (
-                                                  <span className="absolute bottom-1 right-1 bg-black/70 backdrop-blur-xs text-amber-400 font-bold text-[10px] px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                                                  <span className="absolute top-1 right-1 bg-black/70 backdrop-blur-xs text-amber-400 font-bold text-[10px] px-1.5 py-0.5 rounded flex items-center gap-0.5">
                                                     {hotel.stars} sao
                                                   </span>
                                                 )}
@@ -4943,7 +4943,7 @@ export function TourFormPage(props: TourFormPageProps) {
 
                                           {/* Body thẻ */}
                                           <div className="flex gap-3">
-                                            <div className="relative w-24 h-22 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
+                                            <div className="relative w-24 h-24 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
                                               {isCustomHotel || !thumbUrl ? (
                                                 <div className="w-full h-full bg-gradient-to-br from-sky-100 via-sky-50 to-sky-200/80 flex flex-col items-center justify-center p-1.5 text-center select-none">
                                                   <div className="w-9 h-9 rounded-xl bg-white/90 border border-sky-200/80 shadow-2xs flex items-center justify-center text-sky-700 mb-1">
@@ -4961,7 +4961,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                 />
                                               )}
                                               {alt.stars && (
-                                                <span className="absolute bottom-1 right-1 bg-black/70 backdrop-blur-xs text-amber-400 font-bold text-[10px] px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                                                <span className="absolute top-1 right-1 bg-black/70 backdrop-blur-xs text-amber-400 font-bold text-[10px] px-1.5 py-0.5 rounded flex items-center gap-0.5">
                                                   {alt.stars} sao
                                                 </span>
                                               )}
@@ -5013,7 +5013,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                               </p>
                                               {/* Ô nhập giá chênh lệch cho phép agency chỉnh sửa trực tiếp */}
                                               <div className="mt-2 pt-2 border-t border-dashed border-gray-200">
-                                                <div className="flex items-center gap-1.5 flex-nowrap whitespace-nowrap overflow-x-auto sm:overflow-visible">
+                                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                                                   <span className="text-[11px] font-semibold text-gray-700 flex-shrink-0">
                                                     Chênh lệch:
                                                   </span>
@@ -6356,7 +6356,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                         </p>
                                                       </div>
                                                     ) : (
-                                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                                      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 items-stretch">
                                                         <style>{`
                                                           @keyframes tripops-card-flash {
                                                             0% {
@@ -6503,7 +6503,7 @@ export function TourFormPage(props: TourFormPageProps) {
 
                                                                 {/* Body thẻ */}
                                                                 <div className="flex gap-3">
-                                                                  <div className="relative w-24 h-22 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
+                                                                  <div className="relative w-24 h-24 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
                                                                     {isCustomMeal ||
                                                                       !thumbUrl ? (
                                                                       <div className="w-full h-full bg-gradient-to-br from-sky-100 via-sky-50 to-sky-200/80 flex flex-col items-center justify-center p-1.5 text-center select-none">
@@ -6735,7 +6735,7 @@ export function TourFormPage(props: TourFormPageProps) {
 
                                                                 {/* Body thẻ */}
                                                                 <div className="flex gap-3">
-                                                                  <div className="relative w-24 h-22 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
+                                                                  <div className="relative w-24 h-24 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
                                                                     {isCustomMeal ||
                                                                       !thumbUrl ? (
                                                                       <div className="w-full h-full bg-gradient-to-br from-sky-100 via-sky-50 to-sky-200/80 flex flex-col items-center justify-center p-1.5 text-center select-none">
@@ -6799,7 +6799,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                     </p>
                                                                     {/* Ô nhập giá chênh lệch */}
                                                                     <div className="mt-2 pt-2 border-t border-dashed border-gray-200">
-                                                                      <div className="flex items-center gap-1.5 flex-nowrap whitespace-nowrap overflow-x-auto sm:overflow-visible">
+                                                                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                                                                         <span className="text-[11px] font-semibold text-gray-700 flex-shrink-0">
                                                                           Chênh
                                                                           lệch:
@@ -7631,22 +7631,24 @@ export function TourFormPage(props: TourFormPageProps) {
                         }}
                         className="text-xs"
                       />
-                      {canEditItem && (
+                      {canEditItem ? (
                         <button
                           type="button"
                           onClick={() =>
                             setInclusionItems(inclusionItems.filter((_, i) => i !== idx))
                           }
-                          className="p-1.5 text-gray-400 hover:text-red-600 rounded"
+                          className="w-20 h-9 shrink-0 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors" title="Xóa mục"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
+                      ) : (
+                        <span className="w-20 shrink-0" aria-hidden="true" />
                       )}
                     </div>
                   );
                 })}
               </div>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <Input
                   value={newInclusion}
                   onChange={(e) => setNewInclusion(e.target.value)}
@@ -7666,6 +7668,7 @@ export function TourFormPage(props: TourFormPageProps) {
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="w-20 h-9 shrink-0"
                   onClick={() => {
                     if (newInclusion.trim()) {
                       setInclusionItems([...inclusionItems, { id: `inc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: newInclusion.trim(), agencyId: company.id }]);
@@ -7700,22 +7703,24 @@ export function TourFormPage(props: TourFormPageProps) {
                         }}
                         className="text-xs"
                       />
-                      {canEditItem && (
+                      {canEditItem ? (
                         <button
                           type="button"
                           onClick={() =>
                             setExclusionItems(exclusionItems.filter((_, i) => i !== idx))
                           }
-                          className="p-1.5 text-gray-400 hover:text-red-600 rounded"
+                          className="w-20 h-9 shrink-0 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors" title="Xóa mục"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
+                      ) : (
+                        <span className="w-20 shrink-0" aria-hidden="true" />
                       )}
                     </div>
                   );
                 })}
               </div>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <Input
                   value={newExclusion}
                   onChange={(e) => setNewExclusion(e.target.value)}
@@ -7735,6 +7740,7 @@ export function TourFormPage(props: TourFormPageProps) {
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="w-20 h-9 shrink-0"
                   onClick={() => {
                     if (newExclusion.trim()) {
                       setExclusionItems([...exclusionItems, { id: `exc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: newExclusion.trim(), agencyId: company.id }]);
@@ -7769,22 +7775,24 @@ export function TourFormPage(props: TourFormPageProps) {
                         }}
                         className="text-xs"
                       />
-                      {canEditItem && (
+                      {canEditItem ? (
                         <button
                           type="button"
                           onClick={() =>
                             setRegulationItems(regulationItems.filter((_, i) => i !== idx))
                           }
-                          className="p-1.5 text-gray-400 hover:text-red-600 rounded"
+                          className="w-20 h-9 shrink-0 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors" title="Xóa mục"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
+                      ) : (
+                        <span className="w-20 shrink-0" aria-hidden="true" />
                       )}
                     </div>
                   );
                 })}
               </div>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <Input
                   value={newRegulation}
                   onChange={(e) => setNewRegulation(e.target.value)}
@@ -7804,6 +7812,7 @@ export function TourFormPage(props: TourFormPageProps) {
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="w-20 h-9 shrink-0"
                   onClick={() => {
                     if (newRegulation.trim()) {
                       setRegulationItems([...regulationItems, { id: `pol-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: newRegulation.trim(), agencyId: company.id }]);

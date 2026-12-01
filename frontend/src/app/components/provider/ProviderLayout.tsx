@@ -113,9 +113,8 @@ export function ProviderLayout({
               onCreateService();
               setMobileOpen(false);
             }}
-            className={`w-full bg-[#075985] hover:bg-[#0C4A6E] text-white shadow-md rounded-xl transition-all ${
-              collapsed ? "px-0 justify-center h-10 w-10 mx-auto" : "h-10 justify-start px-3"
-            }`}
+            className={`w-full bg-[#075985] hover:bg-[#0C4A6E] text-white shadow-md rounded-xl transition-all ${collapsed ? "px-0 justify-center h-10 w-10 mx-auto" : "h-10 justify-start px-3"
+              }`}
           >
             <Plus className="w-4 h-4 flex-shrink-0" />
             {!collapsed && <span className="ml-2 text-xs font-semibold">Đăng dịch vụ mới</span>}
@@ -137,16 +136,14 @@ export function ProviderLayout({
               }}
               title={collapsed ? item.label : undefined}
               aria-current={isActive ? "page" : undefined}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all ${
-                isActive
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all ${isActive
                   ? "bg-[#075985] text-white shadow-md shadow-sky-900/10 font-semibold"
                   : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 font-medium"
-              } ${collapsed ? "justify-center px-0" : ""}`}
+                } ${collapsed ? "justify-center px-0" : ""}`}
             >
               <Icon
-                className={`w-5 h-5 flex-shrink-0 ${
-                  isActive ? "text-white" : "text-gray-500"
-                }`}
+                className={`w-5 h-5 flex-shrink-0 ${isActive ? "text-white" : "text-gray-500"
+                  }`}
               />
               {!collapsed && (
                 <span data-slot="sidebar-label" className="text-sm flex-1 text-left truncate">
@@ -155,11 +152,10 @@ export function ProviderLayout({
               )}
               {!collapsed && (item as any).badge !== undefined && (item as any).badge > 0 && (
                 <span
-                  className={`text-[10px] font-black px-2 py-0.5 rounded-full ml-auto ${
-                    isActive
+                  className={`text-[10px] font-black px-2 py-0.5 rounded-full ml-auto ${isActive
                       ? "bg-white text-[#075985]"
                       : "bg-amber-500 text-white animate-pulse"
-                  }`}
+                    }`}
                 >
                   {(item as any).badge}
                 </span>
@@ -192,9 +188,8 @@ export function ProviderLayout({
     <div className="min-h-screen bg-[#F8FAFC] flex">
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden lg:block fixed top-0 bottom-0 left-0 z-30 transition-all duration-300 ${
-          collapsed ? "w-18" : "w-64"
-        }`}
+        className={`hidden lg:block fixed top-0 bottom-0 left-0 z-30 transition-all duration-300 ${collapsed ? "w-18" : "w-64"
+          }`}
       >
         <SidebarContent />
       </aside>
@@ -216,9 +211,8 @@ export function ProviderLayout({
 
       {/* Main Content Area */}
       <div
-        className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${
-          collapsed ? "lg:pl-18" : "lg:pl-64"
-        }`}
+        className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${collapsed ? "lg:pl-18" : "lg:pl-64"
+          }`}
       >
         {/* Mobile Top Sub-Header */}
         <header className="lg:hidden sticky top-0 z-20 bg-white border-b border-[#CBD5E1] px-4 py-3 flex items-center justify-between">
@@ -255,7 +249,7 @@ export function ProviderLayout({
             <div className="bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50/70 border-2 border-amber-300 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
               <div className="flex items-start gap-3.5">
                 <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center font-bold text-lg shrink-0 shadow-2xs">
-                  ⚠️
+
                 </div>
                 <div>
                   <div className="flex items-center gap-2">

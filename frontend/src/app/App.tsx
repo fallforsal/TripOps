@@ -1358,17 +1358,9 @@ function Application() {
   const handleCompanyDeleteTour = async (tourId: string) => {
     const current = tours.find((t) => t.id === tourId);
     if (!current) throw new Error("Không tìm thấy tour.");
-    const version =
-      current.visibility === "public"
-        ? (
-            await hideAgencyTour(
-              tourId,
-              current.revision || 1,
-              "Agency lưu trữ tour.",
-            )
-          ).revision || 1
-        : current.revision || 1;
-    await archiveAgencyTour(tourId, version);
+    // Không tự ẩn tour đang mở bán rồi xóa; backend từ chối xóa tour công khai.
+    if (current.visibility === "public") throw new Error("Tour đang mở bán nên không thể xóa. Hãy tạm dừng mở bán tour trước.");
+    await archiveAgencyTour(tourId, current.revision || 1);
     await refreshTours();
     setTourNotice("Tour đã được lưu trữ.");
   };

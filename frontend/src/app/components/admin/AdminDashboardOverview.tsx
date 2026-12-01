@@ -221,7 +221,6 @@ export function AdminDashboardOverview({
       <section className="space-y-3" aria-labelledby="admin-work-queue">
         <div className="flex items-center justify-between">
           <h2 id="admin-work-queue" className="text-base font-bold text-slate-900">Công việc cần xử lý</h2>
-          <span className="text-xs text-slate-500">Tình trạng hiện tại, không phụ thuộc bộ lọc thời gian</span>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {queueCards.map(({ key, label, count, Icon, section, iconStyle }) => (

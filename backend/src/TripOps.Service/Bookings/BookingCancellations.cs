@@ -610,7 +610,7 @@ public sealed partial class BookingService
             .Where(t => t.PaymentMethod == PayoutMethod && IsPayoutOf(t, refund.Id)).OrderByDescending(t => t.Id).ToList();
         return new AdminRefundDto(
             refund.Id, refund.BookingId, booking.BookingCode, booking.Tour?.Name, booking.StartDate,
-            booking.Customer?.Name ?? booking.ContactName, booking.ContactEmail, booking.ContactPhone, booking.Tour?.Agency?.Name,
+            booking.Customer?.Name ?? booking.ContactName, booking.ContactEmail, booking.ContactPhone, booking.Tour?.Agency?.BusinessProfile?.BusinessName ?? booking.Tour?.Agency?.Name,
             refund.Reason, refund.ReasonDetail, refund.Status.ToString(), RequestedByRole(refund),
             booking.TotalAmount, FeePercentOf(refund, booking.TotalAmount), refund.RefundFee ?? 0, refund.OriginalPaidAmount,
             SuggestedRefund(refund), refund.ApprovedRefundAmount,
