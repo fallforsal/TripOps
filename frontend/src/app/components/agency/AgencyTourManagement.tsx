@@ -361,10 +361,6 @@ export function AgencyTourManagement({
           services={services}
           currentUser={company as any}
           onBack={() => setViewingTour(null)}
-          onDeleteTour={(id) => {
-            onDeleteTour(id);
-            setViewingTour(null);
-          }}
         />
       </div>
     );

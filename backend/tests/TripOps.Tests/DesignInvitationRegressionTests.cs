@@ -50,4 +50,26 @@ public sealed partial class TourFlowTests
         Assert.Equal("partner",invited.Single(h=>h.CompanyId=="other").Role);
         Assert.Equal(HttpStatusCode.NoContent,(await partner.PostAsJsonAsync(root+"/co-hosts/decision",new DesignCoHostDecision("accept"))).StatusCode);
     }
+
+    [Fact]
+    public async Task Co_host_invitation_timestamps_are_serialized_as_utc()
+    {
+        await using var app=new App();await app.Initialize();
+        using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
+        var request=await DesignRequest(customer);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        await Receive(lead,request.Id);
+        await Read<TourDto>(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(null,Complete(),true)));
+        await Read<DesignCoHostDto[]>(await lead.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other")));
+
+        var coHostsJson=await (await lead.GetAsync(root+"/co-hosts")).Content.ReadAsStringAsync();
+        using var coHostsDoc=System.Text.Json.JsonDocument.Parse(coHostsJson);
+        var partnerJson=coHostsDoc.RootElement.EnumerateArray().Single(e=>e.GetProperty("companyId").GetString()=="other");
+        Assert.EndsWith("Z",partnerJson.GetProperty("invitedAt").GetString()!);
+
+        var requestsJson=await (await partner.GetAsync("/api/v1/agency/tour-design-requests")).Content.ReadAsStringAsync();
+        using var requestsDoc=System.Text.Json.JsonDocument.Parse(requestsJson);
+        var reqJson=requestsDoc.RootElement.EnumerateArray().Single(e=>e.GetProperty("id").GetInt32()==request.Id);
+        var inviteJson=reqJson.GetProperty("collaborationInvitations").EnumerateArray().Single();
+        Assert.EndsWith("Z",inviteJson.GetProperty("invitedAt").GetString()!);
+    }
 }

@@ -1,6 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {normalizeDesignHosts,hasDesignPartners,countPendingCoHostInvites} from "../src/app/lib/designAlliance.ts";
+import {
+  normalizeDesignHosts,
+  hasDesignPartners,
+  countPendingCoHostInvites,
+  formatVietnamDesignDate,
+  formatVietnamDesignDateTime,
+  parseUtcTimestamp,
+} from "../src/app/lib/designAlliance.ts";
 const lead={companyId:"A",companyName:"A",role:"lead" as const,status:"accepted" as const};
 const falseLead={companyId:"B",companyName:"B",role:"lead" as const,status:"pending" as const};
 const partner={...falseLead,role:"partner" as const};
@@ -32,4 +39,11 @@ test("removed and copied-uninvited memberships stay historical rather than activ
     assert.equal(hasDesignPartners(hosts),false);
     assert.equal(countPendingCoHostInvites([{id:"1",targetCompanyId:"A",status:"reviewing",coHosts:hosts}],[],"B"),0);
   }
+});
+
+test("invitation timestamps without a zone suffix are interpreted as UTC and formatted in Vietnam time",()=>{
+  assert.equal(parseUtcTimestamp("2026-12-01T13:39:00.1234567"),Date.parse("2026-12-01T13:39:00.1234567Z"));
+  assert.equal(formatVietnamDesignDateTime("2026-12-01T13:39:00"),"20:39 01/12/2026");
+  assert.equal(formatVietnamDesignDateTime("2026-12-01T13:39:00Z"),"20:39 01/12/2026");
+  assert.equal(formatVietnamDesignDate("2026-12-01T18:30:00"),"02/12/2026");
 });

@@ -28,7 +28,7 @@ import { toast } from "@/app/lib/notifications";
 import type { CustomTourRequest, Tour, TourCoHost, TourCompany } from "@/app/types";
 import { http } from "@/app/lib/http";
 import { tourSaveBody } from "@/app/lib/tourSaveBody";
-import { designPartnerStatusLabel } from "@/app/lib/designAlliance";
+import { designPartnerStatusLabel, formatVietnamDesignDateTime as dateTime } from "@/app/lib/designAlliance";
 import { AgencyDiscoveryPicker } from "@/app/components/common/AgencyDiscoveryPicker";
 import { fromApiTour, toConfiguration, type ApiTour } from "@/app/services/wf02Tours";
 import { Button } from "@/app/components/ui/button";
@@ -47,17 +47,6 @@ type Props = {
 };
 
 const money = (n?: number) => (n == null ? "Chưa đề xuất" : `${n.toLocaleString("vi-VN")}đ`);
-const dateTime = (v?: string) =>
-  v
-    ? new Date(v).toLocaleString("vi-VN", {
-        timeZone: "Asia/Ho_Chi_Minh",
-        hour: "2-digit",
-        minute: "2-digit",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      })
-    : "—";
 
 function CompanyAvatar({ name, logo }: { name: string; logo?: string }) {
   const clean = name.replace(/^\[[^\]]+\]\s*/g, "").trim();
