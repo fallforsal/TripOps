@@ -28,6 +28,9 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fullName = account.name.trim();
+    final givenName = fullName.isEmpty ? '' : fullName.split(RegExp(r'\s+')).last;
+    final greeting = givenName.isEmpty ? 'Xin chào!' : 'Xin chào, $givenName!';
     final today = DateTime.now();
     final picked = selectHomeTrip(
       bookings, today, inProgressEndDates: inProgressEndDates,
@@ -52,7 +55,7 @@ class HomeScreen extends StatelessWidget {
           color: teal, letterSpacing: 1.1,
         )),
         space(5),
-        Text('Xin chào, ${account.name}!',
+        Text(greeting,
           style: const TextStyle(
             fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: -0.8, color: ink,
           )),

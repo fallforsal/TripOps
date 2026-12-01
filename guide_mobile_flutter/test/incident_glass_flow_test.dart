@@ -158,7 +158,8 @@ void main() {
     expect(find.textContaining('Lịch sử có thêm báo cáo cùng nội dung'), findsOneWidget);
     expect(find.text('Hành khách bị mệt'), findsOneWidget);
     await tester.tap(submit);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(repo.reads, 2);
     expect(find.text('Xác nhận gửi lại'), findsOneWidget);
     expect(find.textContaining('Lịch sử có báo cáo cùng nội dung'), findsOneWidget);
@@ -169,7 +170,8 @@ void main() {
     repo.recordBeforeFailure = false;
     repo.gate = null;
     await tester.tap(submit);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Vẫn gửi lại'));
     await tester.pumpAndSettle();
     expect(repo.sends, 2);

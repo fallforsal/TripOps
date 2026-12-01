@@ -160,7 +160,10 @@ class _LocationScreenState extends State<LocationScreen> {
         if (action != _StopAction.checkin) _expanded.remove(stop.id);
       });
       unawaited(HapticFeedback.lightImpact().catchError((Object _) {}));
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(switch (action) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        updated.status == 'Completed' ? 'Tour đã hoàn thành.' :
+        action != _StopAction.checkin && updated.status == 'InProgress' &&
+            updated.nextLocationCheckInId == null ? 'Bạn đã hoàn thành nhiệm vụ. Tour vẫn đang diễn ra.' : switch (action) {
         _StopAction.checkin => 'Check-in địa điểm thành công.',
         _StopAction.checkout => 'Check-out thành công.',
         _StopAction.skip => 'Đã ghi nhận bỏ qua điểm dừng.',
@@ -304,7 +307,14 @@ class _LocationScreenState extends State<LocationScreen> {
             ),
           ),
 
-      if (stops.isNotEmpty && !enabledByDate) ...[
+      if (current.status == 'Completed' || (current.status == 'InProgress' && stops.isNotEmpty && checked == stops.length)) ...[
+        space(15),
+        LocationWarningBanner(
+          icon: Icons.check_circle_outline,
+          title: current.status == 'Completed' ? 'Tour đã hoàn thành' : 'Đã hoàn thành nhiệm vụ',
+          message: current.status == 'Completed' ? 'Toàn bộ hành trình đã hoàn thành.' : 'Tour vẫn đang diễn ra cho đến khi toàn bộ hành trình đủ điều kiện hoàn thành.',
+        ),
+      ] else if (stops.isNotEmpty && !enabledByDate) ...[
         space(15),
         LocationWarningBanner(
           icon: Icons.lock_clock_outlined,

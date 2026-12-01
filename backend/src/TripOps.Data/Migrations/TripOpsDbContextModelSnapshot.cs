@@ -3827,6 +3827,12 @@ namespace TripOps.Data.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("is_verified");
 
+                    b.Property<bool>("MustChangePassword")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("must_change_password");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -3839,6 +3845,7 @@ namespace TripOps.Data.Migrations
                         .HasColumnName("organization_name");
 
                     b.Property<DateTime?>("PasswordChangedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("datetime2")
                         .HasColumnName("password_changed_at");
 

@@ -21,13 +21,14 @@ import '../features/tour_history/presentation/history_screen.dart';
 class GuideShell extends StatefulWidget {
   const GuideShell({
     super.key, required this.account, required this.guides,
-    required this.onLogout, required this.onSessionExpired,
+    required this.onLogout, required this.onSessionExpired, required this.onChangePassword,
   });
 
   final GuideAccount account;
   final GuideRepository guides;
   final Future<void> Function() onLogout;
   final Future<void> Function() onSessionExpired;
+  final VoidCallback onChangePassword;
 
   @override
   State<GuideShell> createState() => _GuideShellState();
@@ -250,6 +251,7 @@ class _GuideShellState extends State<GuideShell> {
               2 => HistoryScreen(bookings: bookings, onOpenTour: openTour),
               _ => ProfileScreen(
                 account: widget.account, onLogout: widget.onLogout,
+                onChangePassword: widget.onChangePassword,
               ),
             },
           )),

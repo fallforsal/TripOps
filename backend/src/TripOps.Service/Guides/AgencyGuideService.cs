@@ -75,7 +75,11 @@ public sealed class AgencyGuideService(TripOpsDbContext db, CloudinaryStorage im
         await Validate(request.Profile, null, ct);
         if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length is < 8 or > 16)
             throw new AccountException(400, "Mật khẩu phải từ 8 đến 16 ký tự và không chỉ gồm khoảng trắng.");
-        var user = new User { Id = Guid.NewGuid().ToString(), Role = UserRole.TourGuide, AgencyId = agencyId, Status = UserStatus.Active };
+        var user = new User
+        {
+            Id = Guid.NewGuid().ToString(), Role = UserRole.TourGuide, AgencyId = agencyId,
+            Status = UserStatus.Active, MustChangePassword = true
+        };
         await Apply(user, request.Profile, ct);
         user.PasswordHash = Hasher.HashPassword(user, request.Password);
         db.Users.Add(user);

@@ -32,4 +32,5 @@ public string? WardCode { get; set; }
 public string? WardName { get; set; }
 // Lần đổi mật khẩu gần nhất: phiên đăng nhập tạo trước mốc này bị đăng xuất (đăng xuất mọi thiết bị khi đổi/đặt lại mật khẩu).
 public DateTime? PasswordChangedAt { get; set; }
+public bool MustChangePassword { get; set; }
 }

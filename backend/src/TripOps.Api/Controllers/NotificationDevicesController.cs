@@ -1,3 +1,4 @@
+using TripOps.Api.Infrastructure;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -12,6 +13,7 @@ public sealed record NotificationDeviceRegistration(
     [Required, StringLength(512, MinimumLength = 16)] string Token,
     [Required, AllowedValues("android", "ios")] string Platform);
 
+[RequireGuidePasswordChange]
 [ApiController, Authorize(Roles = "guide"), Route("api/v1/notifications/devices"), Tags("Notifications")]
 public sealed class NotificationDevicesController(TripOpsDbContext db) : ControllerBase
 {

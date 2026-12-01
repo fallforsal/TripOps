@@ -20,7 +20,7 @@ public sealed partial class BookingFlowTests
         using(var scope=app.Services.CreateScope()){
             var db=scope.ServiceProvider.GetRequiredService<TripOpsDbContext>();
             db.TourAccommodations.AddRange(new TourAccommodation{TourId=1,AgencyId="agency1",DestinationName="Da Nang",HotelName="Default",IsDefault=true,NightsCount=2},new TourAccommodation{TourId=1,AgencyId="agency1",DestinationName="Da Nang",HotelName="Upgrade",PriceDifference=300000,NightsCount=2});
-            db.TourTimelines.Add(new TourTimeline{TourId=1,DayNumber=1,Title="Day one",Attractions=[new TouristAttraction{Name="Beach",AgencyId="agency1"}]});
+            db.TourTimelines.AddRange(new TourTimeline{TourId=1,DayNumber=1,Title="Day one",Attractions=[new TouristAttraction{Name="Beach",AgencyId="agency1"}]}, new TourTimeline{TourId=1,DayNumber=3,Title="Return",Attractions=[new TouristAttraction{Name="Drop-off",AgencyId="agency1"}]});
             await db.SaveChangesAsync();
         }
         using var customer=await app.Client("customer1@example.test");using var agency=await app.Client("agency1@example.test");using var guide=await app.Client("guide1@example.test");
@@ -31,7 +31,7 @@ public sealed partial class BookingFlowTests
         (await agency.PostAsJsonAsync($"/api/v1/agency/bookings/{booking.Id}/guide-assignments",new GuideAssignmentRequest("guide1","lead_guide",null))).EnsureSuccessStatusCode();
         var stopId = booking.SnapshotDays![0].Locations[0].Id;
         (await agency.PutAsJsonAsync($"/api/v1/agency/bookings/{booking.Id}/guide-routing",
-            new { locations = new[] { new { locationId = stopId, guideIds = new[] { "guide1" } } } })).EnsureSuccessStatusCode();
+            new { locations = booking.SnapshotDays!.SelectMany(d => d.Locations).Select(l => new { locationId = l.Id, guideIds = new[] { "guide1" } }).ToArray() })).EnsureSuccessStatusCode();
         (await guide.PostAsync($"/api/v1/guide/bookings/{booking.Id}/start",null)).EnsureSuccessStatusCode();
         using (var form = PhotoForm(1))
             (await guide.PostAsync(
@@ -45,7 +45,9 @@ public sealed partial class BookingFlowTests
                 .EnsureSuccessStatusCode();
         read=await customer.GetFromJsonAsync<BookingDto>($"/api/v1/bookings/{booking.Id}");
         Assert.Equal("CheckedOut",read!.SnapshotDays![0].Locations[0].AttendanceStatus);
-        (await agency.PostAsync($"/api/v1/agency/bookings/{booking.Id}/complete",null)).EnsureSuccessStatusCode();
+        Assert.Equal("InProgress", read.Status);
+        await MoveBookingToFinalDay(app, booking.Id);
+        Assert.Equal("Completed", (await CompleteGuideRoute(guide, booking.Id)).Status);
         read=await customer.GetFromJsonAsync<BookingDto>($"/api/v1/bookings/{booking.Id}");Assert.Equal("Completed",read!.Status);
         var invalid=await customer.PostAsJsonAsync("/api/v1/bookings",request with{HotelChoices=[new("Da Nang","Not offered")]});Assert.Equal(HttpStatusCode.UnprocessableEntity,invalid.StatusCode);
     }

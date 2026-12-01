@@ -4,7 +4,6 @@ import {
   Booking,
   Service,
   User,
-  GuideSchedule,
   TourCompany,
   SystemBankAccount,
 } from "@/app/types";
@@ -29,7 +28,6 @@ interface AdminDashboardProps {
   guides: User[];
   providers: User[];
   users: User[];
-  guideSchedules: GuideSchedule[];
   companies: TourCompany[];
   onApproveTour?: (tourId: string) => void;
   onRejectTour?: (tourId: string, reason: string) => void;
@@ -78,7 +76,6 @@ export function AdminDashboard({
   guides,
   providers,
   users,
-  guideSchedules,
   companies,
   onApproveTour,
   onRejectTour,

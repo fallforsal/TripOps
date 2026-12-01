@@ -13,9 +13,10 @@ public interface INotificationPushGateway
     Task<bool> SendAsync(NotificationDeviceToken device, WorkflowNotification notification, CancellationToken ct);
 }
 
-/// <summary>Firebase Cloud Messaging HTTP v1. Uses ADC, never a hard-coded service account.</summary>
+/// <summary>Firebase Cloud Messaging HTTP v1 using a configured service account or ADC.</summary>
 public sealed class FcmPushGateway(
-    HttpClient http, IConfiguration config, ILogger<FcmPushGateway> logger) : INotificationPushGateway
+    HttpClient http, IConfiguration config, IWebHostEnvironment environment,
+    ILogger<FcmPushGateway> logger) : INotificationPushGateway
 {
     private const string Scope = "https://www.googleapis.com/auth/firebase.messaging";
     private readonly string _projectId = config["Firebase:ProjectId"]?.Trim() ?? "";
@@ -24,6 +25,19 @@ public sealed class FcmPushGateway(
 
     public bool Enabled => !string.IsNullOrWhiteSpace(_projectId);
 
+    private async Task<GoogleCredential> LoadCredential(CancellationToken ct)
+    {
+        const string credentialsKey = "GOOGLE_APPLICATION_CREDENTIALS";
+        var configuredPath = config[credentialsKey]?.Trim();
+        if (string.IsNullOrEmpty(configuredPath) ||
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(credentialsKey)))
+            return await GoogleCredential.GetApplicationDefaultAsync(ct);
+
+        var path = Path.GetFullPath(configuredPath, environment.ContentRootPath);
+        var account = await CredentialFactory.FromFileAsync<ServiceAccountCredential>(path, ct);
+        return account.ToGoogleCredential();
+    }
+
     private async Task<string> AccessToken(CancellationToken ct)
     {
         if (_credential is null)
@@ -31,8 +45,7 @@ public sealed class FcmPushGateway(
             await _credentialLock.WaitAsync(ct);
             try
             {
-                _credential ??= (await GoogleCredential.GetApplicationDefaultAsync(ct))
-                    .CreateScoped(Scope);
+                _credential ??= (await LoadCredential(ct)).CreateScoped(Scope);
             }
             finally { _credentialLock.Release(); }
         }

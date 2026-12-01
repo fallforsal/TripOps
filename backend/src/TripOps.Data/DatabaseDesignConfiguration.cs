@@ -42,7 +42,8 @@ internal static class DatabaseDesignConfiguration
             entity.Property(e => e.ProvinceName).HasColumnName("province_name").HasColumnType("nvarchar(100)").HasMaxLength(100);
             entity.Property(e => e.WardCode).HasColumnName("ward_code").HasColumnType("nvarchar(10)").HasMaxLength(10);
             entity.Property(e => e.WardName).HasColumnName("ward_name").HasColumnType("nvarchar(150)").HasMaxLength(150);
-            entity.Property(e => e.PasswordChangedAt).HasColumnName("password_changed_at").HasColumnType("datetime2");
+            entity.Property(e => e.PasswordChangedAt).HasColumnName("password_changed_at").HasColumnType("datetime2").IsConcurrencyToken();
+            entity.Property(e => e.MustChangePassword).HasColumnName("must_change_password").HasDefaultValue(false);
         });
         modelBuilder.Entity<AgencyContractTemplate>(entity =>
         {

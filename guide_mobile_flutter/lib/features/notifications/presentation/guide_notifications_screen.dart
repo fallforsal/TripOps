@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/guide_glass.dart';
 import '../../../core/network/api_client.dart';
 import '../../assigned_tours/data/guide_repository.dart';
@@ -159,25 +160,16 @@ class _GuideNotificationsScreenState extends State<GuideNotificationsScreen> {
                           final n = items[index];
                           final unseen = n.readAt == null;
                           return Card(
+                            color: unseen ? paleTeal : null,
                             clipBehavior: Clip.antiAlias,
                             child: ListTile(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                            leading: CircleAvatar(
-                              backgroundColor: unseen ? const Color(0xFFDDF2EE) : const Color(0xFFF0F3F5),
-                              child: Icon(
-                              unseen ? Icons.notifications_active_outlined
-                                  : Icons.notifications_none_outlined,
-                              color: unseen ? const Color(0xFF087E84) : Colors.grey,
-                              ),
-                            ),
-                            title: Text(n.message,
-                              style: TextStyle(
-                                fontWeight: unseen ? FontWeight.w700 : FontWeight.normal,
-                              )),
-                            subtitle: Text(n.createdAt?.toString().substring(0, 16) ?? ''),
-                            trailing: n.bookingId == null
-                                ? null : const Icon(Icons.chevron_right_rounded),
-                            onTap: () => openNotice(n),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                              title: Text(n.message,
+                                style: TextStyle(
+                                  fontWeight: unseen ? FontWeight.w700 : FontWeight.normal,
+                                )),
+                              subtitle: Text(n.createdAt?.toString().substring(0, 16) ?? ''),
+                              onTap: () => openNotice(n),
                             ),
                           );
                         },

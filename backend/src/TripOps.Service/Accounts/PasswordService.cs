@@ -196,8 +196,14 @@ public sealed class PasswordService(TripOpsDbContext db, EmailSender email, Paym
     private void SetPassword(User user, string password, DateTime now)
     {
         user.PasswordHash = hasher.HashPassword(user, password);
-        // Làm tròn tới giây để giá trị lưu DB (datetime2) và claim trong cookie luôn khớp.
-        user.PasswordChangedAt = new DateTime(now.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        RecordPasswordChange(user, now, mustChangePassword: false);
+    }
+
+    internal static void RecordPasswordChange(User user, DateTime now, bool mustChangePassword)
+    {
+        var nextStamp = Math.Max(now.Ticks, (user.PasswordChangedAt?.Ticks ?? 0) + 1);
+        user.PasswordChangedAt = new DateTime(nextStamp, DateTimeKind.Utc);
+        user.MustChangePassword = mustChangePassword;
         user.UpdatedAt = now;
     }
 

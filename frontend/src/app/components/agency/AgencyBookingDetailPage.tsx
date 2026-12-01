@@ -253,27 +253,6 @@ export function AgencyBookingDetailPage({
   const ownsItem = (id?: string) => !!companyId && (id || booking.companyId) === companyId;
   const currentQuotationState = useBookingSupplierState(booking.id);
   const [approvingBooking, setApprovingBooking] = useState(false);
-  const [completingBooking, setCompletingBooking] = useState(false);
-  const completionLock = useRef(false);
-  const handleCompleteBooking = async () => {
-    if (completionLock.current || !isCurrentCompanyLead || booking.status !== "in_progress") return;
-    completionLock.current = true;
-    setCompletingBooking(true);
-    try {
-      if (!(await confirmAction(
-        "Xác nhận đoàn đã kết thúc chuyến đi? Booking sẽ chuyển sang Hoàn thành và bắt đầu thời gian chờ quyết toán cho các Agency. Việc chuyển tiền vẫn theo điều kiện quyết toán của hệ thống.",
-        { title: "Hoàn thành tour", confirmLabel: "Xác nhận hoàn thành", tone: "warning" },
-      ))) return;
-      const updated = await http<import("@/app/services/wf05Bookings").BookingDto>(`/agency/bookings/${booking.id}/complete`, { method: "POST" });
-      onBookingChanged?.(updated);
-      toast.success("Đã hoàn thành tour. Hệ thống đã ghi nhận mốc chờ quyết toán.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Không thể hoàn thành tour.");
-    } finally {
-      completionLock.current = false;
-      setCompletingBooking(false);
-    }
-  };
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   // Hủy đơn đã duyệt (Agency): xem trước hệ quả do máy chủ tính rồi mới gửi.
   const [agencyCancelOpen, setAgencyCancelOpen] = useState(false);
@@ -753,13 +732,13 @@ export function AgencyBookingDetailPage({
   }, [booking.id]);
 
   useEffect(() => {
-    if (itinerarySubTab !== "live_checkin") return;
+    if (booking.status !== "in_progress" && itinerarySubTab !== "live_checkin") return;
     void refreshLiveCheckins();
     const interval = window.setInterval(() => {
       if (!document.hidden) void refreshLiveCheckins();
     }, 15000);
     return () => window.clearInterval(interval);
-  }, [itinerarySubTab, refreshLiveCheckins]);
+  }, [booking.status, itinerarySubTab, refreshLiveCheckins]);
 
   // ----------------------------------------------------
   // PROOF IMAGE PREVIEW MODAL
@@ -1531,14 +1510,10 @@ export function AgencyBookingDetailPage({
 
           {/* Quick Action Buttons */}
           {!isClosedBooking && <div className="flex items-center gap-2 flex-wrap">
-            {isCurrentCompanyLead && booking.status === "in_progress" && (
-              <Button type="button" data-testid="agency-complete-tour"
-                onClick={() => void handleCompleteBooking()} disabled={completingBooking}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 text-sm font-semibold"
-                title="Agency chủ trì xác nhận hoàn thành chuyến đi và bắt đầu mốc chờ quyết toán">
-                <CheckCheck className="w-4 h-4" />
-                {completingBooking ? "Đang xử lý…" : "Hoàn thành tour"}
-              </Button>
+            {booking.status === "in_progress" && (
+              <p className="text-xs text-gray-600 max-w-sm">
+                Tour tự động hoàn thành khi tất cả HDV hoàn tất các điểm đến được phân công.
+              </p>
             )}
             {booking.status === "pending" && (
               <>

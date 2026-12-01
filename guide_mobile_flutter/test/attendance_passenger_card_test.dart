@@ -48,7 +48,7 @@ void main() {
     );
     await show(4, 2, 2);
     expect(find.text('4 / 4'), findsOneWidget);
-    expect(find.text('Đã hoàn tất điểm danh'), findsOneWidget);
+    expect(tester.widget<AttendanceProgressCard>(find.byType(AttendanceProgressCard)).complete, isTrue);
     final present = find.byKey(const ValueKey('attendance-present-segment'));
     final absent = find.byKey(const ValueKey('attendance-absent-segment'));
     final pending = find.byKey(const ValueKey('attendance-pending-segment'));
@@ -58,11 +58,11 @@ void main() {
     await show(4, 1, 1);
     expect(find.text('2 / 4'), findsOneWidget);
     expect(tester.getSize(pending).width, closeTo(tester.getSize(present).width * 2, 0.01));
-    expect(find.text('Đã hoàn tất điểm danh'), findsNothing);
+    expect(tester.widget<AttendanceProgressCard>(find.byType(AttendanceProgressCard)).complete, isFalse);
     await show(0, 0, 0);
     expect(find.text('0 / 0'), findsOneWidget);
     expect(pending, findsOneWidget);
-    expect(find.text('Đã hoàn tất điểm danh'), findsNothing);
+    expect(tester.widget<AttendanceProgressCard>(find.byType(AttendanceProgressCard)).complete, isFalse);
     expect(tester.takeException(), isNull);
   });
 
@@ -133,7 +133,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<GuidePassengerCard>(passenger).passenger.status, 'Absent');
     expect(tester.widget<AttendanceProgressCard>(progress).recorded, 2);
-    expect(find.text('Đã hoàn tất điểm danh'), findsOneWidget);
+    expect(tester.widget<AttendanceProgressCard>(progress).complete, isTrue);
     expect(tester.widget<TextButton>(absent).onPressed, isNull);
     expect(repo.requests, 1);
     expect(tester.takeException(), isNull);
