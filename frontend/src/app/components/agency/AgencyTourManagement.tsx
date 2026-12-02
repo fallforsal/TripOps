@@ -1022,8 +1022,8 @@ export function AgencyTourManagement({
                 type="button"
                 onClick={() => setCurrentPage(page)}
                 className={`w-8 h-8 rounded-lg font-semibold border transition-colors ${page === safePage
-                    ? "bg-[#075985] text-white border-[#075985]"
-                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  ? "bg-[#075985] text-white border-[#075985]"
+                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                   }`}
               >
                 {page}
@@ -3796,29 +3796,6 @@ export function TourFormPage(props: TourFormPageProps) {
                 />
               </div>
 
-              {!isCustom && (
-                <div>
-                  <Label htmlFor="tour-travel-style" className="text-xs font-semibold text-gray-700">
-                    Phong cách du lịch
-                  </Label>
-                  <select
-                    id="tour-travel-style"
-                    value={travelStyle}
-                    onChange={(e) => setTravelStyle(e.target.value)}
-                    disabled={isGeneralLocked}
-                    className="mt-1 w-full h-9 rounded-md border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#075985] disabled:bg-slate-50 disabled:text-slate-500"
-                  >
-                    <option value="">Chưa phân loại</option>
-                    {TRAVEL_STYLES.map((s) => (
-                      <option key={s.code} value={s.code}>{s.label}</option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Tour sẽ hiện khi khách bấm thẻ phong cách tương ứng ở trang chủ.
-                  </p>
-                </div>
-              )}
-
               <div>
                 <Label className="text-xs font-semibold text-gray-700">
                   Tỉnh/thành tour đi qua <span className="text-red-500">*</span>
@@ -4013,7 +3990,7 @@ export function TourFormPage(props: TourFormPageProps) {
                   value={departureLocation}
                   onChange={(e) => setDepartureLocation(e.target.value)}
                   disabled={isGeneralLocked}
-                  placeholder="VD: TP. Hồ Chí Minh / Hà Nội"
+                  placeholder="Nhập địa chỉ"
                   className="mt-1"
                 />
               </div>
@@ -4692,8 +4669,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                         return (
                                           <div
                                             className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${isJustAdded
-                                                ? "tripops-card-flash-anim "
-                                                : ""
+                                              ? "tripops-card-flash-anim "
+                                              : ""
                                               }${isCardSelected
                                                 ? "border-[#075985] bg-sky-50/50 ring-2 ring-[#075985]/30 shadow-md"
                                                 : isCustomHotel
@@ -4770,8 +4747,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                               <div className="flex-1 min-w-0">
                                                 <span
                                                   className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${isCustomHotel
-                                                      ? "text-sky-700 bg-sky-100"
-                                                      : "text-sky-700 bg-sky-100"
+                                                    ? "text-sky-700 bg-sky-100"
+                                                    : "text-sky-700 bg-sky-100"
                                                     }`}
                                                 >
                                                   {isCustomHotel
@@ -4881,8 +4858,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                         <div
                                           key={alt.id || aIdx}
                                           className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${isJustAdded
-                                              ? "tripops-card-flash-anim "
-                                              : ""
+                                            ? "tripops-card-flash-anim "
+                                            : ""
                                             }${isCardSelected
                                               ? "border-[#075985] bg-sky-50/50 ring-2 ring-[#075985]/30 shadow-md"
                                               : isCustomHotel
@@ -4911,8 +4888,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                               />
                                               <span
                                                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 shadow-2xs ${isCustomHotel
-                                                    ? "bg-sky-100 text-sky-900 border-sky-300"
-                                                    : "bg-slate-100 text-slate-700 border-slate-300"
+                                                  ? "bg-sky-100 text-sky-900 border-sky-300"
+                                                  : "bg-slate-100 text-slate-700 border-slate-300"
                                                   }`}
                                               >
                                                 Phương án thay thế (Option{" "}
@@ -4965,8 +4942,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                             <div className="flex-1 min-w-0">
                                               <span
                                                 className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${isCustomHotel
-                                                    ? "text-sky-700 bg-sky-100"
-                                                    : "text-sky-700 bg-sky-100"
+                                                  ? "text-sky-700 bg-sky-100"
+                                                  : "text-sky-700 bg-sky-100"
                                                   }`}
                                               >
                                                 {isCustomHotel
@@ -6425,8 +6402,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                                             return (
                                                               <div
                                                                 className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${isJustAdded
-                                                                    ? "tripops-card-flash-anim "
-                                                                    : ""
+                                                                  ? "tripops-card-flash-anim "
+                                                                  : ""
                                                                   }${isCardSelected
                                                                     ? "border-[#075985] bg-sky-50/50 ring-2 ring-[#075985]/30 shadow-md"
                                                                     : isCustomMeal
@@ -6525,8 +6502,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                   <div className="flex-1 min-w-0">
                                                                     <span
                                                                       className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${isCustomMeal
-                                                                          ? "text-sky-700 bg-sky-100"
-                                                                          : "text-[#075985] bg-[#F0F9FF]"
+                                                                        ? "text-sky-700 bg-sky-100"
+                                                                        : "text-[#075985] bg-[#F0F9FF]"
                                                                         }`}
                                                                     >
                                                                       {isCustomMeal
@@ -6644,8 +6621,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                   alt.id || aIdx
                                                                 }
                                                                 className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${isJustAdded
-                                                                    ? "tripops-card-flash-anim "
-                                                                    : ""
+                                                                  ? "tripops-card-flash-anim "
+                                                                  : ""
                                                                   }${isCardSelected
                                                                     ? "border-[#075985] bg-sky-50/50 ring-2 ring-[#075985]/30 shadow-md"
                                                                     : isCustomMeal
@@ -6697,8 +6674,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                     />
                                                                     <span
                                                                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 shadow-2xs ${isCustomMeal
-                                                                          ? "bg-sky-100 text-sky-900 border-sky-300"
-                                                                          : "bg-slate-100 text-slate-700 border-slate-300"
+                                                                        ? "bg-sky-100 text-sky-900 border-sky-300"
+                                                                        : "bg-slate-100 text-slate-700 border-slate-300"
                                                                         }`}
                                                                     >
                                                                       Lựa
@@ -6757,8 +6734,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                   <div className="flex-1 min-w-0">
                                                                     <span
                                                                       className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${isCustomMeal
-                                                                          ? "text-sky-700 bg-sky-100"
-                                                                          : "text-[#075985] bg-[#F0F9FF]"
+                                                                        ? "text-sky-700 bg-sky-100"
+                                                                        : "text-[#075985] bg-[#F0F9FF]"
                                                                         }`}
                                                                     >
                                                                       {isCustomMeal

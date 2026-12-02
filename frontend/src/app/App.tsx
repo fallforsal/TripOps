@@ -56,8 +56,6 @@ import {
   syncAdminPayout,
   type PayoutAccountDto,
   fromAdminRefund,
-  uploadSignedContract,
-  reviewContract,
   startSignSession,
   type SignSessionStartDto,
   type RefundAccountInput,
@@ -350,6 +348,14 @@ function Application() {
     setShowRegister(false);
   };
 
+  /** Đóng đăng nhập khi đang chờ đặt tour: quay về trang chi tiết tour thay vì để lại địa chỉ #/booking. */
+  const leavePendingBooking = () => {
+    const match = window.location.hash.match(/^#\/booking\/([^?]+)/);
+    if (!match || currentUser) return;
+    window.history.replaceState(window.history.state, "", `#/tours/${match[1]}`);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  };
+
   const handleLogout = async () => {
     try {
       await signOut();
@@ -416,10 +422,17 @@ function Application() {
           (t) => t.id === tourId || t.tourCode === tourId,
         );
         if (found) {
-          setSelectedTour(found);
+          // Giữ bản chi tiết đã tải mới nhất nếu đang xem đúng tour này.
+          setSelectedTour((current) => (current?.id === found.id ? current : found));
           setCurrentPage("tour-detail");
         }
       } else if (rawHash.startsWith("booking/")) {
+        // Chưa đăng nhập thì mở trang đăng nhập; đăng nhập xong effect này chạy lại và mở form đặt tour.
+        if (sessionLoading) return;
+        if (!currentUser) {
+          setShowLogin(true);
+          return;
+        }
         const tourId = rawHash.replace("booking/", "");
         const params = new URLSearchParams(query);
         const requestId=params.get("requestId"), version=Number(params.get("version"));
@@ -488,7 +501,7 @@ function Application() {
     handleUrlChange();
     window.addEventListener("hashchange", handleUrlChange);
     return () => window.removeEventListener("hashchange", handleUrlChange);
-  }, [tours, bookings, currentUser?.role, restoreHistoryPosition]);
+  }, [tours, bookings, currentUser?.role, sessionLoading, restoreHistoryPosition]);
 
   // ------------------------------------------------------------ payOS
   // Kết quả thanh toán chỉ lấy từ backend (backend tra cứu payOS và xác minh chữ ký),
@@ -606,9 +619,20 @@ function Application() {
 
   const handleViewTour = (tour: Tour) => {
     setPreviousPage(currentPage);
-    setSelectedTour(tour);
-    setCurrentPage("tour-detail");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    const openDetail = () => {
+      setSelectedTour(tour);
+      setCurrentPage("tour-detail");
+    };
+    // Tour công khai có địa chỉ riêng (#/tours/{id}) để nút Back của trình duyệt quay về đúng trang trước.
+    if (tours.some((t) => t.id === tour.id)) {
+      navigateForward(() => {
+        openDetail();
+        window.location.hash = `#/tours/${tour.id}`;
+      });
+    } else {
+      openDetail();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
     if (tour.visibility === "public") {
       void getPublicTour(tour.id)
         .then((latest) =>
@@ -641,6 +665,12 @@ function Application() {
       hasLocationCustomization?: boolean;
     },
   ) => {
+    if (!currentUser) {
+      // Giữ địa chỉ đặt tour để đăng nhập xong quay lại đúng form.
+      window.location.hash = `#/booking/${tour.id}${tour.is_request && tour.customRequestId ? `?requestId=${tour.customRequestId}&version=${tour.version}` : ""}`;
+      setShowLogin(true);
+      return;
+    }
     navigateForward(() => {
       setBookingTour(tour);
       setBookingCustomData(customData ?? null);
@@ -777,18 +807,6 @@ function Application() {
     }
   };
 
-  /** Khách tải bản hợp đồng đã ký; ký xong mới mở thanh toán đợt đầu. */
-  const handleUploadSignedContract = async (bookingId: string, file: File): Promise<boolean> => {
-    try {
-      applyServerBooking(await uploadSignedContract(Number(bookingId), file));
-      toast.success("Đã tải bản hợp đồng đã ký. Bạn có thể thanh toán.");
-      return true;
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không tải được bản hợp đồng đã ký.");
-      return false;
-    }
-  };
-
   /** Khách bắt đầu ký trực tuyến: tạo mã một lần để hiện QR (mã cũ hết hiệu lực). */
   const handleStartWebSign = async (bookingId: string): Promise<SignSessionStartDto | null> => {
     try {
@@ -805,17 +823,6 @@ function Application() {
       return applyServerBooking(await getBookingDetail(Number(bookingId))).travelContract ?? null;
     } catch {
       return null;
-    }
-  };
-
-  const handleReviewContract = async (bookingId: string, decision: "verify" | "resign", note?: string): Promise<boolean> => {
-    try {
-      applyServerBooking(await reviewContract(Number(bookingId), decision, note));
-      toast.success(decision === "verify" ? "Đã xác nhận hợp đồng hợp lệ." : "Đã yêu cầu khách ký lại hợp đồng.");
-      return true;
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không cập nhật được hợp đồng.");
-      return false;
     }
   };
 
@@ -1403,7 +1410,10 @@ function Application() {
             setShowRegister(false);
             setShowLogin(true);
           }}
-          onBack={() => setShowRegister(false)}
+          onBack={() => {
+            setShowRegister(false);
+            leavePendingBooking();
+          }}
         />
       </div>
     );
@@ -1415,7 +1425,10 @@ function Application() {
       <div className="min-h-screen bg-[#F0F9FF]">
         <LoginScreen
           onLogin={handleLogin}
-          onBack={() => setShowLogin(false)}
+          onBack={() => {
+            setShowLogin(false);
+            leavePendingBooking();
+          }}
           onShowRegister={() => {
             setShowLogin(false);
             setShowRegister(true);
@@ -1473,7 +1486,6 @@ function Application() {
               onUpdateAttractionCheckins={handleUpdateAttractionCheckins}
               onUpdateIncidents={handleUpdateIncidents}
               onCancelBooking={handleAgencyCancelBooking}
-              onReviewContract={handleReviewContract}
               onUpdateCustomRequest={handleUpdateCustomTourRequest}
               onViewTour={handleViewTour}
               onLogout={handleLogout}
@@ -1642,13 +1654,7 @@ function Application() {
             previewOnly={selectedTour.designReadOnly}
             services={services}
             currentUser={currentUser}
-            onBack={() => {
-              if (window.history.length > 1) {
-                window.history.back();
-              } else {
-                handleNavigate("book-tours");
-              }
-            }}
+            onBack={() => goBack(() => handleNavigate("book-tours"))}
             onBookNow={handleOpenBookingForm}
             onOpenRequest={() => handleNavigate("my-requests")}
             onShowLogin={() => setShowLogin(true)}
@@ -1712,7 +1718,6 @@ function Application() {
               systemBank={systemBankAccount}
               onSubmitRefundRequest={handleCreateRefundRequest}
               onUpdateRefundAccount={handleUpdateRefundAccount}
-              onUploadSignedContract={handleUploadSignedContract}
               onStartWebSign={handleStartWebSign}
               onRefreshContract={handleRefreshContract}
               onBack={() => {

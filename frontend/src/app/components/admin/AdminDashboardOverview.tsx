@@ -40,7 +40,6 @@ const API_PERIOD: Record<Period, AdminDashboardPeriod> = {
 };
 
 const numberFormatter = new Intl.NumberFormat("vi-VN");
-const moneyFormatter = new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 2 });
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" });
 
 function readableDate(value?: string | null) {
@@ -64,8 +63,9 @@ function inPeriod(value: string | null | undefined, start: Date, now: Date) {
   return date !== null && date >= start && date <= now;
 }
 
+/** Hiện đủ số tiền theo kiểu Việt Nam, ví dụ 330.000đ (không rút gọn thành "330 N"). */
 function shortMoney(amount: number) {
-  return moneyFormatter.format(amount) + "đ";
+  return numberFormatter.format(Math.round(amount)) + "đ";
 }
 
 function formatCount(value: number | null) {

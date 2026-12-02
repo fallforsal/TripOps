@@ -134,8 +134,6 @@ interface AgencyBookingDetailPageProps {
   onUpdateIncidents?: (bookingId: string, incidents: BookingIncident[]) => void;
   /** Agency hủy đơn: chưa có tiền thì hủy ngay; đã có tiền thì gửi yêu cầu chờ Admin duyệt. */
   onCancelBooking?: (bookingId: string, reason: string) => Promise<boolean>;
-  /** Agency kiểm tra bản hợp đồng khách đã ký. */
-  onReviewContract?: (bookingId: string, decision: "verify" | "resign", note?: string) => Promise<boolean>;
 }
 
 const statusMap: Record<string, { label: string; color: string }> = {
@@ -224,7 +222,6 @@ export function AgencyBookingDetailPage({
   onUpdateAttractionCheckins,
   onUpdateIncidents,
   onCancelBooking,
-  onReviewContract,
 }: AgencyBookingDetailPageProps) {
   const services = useServiceCatalogue();
   const agencyNameFor = (id?: string) => booking.agencyDirectory?.find(a => a.agencyId === id)?.agencyName
@@ -3311,7 +3308,6 @@ export function AgencyBookingDetailPage({
                   <ContractCard
                     bookingId={booking.id}
                     contract={booking.travelContract}
-                    onReview={onReviewContract ? (decision, note) => onReviewContract(booking.id, decision, note) : undefined}
                   />
                 )}
 
@@ -3764,25 +3760,25 @@ export function AgencyBookingDetailPage({
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-xs">
             {passengerModalMode === "add" && isCoHostedTour && <fieldset className="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-3"><legend className="px-1 font-semibold text-sky-900">Chặng tham gia *</legend>{agenciesList.map(a => <label key={a.agencyId} className="flex items-center gap-2 rounded bg-white p-2"><input type="checkbox" checked={selectedPassengerAgencies.includes(a.agencyId)} onChange={e => setSelectedPassengerAgencies(ids => e.target.checked ? [...ids, a.agencyId] : ids.filter(id => id !== a.agencyId))} />{a.agencyName}<span className="ml-auto font-semibold text-sky-800">{formatVND(a.pricingTiers?.find(t => { const age = calculateAge(passengerDob, booking.tourStartDate || booking.bookingDate) ?? 30; return age >= (t.minAge ?? 0) && (t.maxAge == null || age <= t.maxAge); })?.pricePerGuest || 0)}</span></label>)}<p className="text-sky-700">Giá vé lấy theo bảng giá chặng đã đặt. Phụ thu được ghi cho từng Agency được chọn.</p></fieldset>}
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className={"grid gap-3 sm:grid-cols-2 [&_input]:h-10 [&_input]:rounded-lg [&_input]:border-slate-300 [&_input]:bg-white [&_input]:font-normal [&_textarea]:rounded-lg [&_textarea]:border-slate-300 [&_textarea]:bg-white [&_textarea]:font-normal [&_select]:font-normal"}>
               <label className="space-y-1.5 font-semibold">Họ và tên *<Input maxLength={150} value={passengerName} onChange={e => setPassengerName(e.target.value)} placeholder="VD: Nguyễn Văn An" /></label>
               <label className="space-y-1.5 font-semibold">CCCD / Hộ chiếu<Input maxLength={50} value={passengerIdNumber} onChange={e => setPassengerIdNumber(e.target.value)} placeholder="Không bắt buộc với trẻ nhỏ" /></label>
               <div className="space-y-1.5"><label htmlFor="passenger-birth-date" className="font-semibold">Ngày sinh *</label><BirthDateInput key={`${passengerModalMode}-${passengerModalOpen}`} id="passenger-birth-date" value={passengerDob} onChange={passengerModalMode === "add" ? handlePassengerDobChange : setPassengerDob} /></div>
-              <label className="space-y-1.5 font-semibold">Giới tính<select value={passengerGender} onChange={e => setPassengerGender(e.target.value as "male" | "female")} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3"><option value="male">Nam</option><option value="female">Nữ</option></select></label>
+              <label className="space-y-1.5 font-semibold">Giới tính<select value={passengerGender} onChange={e => setPassengerGender(e.target.value as "male" | "female")} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"><option value="male">Nam</option><option value="female">Nữ</option></select></label>
               <label className="space-y-1.5 font-semibold sm:col-span-2">Số điện thoại (tùy chọn)<Input type="tel" inputMode="tel" maxLength={30} value={passengerPhone} onChange={e => setPassengerPhone(e.target.value)} placeholder="VD: 0901234567 hoặc +84901234567" aria-invalid={!isValidPassengerPhone(passengerPhone)} /></label>
               <label className="space-y-1.5 font-semibold">Nguyện vọng xếp phòng<Textarea rows={2} maxLength={2000} value={passengerRoommateNote} onChange={e => setPassengerRoommateNote(e.target.value)} placeholder="VD: Ở cùng Nguyễn Văn An, ưu tiên hai giường đơn…" /></label>
               <label className="space-y-1.5 font-semibold">Ăn uống / Dị ứng<Textarea rows={2} maxLength={2000} value={passengerDietaryNote} onChange={e => setPassengerDietaryNote(e.target.value)} placeholder="VD: Ăn chay, dị ứng hải sản, không ăn cay…" /></label>
               <label className="space-y-1.5 font-semibold sm:col-span-2">Hỗ trợ đặc biệt / Ghi chú<Textarea rows={2} maxLength={2000} value={passengerNotes} onChange={e => setPassengerNotes(e.target.value)} placeholder="VD: Cần xe lăn, dễ say xe, người thân đi cùng…" /></label>
             </div>
-            {passengerModalMode === "add" && <div className="grid gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3 sm:grid-cols-2">
-              <label className="space-y-1.5 font-semibold">Giá vé bổ sung (VNĐ) *<VietnameseMoneyInput disabled={isCoHostedTour} value={passengerCustomPrice} onValueChange={setPassengerCustomPrice} className="h-10 w-full rounded-lg border border-amber-300 bg-white px-3 font-semibold tabular-nums" /></label>
+            {passengerModalMode === "add" && <div className={"grid gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3 sm:grid-cols-2 [&_input]:h-10 [&_input]:rounded-lg [&_input]:border-slate-300 [&_input]:bg-white [&_input]:font-normal [&_textarea]:rounded-lg [&_textarea]:border-slate-300 [&_textarea]:bg-white [&_textarea]:font-normal [&_select]:font-normal"}>
+              <label className="space-y-1.5 font-semibold">Giá vé bổ sung (VNĐ) *<VietnameseMoneyInput disabled={isCoHostedTour} value={passengerCustomPrice} onValueChange={setPassengerCustomPrice} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold tabular-nums" /></label>
               <label className="space-y-1.5 font-semibold">Lý do bổ sung / Thỏa thuận *<Input maxLength={240} value={customAdjustmentReason} onChange={e => setCustomAdjustmentReason(e.target.value)} /></label>
               <p className="text-[11px] leading-relaxed text-amber-900 sm:col-span-2">{hasBeenApproved ? "Giá tour đã chốt giữ nguyên. Tiền vé bổ sung được tạo thành phụ thu riêng; booking và lịch thanh toán tour không cần duyệt lại." : "Tiền vé bổ sung được cộng vào tổng giá tour trước lần duyệt đầu tiên."} Vé 0đ sẽ không tạo khoản thu.</p>
             </div>}
             {passengerError && <NotificationMessage tone="error" message={passengerError} />}
           </div>
-          <div className="flex justify-end gap-2 border-t px-5 py-3"><Button size="sm" variant="outline" disabled={passengerSaving} onClick={() => setPassengerModalOpen(false)}>Hủy</Button>
-            <Button size="sm" disabled={passengerSaving || !passengerName.trim() || !passengerDob || (passengerModalMode === "add" && customAdjustmentReason.trim().length < 3)} onClick={handleSavePassengerModal}>{passengerSaving ? "Đang lưu…" : passengerModalMode === "add" ? "Thêm vào đoàn" : "Lưu hồ sơ"}</Button></div>
+          <div className="flex justify-end gap-2 border-t px-5 py-3"><Button size="sm" variant="outline" disabled={passengerSaving} onClick={() => setPassengerModalOpen(false)} className="h-9 px-4 border-slate-300">Hủy</Button>
+            <Button size="sm" disabled={passengerSaving || !passengerName.trim() || !passengerDob || (passengerModalMode === "add" && customAdjustmentReason.trim().length < 3)} onClick={handleSavePassengerModal} className="h-9 px-4 bg-[#075985] hover:bg-[#0C4A6E] text-white font-semibold">{passengerSaving ? "Đang lưu…" : passengerModalMode === "add" ? "Thêm vào đoàn" : "Lưu hồ sơ"}</Button></div>
         </DialogContent>
       </Dialog>
 

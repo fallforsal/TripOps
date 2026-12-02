@@ -77,8 +77,6 @@ interface UserBookingDetailPageProps {
   onNavigateToComplaint?: (booking: Booking) => void;
   /** Khách bổ sung tài khoản nhận hoàn cho yêu cầu hủy đang chờ duyệt. */
   onUpdateRefundAccount?: (bookingId: string, input: RefundAccountInput) => Promise<boolean>;
-  /** Khách tải bản hợp đồng đã ký (bắt buộc trước thanh toán đầu tiên). */
-  onUploadSignedContract?: (bookingId: string, file: File) => Promise<boolean>;
   /** Khách ký trực tuyến: tạo mã một lần cho QR. */
   onStartWebSign?: (bookingId: string) => Promise<SignSessionStartDto | null>;
   /** Hỏi lại trạng thái hợp đồng khi đang chờ ký trên điện thoại. */
@@ -156,7 +154,6 @@ export function UserBookingDetailPage({
   onNavigateToComplaint,
   onSubmitRefundRequest,
   onUpdateRefundAccount,
-  onUploadSignedContract,
   onStartWebSign,
   onRefreshContract,
 }: UserBookingDetailPageProps) {
@@ -1642,7 +1639,6 @@ export function UserBookingDetailPage({
                 <ContractCard
                   bookingId={booking.id}
                   contract={booking.travelContract}
-                  onUploadSigned={onUploadSignedContract ? (file) => onUploadSignedContract(booking.id, file) : undefined}
                   onStartWebSign={onStartWebSign ? () => onStartWebSign(booking.id) : undefined}
                   onRefresh={onRefreshContract ? () => onRefreshContract(booking.id) : undefined}
                 />
@@ -1655,28 +1651,12 @@ export function UserBookingDetailPage({
                 />
               )}
 
-              {/* CONTRACT & ACTIONS CARD */}
-              <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-3">
-                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-teal-600" />
-                  Hợp đồng &amp; Thao tác
-                </h3>
-                <div className="space-y-2">
-                  <Button
-                    onClick={() => setContractModalOpen(true)}
-                    className="w-full bg-teal-600 hover:bg-teal-700 text-white text-xs h-9 font-semibold gap-2 shadow-xs"
-                  >
-                    <FileText className="w-4 h-4" />
-                    Xem hợp đồng dịch vụ lữ hành
-                  </Button>
-                  {cancelBlockedReason && (
-                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 leading-relaxed flex items-start gap-1.5">
-                      <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-amber-600" />
-                      {cancelBlockedReason}
-                    </p>
-                  )}
-                </div>
-              </div>
+              {cancelBlockedReason && (
+                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 leading-relaxed flex items-start gap-1.5">
+                  <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-amber-600" />
+                  {cancelBlockedReason}
+                </p>
+              )}
 
             </>}
 
