@@ -33,7 +33,7 @@ export function HomeTourCard({ tour, onView, onBook }: HomeTourCardProps) {
       role="button"
       tabIndex={0}
       aria-label={`Xem chi tiết tour ${tour.name}`}
-      className="group bg-white border border-[#E5EAE7] hover:border-[#0F766E]/50 rounded-[12px] overflow-hidden flex flex-col transition-all duration-200 shadow-xs hover:shadow-lg cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] select-none"
+      className="group bg-white border border-[#E5EAE7] hover:border-[#075985]/50 rounded-[12px] overflow-hidden flex flex-col transition-all duration-200 shadow-xs hover:shadow-lg cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075985] select-none"
     >
       {/* Tour Photo: 3:2 aspect ratio */}
       <div className="relative aspect-[3/2] w-full overflow-hidden bg-slate-100 block">
@@ -59,7 +59,7 @@ export function HomeTourCard({ tour, onView, onBook }: HomeTourCardProps) {
         </span>
 
         {/* Quick View Icon */}
-        <span className="absolute bottom-3 right-3 w-8 h-8 rounded-full bg-white/90 text-[#0F766E] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-sm">
+        <span className="absolute bottom-3 right-3 w-8 h-8 rounded-full bg-white/90 text-[#075985] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-sm">
           <ArrowUpRight className="w-4 h-4" />
         </span>
       </div>
@@ -82,7 +82,7 @@ export function HomeTourCard({ tour, onView, onBook }: HomeTourCardProps) {
           </div>
 
           {/* Tour Title */}
-          <h3 className="font-bold text-base text-[#172523] line-clamp-2 leading-snug group-hover:text-[#0F766E] transition-colors mb-2.5">
+          <h3 className="font-bold text-base text-[#172523] line-clamp-2 leading-snug group-hover:text-[#075985] transition-colors mb-2.5">
             {tour.name}
           </h3>
 
@@ -110,7 +110,7 @@ export function HomeTourCard({ tour, onView, onBook }: HomeTourCardProps) {
             <span className="text-[10px] text-[#62706C] block uppercase font-medium">
               Giá từ / khách
             </span>
-            <p className="text-base sm:text-lg font-bold text-[#0F766E] tracking-tight leading-none mt-0.5">
+            <p className="text-base sm:text-lg font-bold text-[#075985] tracking-tight leading-none mt-0.5">
               {new Intl.NumberFormat("vi-VN").format(tour.price)}
               <span className="text-xs font-semibold ml-0.5">đ</span>
             </p>
@@ -124,7 +124,7 @@ export function HomeTourCard({ tour, onView, onBook }: HomeTourCardProps) {
                 e.stopPropagation();
                 onView(tour);
               }}
-              className="h-8 px-2.5 text-xs text-[#172523] border-[#E5EAE7] hover:border-[#0F766E] hover:text-[#0F766E] rounded-[8px]"
+              className="h-8 px-2.5 text-xs text-[#172523] border-[#E5EAE7] hover:border-[#075985] hover:text-[#075985] rounded-[8px]"
             >
               Chi tiết
             </Button>
@@ -135,7 +135,7 @@ export function HomeTourCard({ tour, onView, onBook }: HomeTourCardProps) {
                 if (onBook) onBook(tour);
                 else onView(tour);
               }}
-              className="h-8 px-3.5 bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold rounded-[8px] transition-colors"
+              className="h-8 px-3.5 bg-[#075985] hover:bg-[#0C4A6E] text-white text-xs font-semibold rounded-[8px] transition-colors"
             >
               Đặt tour
             </Button>

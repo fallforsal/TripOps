@@ -9,7 +9,6 @@ import {
 } from "@/app/types";
 import { AdminLayout } from "./AdminLayout";
 import { AdminDashboardOverview } from "./AdminDashboardOverview";
-import { AdminFinancialManagement } from "./AdminFinancialManagement";
 import { ServicePostApproval } from "./ServicePostApproval";
 import { UserManagement } from "./UserManagement";
 import { PartnerApprovalManagement } from "./PartnerApprovalManagement";
@@ -181,16 +180,6 @@ export function AdminDashboard({
 
       case "complaints":
         return <AdminComplaintManagement />;
-
-      case "finance":
-        return (
-          <AdminFinancialManagement
-            systemBank={systemBank}
-            onUpdateSystemBank={onUpdateSystemBank}
-            bookings={bookings}
-            onSettleBooking={onSettleBooking}
-          />
-        );
 
       case "service-approvals":
       case "services":

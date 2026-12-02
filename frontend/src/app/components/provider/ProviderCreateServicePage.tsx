@@ -25,7 +25,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Building2,
-  DollarSign,
+  Banknote,
   FileText,
   BadgeCheck,
   Layers,
@@ -825,7 +825,7 @@ export function ProviderCreateServicePage({
                       : "bg-gray-200 text-gray-500"
                   }`}
                 >
-                  {currentStep > 2 ? <Check className="w-4 h-4" /> : <DollarSign className="w-4 h-4" />}
+                  {currentStep > 2 ? <Check className="w-4 h-4" /> : <Banknote className="w-4 h-4" />}
                 </div>
                 <div className="hidden sm:block">
                   <div className="text-sm font-semibold leading-none">
@@ -1235,7 +1235,7 @@ export function ProviderCreateServicePage({
                 <div className="border-b border-gray-100 pb-3 flex items-center justify-between">
                   <div>
                     <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-                      <DollarSign className="w-4 h-4 text-[#075985]" />
+                      <Banknote className="w-4 h-4 text-[#075985]" />
                       Khoảng giá tham khảo niêm yết
                     </h3>
                     <p className="text-sm text-gray-500 mt-1">

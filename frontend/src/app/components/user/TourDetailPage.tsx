@@ -738,6 +738,79 @@ function getGoogleMapsSearchUrl(name?: string, address?: string, destination?: s
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
+/** Thông tin khách xem được của một khách sạn / nhà hàng khi chưa có bài đăng đối tác trên hệ thống. */
+type PlaceInfo = {
+  kind: "hotel" | "meal";
+  name: string;
+  providerName?: string;
+  address?: string;
+  area?: string;
+  description?: string;
+  stars?: number;
+  price?: number;
+  diff: number;
+  mapUrl?: string | null;
+  image?: string;
+};
+
+function PlaceInfoDialog({ place, onClose }: { place: PlaceInfo | null; onClose: () => void }) {
+  const unit = place?.kind === "hotel" ? "/đêm" : "/người";
+  return (
+    <Dialog open={Boolean(place)} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-md">
+        {place && (
+          <>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-base">
+                {place.kind === "hotel" ? <Building2 className="w-4 h-4 text-[#075985]" /> : <Utensils className="w-4 h-4 text-[#075985]" />}
+                {place.name}
+              </DialogTitle>
+              <DialogDescription>
+                {place.kind === "hotel" ? "Thông tin lưu trú" : "Thông tin nhà hàng"}
+                {place.providerName ? ` · ${place.providerName}` : ""}
+              </DialogDescription>
+            </DialogHeader>
+            {place.image && (
+              <img src={place.image} alt={place.name} className="w-full h-40 object-cover rounded-xl border border-gray-200" />
+            )}
+            <div className="space-y-2.5 text-sm text-gray-700">
+              {place.stars ? (
+                <p className="flex items-center gap-1.5"><Star className="w-4 h-4 text-amber-500 fill-current" />{place.stars} sao</p>
+              ) : null}
+              {(place.address || place.area) && (
+                <p className="flex items-start gap-1.5"><MapPin className="w-4 h-4 text-rose-500 mt-0.5 shrink-0" />{place.address || place.area}</p>
+              )}
+              {place.description && place.description !== place.address && (
+                <p className="flex items-start gap-1.5"><Info className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" /><span className="whitespace-pre-line">{place.description}</span></p>
+              )}
+              {place.price ? (
+                <p className="flex items-center gap-1.5"><FileText className="w-4 h-4 text-gray-400" />Giá tham khảo: <b>{formatVND(place.price)}{unit}</b></p>
+              ) : null}
+              <p className="text-xs font-semibold">
+                {place.diff === 0
+                  ? <span className="text-emerald-700">Đã bao gồm trong giá tour</span>
+                  : place.diff > 0
+                    ? <span className="text-amber-700">Phụ thu +{formatVND(place.diff)}{unit} nếu chọn phương án này</span>
+                    : <span className="text-emerald-700">Tiết kiệm {formatVND(Math.abs(place.diff))}{unit} nếu chọn phương án này</span>}
+              </p>
+            </div>
+            {place.mapUrl && (
+              <a
+                href={place.mapUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+              >
+                <ExternalLink className="w-4 h-4" /> Xem trên Google Maps
+              </a>
+            )}
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function CustomTab({
   tour,
   services = [],
@@ -788,6 +861,7 @@ function CustomTab({
   // Service Blog Modal state
   const [modalService, setModalService] = useState<Service | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [placeInfo, setPlaceInfo] = useState<PlaceInfo | null>(null);
   const [modalTarget, setModalTarget] = useState<{
     type: "hotel" | "meal";
     destination?: string;
@@ -1335,8 +1409,18 @@ function CustomTab({
                                       setModalService(linkedService);
                                       setModalTarget({ type: "hotel", destination });
                                       setIsModalOpen(true);
-                                    } else if (mapsUrl) {
-                                      window.open(mapsUrl, "_blank");
+                                    } else {
+                                      setPlaceInfo({
+                                        kind: "hotel",
+                                        name: opt.name,
+                                        providerName,
+                                        address: opt.address,
+                                        description: opt.description,
+                                        stars: opt.stars,
+                                        price: opt.pricePerNight,
+                                        diff: opt.diff,
+                                        mapUrl: mapsUrl,
+                                      });
                                     }
                                   }}
                                   className="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1.5 py-1 px-2.5 rounded-lg bg-blue-50 hover:bg-blue-100 transition-colors cursor-pointer border border-blue-200"
@@ -1771,7 +1855,7 @@ function CustomTab({
                                             {mealChoice?.mode === "system" && (
                                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 {(() => {
-                                                  const options: Array<{ name: string; description?: string; diff: number; pricePerPerson?: number; isDirectory?: boolean }> = [];
+                                                  const options: Array<{ name: string; description?: string; diff: number; pricePerPerson?: number; isDirectory?: boolean; serviceId?: string; address?: string; area?: string; image?: string }> = [];
 
                                                   // 1. Mặc định theo tour (0đ)
                                                   options.push({
@@ -1779,6 +1863,10 @@ function CustomTab({
                                                     description: defaultMeal.description || "Thực đơn tiêu chuẩn của chương trình",
                                                     diff: 0,
                                                     pricePerPerson: defaultMeal.pricePerPerson,
+                                                    serviceId: defaultMeal.serviceId,
+                                                    address: mealAddress(defaultMeal, services),
+                                                    area: defaultMeal.supplier?.area,
+                                                    image: defaultMeal.image,
                                                     isDirectory: Boolean(
                                                       defaultMeal.isCustom ||
                                                       defaultMeal.supplierSource === "AGENCY_SUPPLIER" ||
@@ -1797,6 +1885,10 @@ function CustomTab({
                                                         description: alt.description || alt.address || "",
                                                         diff: alt.priceDifference,
                                                         pricePerPerson: (defaultMeal.pricePerPerson || 0) + alt.priceDifference,
+                                                        serviceId: alt.serviceId,
+                                                        address: alt.supplier?.address || alt.address,
+                                                        area: alt.supplier?.area,
+                                                        image: alt.image,
                                                         isDirectory: Boolean(
                                                           alt.isCustom ||
                                                           alt.supplierSource === "AGENCY_SUPPLIER" ||
@@ -1813,7 +1905,7 @@ function CustomTab({
                                                     const isSel = (mealChoice?.systemName || defaultMeal.serviceName) === opt.name;
                                                     const linkedService = opt.isDirectory
                                                       ? undefined
-                                                      : services.find((s) =>
+                                                      : (opt.serviceId && services.find((s) => s.id === opt.serviceId)) || services.find((s) =>
                                                         s.category === "fnb" &&
                                                         (s.name.toLowerCase().includes(opt.name.toLowerCase()) ||
                                                           opt.name.toLowerCase().includes(s.name.toLowerCase()))
@@ -1901,6 +1993,19 @@ function CustomTab({
                                                                 setModalService(linkedService);
                                                                 setModalTarget({ type: "meal", dayId: day.id, mealType });
                                                                 setIsModalOpen(true);
+                                                              } else {
+                                                                setPlaceInfo({
+                                                                  kind: "meal",
+                                                                  name: opt.name,
+                                                                  providerName,
+                                                                  address: opt.address,
+                                                                  area: opt.area,
+                                                                  description: opt.description,
+                                                                  price: opt.pricePerPerson,
+                                                                  diff: opt.diff,
+                                                                  mapUrl: getGoogleMapsSearchUrl(opt.name, opt.address, tour.destination),
+                                                                  image: opt.image,
+                                                                });
                                                               }
                                                             }}
                                                             className="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 py-1 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 transition-colors cursor-pointer border border-blue-200"
@@ -2001,6 +2106,8 @@ function CustomTab({
 
       {/* Action button to book with customized itinerary */}
 
+
+      <PlaceInfoDialog place={placeInfo} onClose={() => setPlaceInfo(null)} />
 
       {/* Service Blog Detail Modal */}
       <ServiceBlogDetailModal
@@ -2167,7 +2274,9 @@ export function TourDetailPage({
 
   const handleBook = () => {
     if (!currentUser) {
-      onShowLogin?.();
+      // Chuyển sang đăng nhập; đăng nhập xong sẽ mở form đặt tour này.
+      if (onBookNow) onBookNow(tour);
+      else onShowLogin?.();
       return;
     }
     if (customData && (customData.customHotelChanges?.length || customData.customMealChanges?.length || customData.locationChanges?.length)) {

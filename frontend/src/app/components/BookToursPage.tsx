@@ -87,9 +87,8 @@ export function BookToursPage({
   const [selectedDestination, setSelectedDestination] = useState<string>(
     () => (hasExplicitInitialSearch ? initialSearch?.provinceCode || "all" : savedFilters?.selectedDestination ?? "all")
   );
-  const [selectedStyle, setSelectedStyle] = useState<string>(() =>
-    hasExplicitInitialSearch ? initialSearch?.travelStyle || "all" : savedFilters?.selectedStyle ?? "all"
-  );
+  // Đã bỏ lọc theo phong cách du lịch; giữ "all" để bộ lọc cũ đã lưu không ẩn tour.
+  const [selectedStyle, setSelectedStyle] = useState<string>("all");
   const [selectedCompany, setSelectedCompany] = useState<string>(
     () => savedFilters?.selectedCompany ?? "all"
   );
@@ -110,7 +109,6 @@ export function BookToursPage({
   useEffect(() => {
     if (initialSearch && (initialSearch.destination || initialSearch.provinceCode || initialSearch.guests || initialSearch.departureDate || initialSearch.travelStyle)) {
       setSearchTerm(initialSearch.destination || "");
-      setSelectedStyle(initialSearch.travelStyle || "all");
       setSearchGuests(initialSearch.guests || "");
       setSearchDeparture(initialSearch.departureDate || "");
       setSelectedDestination(initialSearch.provinceCode || "all");
@@ -360,26 +358,6 @@ export function BookToursPage({
               {destinations.map((d) => (
                 <option key={d} value={d}>
                   {d}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Travel style */}
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-[#475569]">Phong cách du lịch</label>
-            <select
-              value={selectedStyle}
-              onChange={(e) => {
-                setSelectedStyle(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="w-full h-9 px-2.5 bg-white border border-[#CBD5E1] rounded-[6px] text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#075985]"
-            >
-              <option value="all">Tất cả phong cách</option>
-              {TRAVEL_STYLES.map((s) => (
-                <option key={s.code} value={s.code}>
-                  {s.label}
                 </option>
               ))}
             </select>

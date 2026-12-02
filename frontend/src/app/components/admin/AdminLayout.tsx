@@ -89,11 +89,6 @@ export function AdminLayout({
       label: "Quyết toán Agency",
       icon: Banknote,
     },
-    {
-      id: "finance",
-      label: "STK Sàn",
-      icon: Landmark,
-    },
   ];
 
   const SidebarContent = () => (

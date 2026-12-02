@@ -1057,7 +1057,7 @@ export function BookingFormPage({
                   <Button
                     type="button"
                     onClick={addPassenger}
-                    className="text-xs h-9 px-3.5 bg-teal-600 hover:bg-teal-700 text-white font-semibold gap-1.5 shadow-2xs"
+                    className="text-xs h-9 px-3.5 bg-[#075985] hover:bg-[#0C4A6E] text-white font-semibold gap-1.5 shadow-2xs"
                   >
                     <Plus className="w-4 h-4" />
                     Thêm khách
@@ -1410,7 +1410,7 @@ export function BookingFormPage({
                   }
                   setStep(3);
                 }}
-                className="bg-teal-600 hover:bg-teal-700 text-white gap-2 px-8 shadow-2xs font-semibold"
+                className="bg-[#075985] hover:bg-[#0C4A6E] text-white gap-2 px-8 shadow-2xs font-semibold"
               >
                 Tiếp theo
                 <ArrowRight className="w-4 h-4" />
@@ -2128,7 +2128,7 @@ export function BookingFormPage({
                   submitting || !isStep2Valid || !guestValidation.isValid
                 }
                 onClick={handleConfirm}
-                className="bg-teal-600 hover:bg-teal-700 text-white gap-2 px-8 shadow-sm text-sm font-bold disabled:opacity-50"
+                className="bg-[#075985] hover:bg-[#0C4A6E] text-white gap-2 px-8 shadow-sm text-sm font-bold disabled:opacity-50"
               >
                 Gửi yêu cầu đặt tour
                 <ArrowRight className="w-4 h-4" />
@@ -2206,7 +2206,7 @@ export function BookingFormPage({
                 onClick={() =>
                   onViewMyBookings ? onViewMyBookings() : onBack()
                 }
-                className="bg-teal-600 hover:bg-teal-700 text-white gap-2 font-medium"
+                className="bg-[#075985] hover:bg-[#0C4A6E] text-white gap-2 font-medium"
               >
                 <FileText className="w-4 h-4" />
                 Xem tour đã đặt của tôi
