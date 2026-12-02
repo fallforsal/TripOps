@@ -1843,7 +1843,7 @@ export function TourFormPage(props: TourFormPageProps) {
 
     const avgRoom = (minP + maxP) / 2;
     // Chia 2 cái nữa: ra giá tham khảo / đêm / người (mỗi phòng 2 người)
-    return Math.round(avgRoom);
+    return Math.round(avgRoom / 2);
   };
 
   // Helper tìm hoặc tạo đối tượng Service để hiển thị bài viết & bản đồ
@@ -4366,7 +4366,11 @@ export function TourFormPage(props: TourFormPageProps) {
                                 placeholder="-- Click chọn khách sạn đối tác để thêm vào danh sách thẻ bên dưới --"
                                 selectClass="border-sky-300 focus:ring-[#075985]"
                                 formatLabel={(serv) =>
-                                  `${serv.name} — ${serv.stars || 4} sao — ${formatVND(serv.pricePerPerson || serv.price)}/đêm`
+                                  `${serv.name} — ${serv.stars || 4} sao — ${
+                                    serv.priceFrom && serv.priceTo
+                                      ? `${formatVND(serv.priceFrom)} - ${formatVND(serv.priceTo)}/đêm (${formatVND(getHotelRefPricePerPerson(serv))}/đêm/người)`
+                                      : `${formatVND(serv.pricePerPerson || serv.price)}/đêm (${formatVND(getHotelRefPricePerPerson(serv))}/đêm/người)`
+                                  }`
                                 }
                                 onSelect={(foundServ) =>
                                   handleAddHotelFromService(hotel.id || "", foundServ)
