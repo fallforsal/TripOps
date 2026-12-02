@@ -131,6 +131,7 @@ export interface BookingDto {
     dayNumber: number;
     title: string;
     description?: string;
+    scheduleEvents?: { id: string; time: string; text: string }[];
     locations: {
       id: number;
       name: string;

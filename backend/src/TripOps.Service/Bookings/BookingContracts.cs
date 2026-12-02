@@ -250,7 +250,9 @@ public sealed record BookingSupplierDto(
     string? ContactEmail = null,
     string? Notes = null);
 public sealed record BookingMealDto(int Id,string MealType,string Name,DateTime? DateService,DateTime? Time,int? ServiceId,decimal PriceDifference, BookingSupplierDto? Supplier = null, string? OriginalName = null,string? AgencyId=null);
-public sealed record BookingDayDto(int Id,int DayNumber,string Title,string? Description,IReadOnlyList<BookingLocationDto> Locations,IReadOnlyList<BookingMealDto> Meals);
+public sealed record BookingScheduleEventDto(string Id, string Time, string Text);
+public sealed record BookingDayDto(int Id,int DayNumber,string Title,string? Description,IReadOnlyList<BookingLocationDto> Locations,IReadOnlyList<BookingMealDto> Meals,
+    IReadOnlyList<BookingScheduleEventDto>? ScheduleEvents = null);
 public sealed record BookingHotelDto(int Id,string Destination,string Name,int? Stars,int? Nights,int? ServiceId,decimal PriceDifference, BookingSupplierDto? Supplier = null, string? OriginalName = null,string? AgencyId=null,DateTime? DateFrom=null,DateTime? DateTo=null);
 
 public sealed record AvailableGuideDto(string Id, string Name, string? Phone, string? Avatar = null, bool IsAvailable = true, string? UnavailableReason = null);

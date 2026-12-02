@@ -226,6 +226,7 @@ export interface DailyItinerary {
   date?: string; // Tour templates use day numbers before a departure is selected.
   title: string;
   description?: string;
+  scheduleEvents?: { id: string; time: string; text: string; createdByCompanyId?: string; createdByCompanyName?: string }[];
   locations: Location[];
   destinationCity?: string; // e.g. "Đà Lạt", "Nha Trang" — for multi-destination tours
   // Hotel & meals for this day (set by company)

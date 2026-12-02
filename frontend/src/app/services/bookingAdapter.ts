@@ -224,6 +224,11 @@ export function fromApiBooking(
               .slice(0, 10),
             title: d.title,
             description: d.description || "",
+            scheduleEvents: (d.scheduleEvents || []).map((event, index) => ({
+              id: event.id || `booking-schedule-${d.dayNumber}-${index}`,
+              time: event.time,
+              text: event.text,
+            })),
             locations: d.locations.map((l) => ({
               id: String(l.id),
               name: l.name,

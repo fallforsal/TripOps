@@ -59,6 +59,7 @@ type Day = {
   dayNumber: number;
   title: string;
   description: string | null;
+  scheduleEvents?: { id?: string; agencyId?: string; time: string; text: string }[];
   activities: Activity[];
   meals: Meal[];
   accommodations: Accommodation[];
@@ -230,6 +231,7 @@ export function toConfiguration(tour: Partial<Tour>): TourConfiguration {
       (day) =>
         day.title.trim() ||
         day.locations?.length ||
+        day.scheduleEvents?.length ||
         day.meals?.length ||
         day.hotel,
     )
@@ -312,6 +314,13 @@ export function toConfiguration(tour: Partial<Tour>): TourConfiguration {
         dayNumber,
         title: day.title.trim(),
         description: day.description || null,
+        scheduleEvents: (day.scheduleEvents || []).map((event, eventIndex) => {
+          const label = `Ngày ${dayNumber}, mốc lịch trình ${eventIndex + 1}`;
+          const text = event.text.trim();
+          const time = toTourApiTime(event.time, label);
+          if (!text || !time) throw new Error(`${label}: cần nhập nội dung và giờ.`);
+          return { id: event.id, agencyId: event.createdByCompanyId, text, time };
+        }),
         activities,
         meals,
         accommodations,
@@ -465,6 +474,13 @@ export function fromConfiguration(
       date: "",
       title: day.title,
       description: day.description || "",
+      scheduleEvents: (day.scheduleEvents || []).map((event, index) => ({
+        id: event.id || `schedule-${day.dayNumber}-${index}`,
+        time: event.time?.slice(0, 5) || "",
+        text: event.text,
+        createdByCompanyId: event.agencyId || (day as typeof day & { agencyId?: string }).agencyId,
+        createdByCompanyName: c.coHosts?.find(h => h.companyId === (event.agencyId || (day as typeof day & { agencyId?: string }).agencyId))?.companyName,
+      })),
       destinationCity: c.destination || undefined,
       hotel,
       createdByCompanyId: (day as typeof day & { agencyId?: string }).agencyId,
