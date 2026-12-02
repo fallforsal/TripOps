@@ -37,7 +37,10 @@ public sealed record PricingTierInput([Required, StringLength(100)] string Name,
 public sealed record AgencyPricingInput(string AgencyId, PricingTierInput[] Tiers);
 public sealed record TimelineInput([Range(1, 365)] int DayNumber, [Required, StringLength(255)] string Title,
     [StringLength(10000)] string? Description = null,
-    ActivityInput[]? Activities = null, MealInput[]? Meals = null, AccommodationInput[]? Accommodations = null, string? AgencyId = null);
+    ActivityInput[]? Activities = null, MealInput[]? Meals = null, AccommodationInput[]? Accommodations = null, string? AgencyId = null,
+    ScheduleEventInput[]? ScheduleEvents = null);
+public sealed record ScheduleEventInput([Required, StringLength(500)] string Text, TimeSpan Time,
+    [StringLength(100)] string? Id = null, [StringLength(36)] string? AgencyId = null);
 public sealed record ActivityInput([Required, StringLength(255)] string Name,
     [StringLength(10000)] string? Description = null, TimeSpan? EstimatedTime = null, [Range(0, 1000)] int OrderIndex = 0, [StringLength(100)] string? Id = null, [StringLength(36)] string? AgencyId = null);
 /// <summary>Per-tour snapshot of an Agency-supplied hotel/restaurant (kept in the immutable tour version).</summary>

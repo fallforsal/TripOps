@@ -2823,6 +2823,13 @@ export function AgencyBookingDetailPage({
                                 time: string;
                                 minutes: number;
                                 meal: any;
+                              }
+                              | {
+                                kind: "schedule";
+                                key: string;
+                                time: string;
+                                minutes: number;
+                                text: string;
                               };
 
                             const timelineItems: UnifiedItem[] = [
@@ -2847,6 +2854,13 @@ export function AgencyBookingDetailPage({
                                   meal,
                                 };
                               }),
+                              ...(day.scheduleEvents || []).map((event, index) => ({
+                                kind: "schedule" as const,
+                                key: event.id || `schedule-${index}`,
+                                time: event.time,
+                                minutes: parseTimeToMinutes(event.time),
+                                text: event.text,
+                              })),
                             ];
 
                             timelineItems.sort((a, b) => a.minutes - b.minutes);
@@ -2866,6 +2880,15 @@ export function AgencyBookingDetailPage({
 
                                 <div className="space-y-3">
                                   {timelineItems.map((item) => {
+                                    if (item.kind === "schedule") {
+                                      return (
+                                        <div key={item.key} className="relative flex items-start gap-2.5">
+                                          <div className="w-[72px] flex-shrink-0 text-right pr-1 pt-2 text-[11px] font-bold font-mono text-slate-600">{item.time}</div>
+                                          <div className="relative z-10 mt-1.5 w-7 h-7 flex-shrink-0 rounded-full border-2 border-slate-300 bg-white text-slate-500 flex items-center justify-center"><Clock className="w-3.5 h-3.5" /></div>
+                                          <div className="flex-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">{item.text}</div>
+                                        </div>
+                                      );
+                                    }
                                     if (item.kind === "location") {
                                       const { loc, time } = item;
                                       const ownsLocation = !!companyId && (loc.createdByCompanyId || booking.companyId) === companyId;
