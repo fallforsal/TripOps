@@ -1843,7 +1843,7 @@ export function TourFormPage(props: TourFormPageProps) {
 
     const avgRoom = (minP + maxP) / 2;
     // Chia 2 cái nữa: ra giá tham khảo / đêm / người (mỗi phòng 2 người)
-    return Math.round(avgRoom);
+    return Math.round(avgRoom / 2);
   };
 
   // Helper tìm hoặc tạo đối tượng Service để hiển thị bài viết & bản đồ
@@ -4383,7 +4383,11 @@ export function TourFormPage(props: TourFormPageProps) {
                                 placeholder="-- Click chọn khách sạn đối tác để thêm vào danh sách thẻ bên dưới --"
                                 selectClass="border-sky-300 focus:ring-[#075985]"
                                 formatLabel={(serv) =>
-                                  `${serv.name} — ${serv.stars || 4} sao — ${formatVND(serv.pricePerPerson || serv.price)}/đêm`
+                                  `${serv.name} — ${serv.stars || 4} sao — ${
+                                    serv.priceFrom && serv.priceTo
+                                      ? `${formatVND(serv.priceFrom)} - ${formatVND(serv.priceTo)}/đêm (${formatVND(getHotelRefPricePerPerson(serv))}/đêm/người)`
+                                      : `${formatVND(serv.pricePerPerson || serv.price)}/đêm (${formatVND(getHotelRefPricePerPerson(serv))}/đêm/người)`
+                                  }`
                                 }
                                 onSelect={(foundServ) =>
                                   handleAddHotelFromService(hotel.id || "", foundServ)
@@ -7474,7 +7478,7 @@ export function TourFormPage(props: TourFormPageProps) {
                   {/* Hộp giải thích nghiệp vụ */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
                     <div className="bg-emerald-50/80 p-3 rounded-lg border border-emerald-200 text-xs text-emerald-950 flex items-start gap-2">
-                      <span className="text-sm">💡</span>
+                      <span className="text-sm"></span>
                       <p className="leading-relaxed text-[11px]">
                         <strong>
                           Cơ chế tính giá &amp; Đón/trả khách linh hoạt theo

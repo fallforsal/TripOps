@@ -1432,7 +1432,7 @@ export function UserBookingDetailPage({
 
                     {booking.priceAdjustmentNote && (
                       <p className="text-[11px] text-gray-700 bg-white p-2 rounded border border-gray-200 mt-1">
-                        💡 <strong>Ghi chú từ công ty:</strong> {booking.priceAdjustmentNote}
+                        <strong>Ghi chú từ công ty:</strong> {booking.priceAdjustmentNote}
                       </p>
                     )}
 
@@ -1476,7 +1476,7 @@ export function UserBookingDetailPage({
 
                   {booking.status === "pending" && (
                     <div className="bg-teal-50 p-3 rounded-xl border border-teal-200 text-teal-900 text-xs leading-relaxed">
-                      💡 <strong>Chưa cần thanh toán:</strong> Đơn đang chờ công ty lữ hành duyệt. Sau khi duyệt, hệ thống mở <strong>Đợt 1 – đặt cọc 50%</strong> (hạn 24 giờ); <strong>Đợt 2 – phần còn lại</strong> phải thanh toán xong trước ngày khởi hành 1 tuần.
+                      <strong>Chưa cần thanh toán:</strong> Đơn đang chờ công ty lữ hành duyệt. Sau khi duyệt, hệ thống mở <strong>Đợt 1 – đặt cọc 50%</strong> (hạn 24 giờ); <strong>Đợt 2 – phần còn lại</strong> phải thanh toán xong trước ngày khởi hành 1 tuần.
                     </div>
                   )}
 
