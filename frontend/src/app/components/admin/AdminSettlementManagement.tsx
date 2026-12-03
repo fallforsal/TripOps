@@ -28,12 +28,14 @@ import { formatVietnamDateTime } from "@/app/services/payos";
 import { getPayoutAccount, type PayoutAccountDto } from "@/app/services/wf05Bookings";
 import {
   formatVND,
+  getPlatformFee,
   holdSettlement,
   listSettlements,
   payoutSettlement,
   recordManualSettlement,
   releaseSettlement,
   runSettlements,
+  savePlatformFee,
   SETTLEMENT_STATUS_LABEL,
   SETTLEMENT_STATUS_STYLE,
   syncSettlement,
@@ -86,6 +88,10 @@ export function AdminSettlementManagement() {
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  // Phí sàn (%) cho các tour hoàn thành từ lúc lưu. Trước đây nằm ở trang STK Sàn (đã ẩn).
+  const [feePercent, setFeePercent] = useState<number | null>(null);
+  const [feeInput, setFeeInput] = useState("");
+  const [savingFee, setSavingFee] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -102,6 +108,40 @@ export function AdminSettlementManagement() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    getPlatformFee()
+      .then((fee) => {
+        if (!alive) return;
+        setFeePercent(fee.commissionPercent);
+        setFeeInput(String(fee.commissionPercent));
+      })
+      .catch((err) => alive && toast.error(errorText(err, "Không tải được phí sàn.")));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const feeValue = Number(feeInput.replace(",", "."));
+  const feeValid = feeInput.trim() !== "" && Number.isFinite(feeValue) && feeValue >= 0 && feeValue <= 100;
+
+  const saveFee = async () => {
+    if (!feeValid) return;
+    setSavingFee(true);
+    try {
+      const saved = await savePlatformFee(feeValue);
+      setFeePercent(saved.commissionPercent);
+      setFeeInput(String(saved.commissionPercent));
+      toast.success(`Đã lưu phí sàn ${saved.commissionPercent}%.`, {
+        description: "Áp dụng cho các tour hoàn thành từ bây giờ; khoản đã quyết toán giữ nguyên tỷ lệ cũ.",
+      });
+    } catch (err) {
+      toast.error(errorText(err, "Không lưu được phí sàn."));
+    } finally {
+      setSavingFee(false);
+    }
+  };
 
   const replace = (next: SettlementDto) => setItems((list) => list.map((s) => (s.id === next.id ? next : s)));
 
@@ -250,6 +290,41 @@ export function AdminSettlementManagement() {
         <Stat label="Đang chuyển" value={String(stats.processing)} hint="Chờ payOS báo kết quả" tone="text-sky-700" />
         <Stat label="Đã chuyển cho Agency" value={formatVND(stats.paidAmount)} hint="Tổng số đã trả" tone="text-emerald-700" />
         <Stat label="Phí sàn đã thu" value={formatVND(stats.fees)} hint="Từ các khoản đã trả" tone="text-[#EA580C]" />
+      </div>
+
+      <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-sm font-bold text-gray-900">Phí sàn</h2>
+          <p className="text-xs text-gray-500">
+            Đang áp dụng: <strong className="text-gray-900">{feePercent == null ? "…" : `${feePercent}%`}</strong>.
+          </p>
+        </div>
+        <div className="flex items-end gap-2">
+          <div className="space-y-1">
+            <Label htmlFor="platform-fee" className="text-xs font-semibold text-gray-700">Phí sàn mới (0–100%)</Label>
+            <div className="relative">
+              <Input
+                id="platform-fee"
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={feeInput}
+                onChange={(e) => setFeeInput(e.target.value)}
+                className="h-9 w-32 pr-8 text-sm font-bold"
+              />
+              <span className="absolute right-3 top-2 text-xs font-bold text-gray-400">%</span>
+            </div>
+          </div>
+          <Button
+            onClick={() => void saveFee()}
+            disabled={savingFee || !feeValid || feeValue === feePercent}
+            className="h-9 gap-1.5 text-xs bg-[#075985] hover:bg-[#0C4A6E] text-white"
+          >
+            {savingFee ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+            Lưu phí sàn
+          </Button>
+        </div>
       </div>
 
       <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">

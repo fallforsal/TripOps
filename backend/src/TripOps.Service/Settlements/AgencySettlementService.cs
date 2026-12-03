@@ -184,6 +184,27 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
         return Platform(account, percent);
     }
 
+    public async Task<PlatformFeeDto> GetPlatformFee(CancellationToken ct) => new(await FeePercentAt(UtcNow, ct));
+
+    /// <summary>Đổi phí sàn mà không cần STK sàn; chỉ áp dụng cho tour hoàn thành từ lúc lưu.</summary>
+    public async Task<PlatformFeeDto> SavePlatformFee(string adminId, PlatformFeeInput input, CancellationToken ct)
+    {
+        var percent = decimal.Round(input.CommissionPercent, 2);
+        if (percent is < 0 or > 100)
+            throw new BookingException(422, "Phí sàn phải từ 0 đến 100%.");
+        var now = UtcNow;
+        if (percent != await FeePercentAt(now, ct))
+        {
+            db.SystemCommissionConfigs.Add(new SystemCommissionConfig
+            {
+                Percentage = percent, IsActive = true, AppliedFrom = now, CreatedBy = adminId, CreatedAt = now,
+                Note = "Admin cập nhật phí sàn ở trang Quyết toán Agency."
+            });
+            await db.SaveChangesAsync(ct);
+        }
+        return new(percent);
+    }
+
     private async Task<SystemBankAccount?> CurrentPlatformAccount(CancellationToken ct, bool tracked)
     {
         var query = db.SystemBankAccounts.Where(a => a.IsDefault != false && (a.Status == null || a.Status == "ACTIVE"));
