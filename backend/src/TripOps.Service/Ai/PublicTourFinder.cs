@@ -98,8 +98,14 @@ public sealed partial class PublicTourFinder(TourRepository tours)
         // Có tiêu chí sắp xếp thì lấy toàn bộ tour khớp rồi mới sắp và cắt, không cắt theo mức độ phù hợp trước.
         var take = sort is null ? limit : int.MaxValue;
         var found = FindRows(rows.ToList(), criteria, take);
-        return sort is null ? found : await Sorted(found, sort, limit, ct);
+        if (sort is not null) return await Sorted(found, sort, limit, ct);
+        // Luôn gửi kèm điểm đánh giá để khách hỏi tiếp "trong đó tour nào đánh giá cao nhất" vẫn trả lời được.
+        return found with { Stats = await RatingStats(found.Tours.Select(t => t.Id).ToList(), ct) };
     }
+
+    /// <summary>Điểm đánh giá trung bình và số lượt đánh giá (chỉ đánh giá đang hiển thị) của các tour; tour chưa có đánh giá thì không có trong kết quả.</summary>
+    public async Task<Dictionary<int, TourStats>> RatingStats(IReadOnlyCollection<int> tourIds, CancellationToken ct) =>
+        (await tours.Ratings(tourIds, ct)).ToDictionary(kv => kv.Key, kv => new TourStats(kv.Value.Average, kv.Value.Count, null));
 
     private static TourSearchResult FindRows(List<Tour> rows, TourSearchCriteria criteria, int limit)
     {
@@ -202,6 +208,10 @@ public sealed partial class PublicTourFinder(TourRepository tours)
                 ordered = list.Take(limit).ToList();
                 break;
         }
+        // Sắp theo giá / lượt đặt / mới nhất cũng gửi kèm điểm đánh giá nếu tour đã có.
+        var missing = ordered.Where(t => !stats.TryGetValue(t.Id, out var s) || s.Rating is null).Select(t => t.Id).ToList();
+        foreach (var (id, rating) in await RatingStats(missing, ct))
+            stats[id] = stats.TryGetValue(id, out var s) ? s with { Rating = rating.Rating, ReviewCount = rating.ReviewCount } : rating;
         return found with { Tours = ordered, SortBy = sort, NoRankingData = noData, Stats = stats };
     }
 

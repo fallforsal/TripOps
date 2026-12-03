@@ -65,6 +65,9 @@ public sealed partial class GuestAssistantService(
           KHÔNG trả lời "chưa có thông tin" khi chưa gọi công cụ. Kết quả có no_ranking_data = true thì nói chưa đủ đánh giá / lượt đặt
           để xếp hạng và gợi ý xem theo giá hoặc điểm đến. Với sort_by = popular chỉ nói thứ tự (popularity_rank), KHÔNG nêu số đơn đặt.
           Với sort_by = rating nêu điểm (rating) kèm số lượt đánh giá (review_count).
+        - Khách hỏi xếp hạng TRONG danh sách vừa gợi ý ("trong đó", "mấy tour trên"): so sánh bằng điểm đánh giá đã có
+          (rating, review_count hoặc dòng "Đánh giá của khách" trong NGỮ CẢNH). Tour chưa có đánh giá thì nói rõ là chưa có,
+          không đoán điểm.
         - Khách hỏi có bao nhiêu tour, tour ở những vùng nào, giá khoảng bao nhiêu: gọi get_catalog_summary.
         - Khách hỏi tour cho tự chọn khách sạn / nhà hàng: gọi search_tours với has_selectable_hotel / has_selectable_meal = true
           (kèm query nếu có điểm đến). Các lựa chọn cụ thể và phần chênh giá xem bằng get_tour_details (hotel_options, meal_options).
@@ -254,7 +257,8 @@ public sealed partial class GuestAssistantService(
         var policies = new Dictionary<int, Contracts.ContractTerms>();
         if (intent == GuestIntent.FollowUp)
             foreach (var t in context.Tours) policies[t.Id] = await contractTemplates.TermsFor(t.AgencyId, ct);
-        if (ContextNote(context, intent, policies) is { } note) messages.Add(new JsonObject { ["role"] = "system", ["content"] = note });
+        var ratings = await finder.RatingStats(context.Tours.Select(t => t.Id).ToList(), ct);
+        if (ContextNote(context, intent, policies, ratings) is { } note) messages.Add(new JsonObject { ["role"] = "system", ["content"] = note });
         foreach (var m in history) messages.Add(new JsonObject { ["role"] = m.Role, ["content"] = m.Content });
 
         // Hỏi tiếp về danh sách cũ: backend chặn search_tours và chỉ cho get_tour_details với id trong danh sách.
@@ -302,14 +306,20 @@ public sealed partial class GuestAssistantService(
     }
 
     /// <summary>Phần NGỮ CẢNH gửi model: danh sách tour vừa gợi ý (dữ liệu hệ thống vừa tải lại) và cách dùng theo ý định của câu hỏi.</summary>
-    private static string? ContextNote(GuestTourContext context, GuestIntent intent, IReadOnlyDictionary<int, Contracts.ContractTerms> policies)
+    private static string? ContextNote(GuestTourContext context, GuestIntent intent, IReadOnlyDictionary<int, Contracts.ContractTerms> policies,
+        IReadOnlyDictionary<int, TourStats> ratings)
     {
         if (!context.HadList) return null;
         var text = new StringBuilder("NGỮ CẢNH - DANH SÁCH TOUR VỪA GỢI Ý CHO KHÁCH (dữ liệu hệ thống vừa kiểm tra lại, theo đúng thứ tự khách đã thấy):\n");
         // Hỏi tiếp thì gửi luôn chi tiết (lịch trình, địa điểm, giá theo độ tuổi) để model ít phải gọi công cụ.
         for (var i = 0; i < context.Tours.Count; i++)
+        {
             text.Append(i + 1).Append(". ").AppendLine(JsonSerializer.Serialize(
                 intent == GuestIntent.FollowUp ? PublicTourFinder.Details(context.Tours[i], policies.GetValueOrDefault(context.Tours[i].Id)) : PublicTourFinder.Summary(context.Tours[i]), Json));
+            text.Append("   Đánh giá của khách: ").AppendLine(ratings.GetValueOrDefault(context.Tours[i].Id) is { Rating: { } score } stat
+                ? $"{score.ToString("0.0", CultureInfo.InvariantCulture)}/5 ({stat.ReviewCount} lượt)"
+                : "chưa có đánh giá");
+        }
         if (context.Tours.Count == 0) text.AppendLine("(Không còn tour nào trong danh sách này đang mở bán.)");
         if (context.Removed > 0)
             text.AppendLine($"Có {context.Removed} tour trong danh sách khách đã thấy không còn mở bán: nói rõ với khách nếu liên quan, không giới thiệu như đang bán.");
