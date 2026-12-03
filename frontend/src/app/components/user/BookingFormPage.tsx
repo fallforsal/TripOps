@@ -21,6 +21,7 @@ export {
 import * as XLSX from "xlsx";
 import { isValidPassengerPhone, phoneFromSpreadsheet } from "@/app/lib/passengerPhone";
 import { descriptionWithoutSchedule, isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
+import { formatDepartureDate } from "@/app/lib/departureDate";
 import {
   Tour,
   BookingPassenger,
@@ -834,7 +835,7 @@ export function BookingFormPage({
                       <div className="sm:self-end pb-1 text-xs text-[#075985]">
                         Ngày đã chọn:{" "}
                         <strong className="text-teal-950 font-bold">
-                          {tourStartDate}
+                          {formatDepartureDate(tourStartDate)}
                         </strong>
                       </div>
                     )}
@@ -1447,7 +1448,7 @@ export function BookingFormPage({
                       </span>
                       <span className="flex items-center gap-1 font-semibold text-teal-700 bg-[#E0F2FE] px-2 py-0.5 rounded">
                         <Calendar className="w-3.5 h-3.5" />
-                        Khởi hành: {tourStartDate}
+                        Khởi hành: {formatDepartureDate(tourStartDate)}
                       </span>
                       <span className="flex items-center gap-1">
                         <MapPin className="w-3 h-3" />

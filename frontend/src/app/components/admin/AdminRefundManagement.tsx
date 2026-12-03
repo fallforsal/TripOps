@@ -28,6 +28,7 @@ import {
   Info,
 } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
+import { formatDepartureDate } from "@/app/lib/departureDate";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { Textarea } from "@/app/components/ui/textarea";
@@ -464,7 +465,7 @@ export function AdminRefundManagement({
                         </div>
                         <div className="text-[11px] text-slate-500 flex items-center gap-1">
                           <Calendar className="w-3 h-3 text-slate-400" />
-                          <span>Khởi hành: <strong>{item.tourStartDate || "N/A"}</strong></span>
+                          <span>Khởi hành: <strong>{formatDepartureDate(item.tourStartDate, "N/A")}</strong></span>
                         </div>
                         <div>
                           <span
@@ -685,7 +686,7 @@ export function AdminRefundManagement({
                   </h2>
                   <p className="text-xs text-slate-500 mt-1">
                     Khách hàng: <strong className="text-slate-800">{selectedRefund.customerName}</strong> ·{" "}
-                    Khởi hành: <strong className="text-slate-800">{selectedRefund.tourStartDate || "N/A"}</strong>
+                    Khởi hành: <strong className="text-slate-800">{formatDepartureDate(selectedRefund.tourStartDate, "N/A")}</strong>
                   </p>
                 </div>
               </div>

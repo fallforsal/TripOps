@@ -4,6 +4,7 @@ import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
 import { toast } from "@/app/lib/notifications";
 import { confirmAction } from "@/app/lib/notificationDialogs";
 import { bookingRefusalReason, agencyCancellationNotice } from "@/app/lib/bookingRefusal";
+import { formatDepartureDate } from "@/app/lib/departureDate";
 import { PartnerBookingRevenue } from "./PartnerBookingRevenue";
 import { BookingSupplementRequests } from "./BookingSupplementRequests";
 import { BookingStagePassengers } from "./BookingStagePassengers";
@@ -1593,7 +1594,7 @@ export function AgencyBookingDetailPage({
                     <span className="text-gray-400 block">Ngày khởi hành</span>
                     <span className="font-bold text-teal-800 text-sm flex items-center gap-1 mt-0.5">
                       <Calendar className="w-3.5 h-3.5 text-teal-600" />
-                      {booking.tourStartDate || "Chưa xác định"}
+                      {formatDepartureDate(booking.tourStartDate, "Chưa xác định")}
                     </span>
                   </div>
                   <div className="bg-gray-50 p-2 rounded-lg">

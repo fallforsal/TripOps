@@ -2,6 +2,7 @@ import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
 import { BookingFinancialChangesPanel } from "@/app/components/agency/BookingFinancialChangesPanel";
 import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
 import { bookingRefusalReason, bookingCancellationReason } from "@/app/lib/bookingRefusal";
+import { formatDepartureDate } from "@/app/lib/departureDate";
 import { useState, useMemo } from "react";
 import { CustomerBookingServiceCard, useCustomerBookingServices } from "./CustomerBookingServiceCard";
 import type { Tour, Service } from "@/app/types";
@@ -438,7 +439,7 @@ export function UserBookingDetailPage({
                   <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-600 pt-1">
                     <span className="flex items-center gap-1 font-semibold text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-md border border-teal-200">
                       <Calendar className="w-3.5 h-3.5 text-teal-600" />
-                      Khởi hành: {booking.tourStartDate || "Theo thỏa thuận"}
+                      Khởi hành: {formatDepartureDate(booking.tourStartDate, "Theo thỏa thuận")}
                     </span>
                     <span className="flex items-center gap-1">
                       <Clock className="w-3.5 h-3.5 text-gray-400" />
@@ -1816,7 +1817,7 @@ export function UserBookingDetailPage({
             <div>
               <p className="font-bold text-gray-900 mb-1">ĐIỀU 1: NỘI DUNG VÀ THỜI GIAN</p>
               <p>Tour: <strong>{booking.tour.name}</strong> ({booking.tour.tourCode})</p>
-              <p>Khởi hành: <strong>{booking.tourStartDate || "Theo thỏa thuận"}</strong> · Thời gian: {booking.tour.duration}</p>
+              <p>Khởi hành: <strong>{formatDepartureDate(booking.tourStartDate, "Theo thỏa thuận")}</strong> · Thời gian: {booking.tour.duration}</p>
               <p>Số lượng khách: <strong>{booking.numberOfGuests} người</strong></p>
             </div>
 

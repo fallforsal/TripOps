@@ -4400,7 +4400,13 @@ export function TourFormPage(props: TourFormPageProps) {
                                   {!props.customerMode && <select aria-label="Chọn khách sạn từ danh bạ agency" className="w-full rounded border p-2 text-xs" defaultValue=""
                                     onChange={(e) => { const supplier = savedHotels.find((s) => s.id === Number(e.target.value)); setSelectedHotelSupplierId(supplier?.id); if (supplier) setCustomHotelInputs({ name: supplier.name, address: supplier.address || "", stars: supplier.starRating || 3, price: supplier.referencePrice || 0, contactPhone: supplier.contactPhone || "", conditions: supplier.conditions || "" }); }}>
                                     <option value="">Chọn khách sạn đã lưu trong danh bạ...</option>
-                                    {savedHotels.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.area || s.address}</option>)}
+                                    {savedHotels.map((s) => (
+                                      <option key={s.id} value={s.id}>
+                                        {s.name} · {s.area || s.address}
+                                        {s.starRating ? ` · ${s.starRating} sao` : ""}
+                                        {s.referencePrice != null && s.referencePrice > 0 ? ` — ${formatVND(s.referencePrice)}/đêm` : ""}
+                                      </option>
+                                    ))}
                                   </select>}
                                   <div className="flex items-center gap-2">
                                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-200 text-sky-900 border border-sky-400">
@@ -6072,7 +6078,12 @@ export function TourFormPage(props: TourFormPageProps) {
                                                         {!props.customerMode && <select aria-label="Chọn nhà hàng từ danh bạ agency" className="w-full rounded border p-2 text-xs" defaultValue=""
                                                           onChange={(e) => { const supplier = savedRestaurants.find((s) => s.id === Number(e.target.value)); setSelectedMealSupplierIds((prev) => ({ ...prev, [mealKey]: supplier?.id || 0 })); if (supplier) setCustomMealInputs((prev) => ({ ...prev, [mealKey]: { restaurantName: supplier.name, description: supplier.conditions || "", price: supplier.referencePrice || 0, address: supplier.address || "", contactPhone: supplier.contactPhone || "" } })); }}>
                                                           <option value="">Chọn nhà hàng đã lưu trong danh bạ...</option>
-                                                          {savedRestaurants.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.area || s.address}</option>)}
+                                                          {savedRestaurants.map((s) => (
+                                                            <option key={s.id} value={s.id}>
+                                                              {s.name} · {s.area || s.address}
+                                                              {s.referencePrice != null && s.referencePrice > 0 ? ` — ${formatVND(s.referencePrice)}/suất` : ""}
+                                                            </option>
+                                                          ))}
                                                         </select>}
                                                         <div className="flex items-center gap-2">
                                                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-200 text-sky-900 border border-sky-400">
