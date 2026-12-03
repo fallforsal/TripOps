@@ -130,6 +130,15 @@ export const savePlatformBankAccount = (input: {
   commissionPercent: number;
 }) => http<PlatformBankAccountDto>(`/admin/platform-bank-account`, { method: "PUT", body: JSON.stringify(input) });
 
+/** Phí sàn (%) áp dụng cho các tour hoàn thành từ lúc lưu. Đổi ở trang Quyết toán Agency. */
+export const getPlatformFee = () => http<{ commissionPercent: number }>(`/admin/platform-fee`);
+
+export const savePlatformFee = (commissionPercent: number) =>
+  http<{ commissionPercent: number }>(`/admin/platform-fee`, {
+    method: "PUT",
+    body: JSON.stringify({ commissionPercent }),
+  });
+
 // ------------------------------------------------------------ Agency
 
 export const getAgencyPayoutAccount = () => http<AgencyPayoutAccountDto>(`/agency/payout-account`);
