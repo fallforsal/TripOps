@@ -13,7 +13,7 @@ namespace TripOps.Tests;
 public sealed partial class BookingFlowTests
 {
     [Fact]
-    public async Task Partner_guide_attends_own_stage_but_only_host_agency_can_complete_alliance_on_last_day()
+    public async Task TourCompletion_Partner_guide_attends_own_stage_and_final_checkout_completes_alliance()
     {
         using var app = SettlementApp(new FakePayout(), new TestClock { Fixed = Now() });
         await app.Initialize();
@@ -34,7 +34,8 @@ public sealed partial class BookingFlowTests
             db.BookingAssignedGuides.Add(new BookingAssignedGuide { BookingId = booking.Id, GuideId = "guide2", AgencyId = "agency2" });
             var secondDay = await db.BookingTimelines.SingleAsync(t => t.BookingId == booking.Id && t.DayNumber == 2);
             db.BookingTimelineAttractions.Add(new BookingTimelineAttraction { BookingTimelineId = secondDay.Id,
-                AgencyId = "agency2", OriginalLocationName = "Partner visit" });
+                AgencyId = "agency2", OriginalLocationName = "Partner visit",
+                Checkins = [new BookingAttractionCheckin { AgencyId = "agency2", GuideId = "guide2" }] });
             var passenger = new BookingParticipant { BookingId = booking.Id, AgencyId = "agency2", ParticipantIndex = 100,
                 FullName = "Partner passenger", Price = 4000000, IsPrimary = false };
             db.BookingParticipants.Add(passenger); await db.SaveChangesAsync(); partnerParticipant = passenger.Id;
@@ -46,16 +47,16 @@ public sealed partial class BookingFlowTests
         (await partnerGuide.PostAsJsonAsync($"/api/v1/guide/bookings/{booking.Id}/attendance",
             new AttendanceCheckinRequest(partnerParticipant, "CheckedIn"))).EnsureSuccessStatusCode();
         using var partnerAgency = await app.Client("agency2@example.test");
-        Assert.Equal(HttpStatusCode.Forbidden, (await partnerAgency.PostAsync($"/api/v1/agency/bookings/{booking.Id}/complete", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await partnerAgency.PostAsync($"/api/v1/agency/bookings/{booking.Id}/complete", null)).StatusCode);
         using var hostAgency = await app.Client("agency1@example.test");
-        Assert.Equal(HttpStatusCode.Conflict, (await hostAgency.PostAsync($"/api/v1/agency/bookings/{booking.Id}/complete", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await hostAgency.PostAsync($"/api/v1/agency/bookings/{booking.Id}/complete", null)).StatusCode);
         using (var scope = app.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TripOpsDbContext>();
             var row = await db.Bookings.SingleAsync(b => b.Id == booking.Id); row.StartDate = today.AddDays(-2);
             await db.SaveChangesAsync();
         }
-        (await hostAgency.PostAsync($"/api/v1/agency/bookings/{booking.Id}/complete", null)).EnsureSuccessStatusCode();
+        Assert.Equal("Completed", (await CompleteGuideRoute(partnerGuide, booking.Id)).Status);
         using var final = app.Services.CreateScope();
         Assert.All(await final.ServiceProvider.GetRequiredService<TripOpsDbContext>().BookingAgencies
             .Where(a => a.BookingId == booking.Id).ToListAsync(), a => Assert.Equal(SettlementStatus.Ready, a.SettlementStatus));

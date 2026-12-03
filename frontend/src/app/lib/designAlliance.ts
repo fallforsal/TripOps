@@ -28,3 +28,38 @@ export const designPartnerStatusLabel = (status: TourCoHost["status"]) => ({
   pending:"Chờ phản hồi", accepted:"Đã tham gia", rejected:"Đã từ chối", revoked:"Đã bị chủ trì gỡ",
   removed:"Đã bị chủ trì gỡ", uninvited:"Chưa mời vào phiên bản này",
 }[status]);
+
+// SQL datetime2 UTC values may be serialized without a trailing Z; assume UTC when a time part has no zone.
+export function parseUtcTimestamp(value?: string): number {
+  if (!value) return Number.NaN;
+  const normalized = /(?:T| )\d{2}:\d{2}/.test(value) && !/(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
+    ? `${value}Z`
+    : value;
+  return Date.parse(normalized);
+}
+
+export function formatVietnamDesignDate(value?: string): string {
+  const time = parseUtcTimestamp(value);
+  return Number.isFinite(time)
+    ? new Date(time).toLocaleDateString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      })
+    : "—";
+}
+
+export function formatVietnamDesignDateTime(value?: string): string {
+  const time = parseUtcTimestamp(value);
+  return Number.isFinite(time)
+    ? new Date(time).toLocaleString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      })
+    : "—";
+}

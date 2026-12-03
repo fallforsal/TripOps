@@ -1,4 +1,5 @@
 import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
+import { OtpCodeInput } from "@/app/components/ui/otp-code-input";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Clock, FileText, Mail, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
@@ -170,10 +171,6 @@ export function SignContractPage({ token }: { token: string }) {
           >
             <FileText className="w-4 h-4" /> Mở hợp đồng (PDF)
           </a>
-          <label className="flex items-start gap-2 cursor-pointer">
-            <input type="checkbox" className="mt-0.5 w-4 h-4" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-            <span>Tôi đã đọc, hiểu và đồng ý toàn bộ nội dung hợp đồng.</span>
-          </label>
         </div>
 
         <div className="space-y-2">
@@ -200,18 +197,15 @@ export function SignContractPage({ token }: { token: string }) {
             </p>
           )}
           {otpSent && (
-            <input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              value={otp}
-              onChange={(e) => setOtp(normalizeOtp(e.target.value))}
-              placeholder="Nhập 6 số OTP"
-              className="w-full h-11 rounded-lg border border-gray-300 px-3 text-center font-mono text-lg tracking-[0.4em]"
-            />
+            <OtpCodeInput value={otp} onChange={(v) => setOtp(normalizeOtp(v))} />
           )}
         </div>
 
         {error && <NotificationMessage tone="error" message={error} />}
+        <label className="flex items-start gap-2 cursor-pointer pt-1">
+          <input type="checkbox" className="mt-0.5 w-4 h-4" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          <span>Tôi đã đọc, hiểu và đồng ý toàn bộ nội dung hợp đồng.</span>
+        </label>
         <Button
           type="button"
           disabled={busy !== "" || !otpSent || !signature || !agreed || otp.length !== 6}

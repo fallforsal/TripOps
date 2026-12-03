@@ -172,11 +172,17 @@ public sealed class ToursController(TourService tours) : ControllerBase
     public async Task<IActionResult> List(CancellationToken ct, string? search = null, string? destination = null,
         string? provinceCode = null, decimal? maxPrice = null, int? headcount = null, int page = 1, int pageSize = 20) =>
         Ok(await tours.List(null, false, null, search, destination, maxPrice, headcount, page, pageSize, ct, provinceCode));
+    [HttpGet("popular-destinations")]
+    [EndpointSummary("Provinces ranked by number of tour bookings (for the home page)")]
+    [ProducesResponseType<IReadOnlyList<PopularDestinationItem>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> PopularDestinations(CancellationToken ct, int limit = 12) =>
+        Ok(await tours.PopularDestinations(limit, ct));
     [HttpGet("{id:int}")]
     [EndpointSummary("Get a public published tour")]
     [ProducesResponseType<PublicTourDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(int id, CancellationToken ct) => Ok(await tours.PublicGet(id, ct));
-    [HttpGet("{id:int}/contract-sample")]
+    [HttpGet("~/api/v1/files/tours/{id:int}/contract-sample")]
+    [Produces("application/pdf")]
     [EndpointSummary("Sample contract PDF of a public tour, using the agency's saved contract template")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> ContractSample(int id, CancellationToken ct) =>

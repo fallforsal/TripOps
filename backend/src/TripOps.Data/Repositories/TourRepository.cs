@@ -22,9 +22,44 @@ public sealed class TourRepository(TripOpsDbContext db)
     /// <summary>Danh sách tour đang mở bán công khai (kèm Agency và giá theo độ tuổi) cho chatbot khách vãng lai.</summary>
     public Task<List<Tour>> PublicCatalogue(int take, CancellationToken ct) => Public(db.Tours.AsNoTracking()
             .Include(t => t.Agency).ThenInclude(a => a.BusinessProfile)
-            .Include(t => t.PricingTiers))
+            .Include(t => t.PricingTiers)
+            .Include(t => t.Provinces)
+            // Khách sạn và bữa ăn để chatbot biết tour nào cho khách tự chọn dịch vụ.
+            .Include(t => t.Accommodations)
+            .Include(t => t.Timelines).ThenInclude(d => d.Meals))
         .OrderByDescending(t => t.CreatedAt).ThenBy(t => t.Id)
         .Take(take).AsSplitQuery().ToListAsync(ct);
+
+    /// <summary>Số tour đang mở bán công khai (cùng điều kiện với trang "Khám phá tour").</summary>
+    public Task<int> PublicCount(CancellationToken ct) => Public(db.Tours.AsNoTracking()).CountAsync(ct);
+
+    /// <summary>
+    /// Số đơn đặt của từng tour từ <paramref name="since"/>, không tính đơn đã hủy hoặc bị từ chối.
+    /// Chỉ đếm, không đọc thông tin khách; chatbot dùng để xếp hạng "tour được đặt nhiều".
+    /// </summary>
+    public async Task<Dictionary<int, int>> BookingCounts(IReadOnlyCollection<int> tourIds, DateTime since, CancellationToken ct)
+    {
+        if (tourIds.Count == 0) return [];
+        var rows = await db.Bookings.AsNoTracking()
+            .Where(b => b.TourId != null && tourIds.Contains(b.TourId.Value) && b.CreatedAt >= since
+                && b.Status != BookingStatus.Cancelled && b.Status != BookingStatus.Rejected)
+            .GroupBy(b => b.TourId!.Value)
+            .Select(g => new { TourId = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        return rows.ToDictionary(r => r.TourId, r => r.Count);
+    }
+
+    /// <summary>Điểm đánh giá công khai (trung bình, số lượt) của từng tour, chỉ tính đánh giá đang hiển thị.</summary>
+    public async Task<Dictionary<int, (decimal Average, int Count)>> Ratings(IReadOnlyCollection<int> tourIds, CancellationToken ct)
+    {
+        if (tourIds.Count == 0) return [];
+        var rows = await db.Feedbacks.AsNoTracking()
+            .Where(f => f.Status == FeedbackStatus.Visible && f.Booking.TourId != null && tourIds.Contains(f.Booking.TourId.Value))
+            .Select(f => new { TourId = f.Booking.TourId!.Value, f.Rating })
+            .ToListAsync(ct);
+        return rows.GroupBy(r => r.TourId)
+            .ToDictionary(g => g.Key, g => (Math.Round((decimal)g.Sum(r => r.Rating) / g.Count(), 1), g.Count()));
+    }
 
     /// <summary>Tour công khai theo danh sách ID (kèm lịch trình, giá, Agency) cho ngữ cảnh chatbot khách vãng lai.</summary>
     public Task<List<Tour>> PublicByIds(IReadOnlyCollection<int> ids, CancellationToken ct) =>

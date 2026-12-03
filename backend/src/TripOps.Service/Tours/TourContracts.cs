@@ -24,7 +24,8 @@ public sealed record TourConfiguration(
     [StringLength(50)] string? Code = null,
     string[]? ProvinceCodes = null, [Range(1, 1000)] int? NumberOfGuests = null, DesignCoHostDto[]? CoHosts = null, AgencyPricingInput[]? AgencyPricing = null,
     OwnedTextItem[]? OwnedHighlights = null, OwnedTextItem[]? OwnedInclusions = null, OwnedTextItem[]? OwnedExclusions = null,
-    OwnedTextItem[]? OwnedCancellationPolicy = null, OwnedImageItem[]? OwnedImages = null, bool ShareAllVersions = false);
+    OwnedTextItem[]? OwnedCancellationPolicy = null, OwnedImageItem[]? OwnedImages = null, bool ShareAllVersions = false,
+    [StringLength(30)] string? TravelStyle = null);
 
 public sealed record OwnedTextItem([Required, StringLength(2000)] string Text, [StringLength(100)] string? Id = null, [StringLength(36)] string? AgencyId = null);
 public sealed record OwnedImageItem([Required, StringLength(1000)] string Url, [StringLength(100)] string? Id = null, [StringLength(36)] string? AgencyId = null);
@@ -36,7 +37,10 @@ public sealed record PricingTierInput([Required, StringLength(100)] string Name,
 public sealed record AgencyPricingInput(string AgencyId, PricingTierInput[] Tiers);
 public sealed record TimelineInput([Range(1, 365)] int DayNumber, [Required, StringLength(255)] string Title,
     [StringLength(10000)] string? Description = null,
-    ActivityInput[]? Activities = null, MealInput[]? Meals = null, AccommodationInput[]? Accommodations = null, string? AgencyId = null);
+    ActivityInput[]? Activities = null, MealInput[]? Meals = null, AccommodationInput[]? Accommodations = null, string? AgencyId = null,
+    ScheduleEventInput[]? ScheduleEvents = null);
+public sealed record ScheduleEventInput([Required, StringLength(500)] string Text, TimeSpan Time,
+    [StringLength(100)] string? Id = null, [StringLength(36)] string? AgencyId = null);
 public sealed record ActivityInput([Required, StringLength(255)] string Name,
     [StringLength(10000)] string? Description = null, TimeSpan? EstimatedTime = null, [Range(0, 1000)] int OrderIndex = 0, [StringLength(100)] string? Id = null, [StringLength(36)] string? AgencyId = null);
 /// <summary>Per-tour snapshot of an Agency-supplied hotel/restaurant (kept in the immutable tour version).</summary>
@@ -58,7 +62,8 @@ public sealed record AccommodationInput([Required, StringLength(255)] string Hot
 
 public sealed record SupplierRequest([Required, AllowedValues("HOTEL", "RESTAURANT")] string Type,
     [Required, StringLength(255)] string Name, [StringLength(500)] string? Address = null, [StringLength(255)] string? Area = null,
-    [StringLength(150)] string? ContactName = null, [StringLength(30)] string? ContactPhone = null,
+    [StringLength(150)] string? ContactName = null,
+    [Required, RegularExpression(@"^[0-9]{10}$", ErrorMessage = "Số điện thoại phải gồm đúng 10 chữ số.")] string? ContactPhone = null,
     [EmailAddress, StringLength(191)] string? ContactEmail = null, [Range(1, 5)] int? StarRating = null,
     [Range(typeof(decimal), "0", "9999999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] decimal? ReferencePrice = null,
     [StringLength(2000)] string? Conditions = null, [StringLength(2000)] string? Notes = null,

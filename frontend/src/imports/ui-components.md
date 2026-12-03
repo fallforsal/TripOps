@@ -70,7 +70,7 @@
             │   └── 📄 ImageWithFallback.tsx
             │
             ├── 📁 guide/ (2 files)
-            │   ├── 📄 GuideDashboard.tsx
+            │   ├── 📄 GuideAppDownloadPage.tsx
             │   └── 📄 GuideSchedule.tsx
             │
             ├── 📁 provider/ (7 files)

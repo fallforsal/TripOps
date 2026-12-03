@@ -21,7 +21,7 @@ public sealed partial class TourFlowTests {
   var prices=work.Configuration.AgencyPricing!.Single(a=>a.AgencyId=="agency").Tiers.Select(t=>t with {PricePerGuest=100000}).ToArray();
   await Read<TourDto>(await partner.PutAsJsonAsync(root+"/segment",new DesignSegmentInput(work.Revision,work.Configuration.Timelines!,prices,Version:2)));
   work=await Read<TourDto>(await lead.GetAsync(root+"/working-tour?version=2"));
-  var published=await Share(lead,request.Id,work);
+  var published=await Read<TourDto>(await lead.PostAsJsonAsync(root+"/share",new ShareDesignVersionInput(work.Revision,work.Version,ShareAll:true)));
   var versions=await Read<TourDto[]>(await customer.GetAsync(plansUrl));Assert.Equal(new[]{2,1},versions.Select(t=>t.Version));
   Assert.All(versions,v=>Assert.Null(v.Configuration.AgencyPricing));
   Assert.DoesNotContain(versions.Single(t=>t.Version==1).Configuration.CoHosts!,h=>h.Role=="partner");
@@ -29,7 +29,7 @@ public sealed partial class TourFlowTests {
   var hidden=await Read<TourDto>(await lead.PostAsJsonAsync(root+"/share",new ShareDesignVersionInput(published.Revision,Hidden:true)));
   Assert.Null(hidden.SharedVersion);Assert.Empty(await Read<TourDto[]>(await customer.GetAsync(plansUrl)));
   Assert.Equal(HttpStatusCode.NotFound,(await customer.PostAsJsonAsync("/api/v1/bookings",DesignBooking(versions[0]))).StatusCode);
-  await Share(lead,request.Id,hidden with {Version=2});
+  await Read<TourDto>(await lead.PostAsJsonAsync(root+"/share",new ShareDesignVersionInput(hidden.Revision,2,ShareAll:true)));
   versions=await Read<TourDto[]>(await customer.GetAsync(plansUrl));var selected=versions.Single(t=>t.Version==choice);
   var booking=await Read<BookingDto>(await customer.PostAsJsonAsync("/api/v1/bookings",DesignBooking(selected)),HttpStatusCode.Created);
   await app.Inspect(async db=>{var row=await db.Bookings.Include(b=>b.BookingAgencies).SingleAsync(b=>b.Id==booking.Id);Assert.Equal(choice,row.TourVersion);Assert.Equal(choice,row.BookingAgencies.Count);});

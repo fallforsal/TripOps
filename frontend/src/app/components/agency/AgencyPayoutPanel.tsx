@@ -16,7 +16,7 @@ import {
   SETTLEMENT_STATUS_STYLE,
   type AgencyPayoutAccountDto,
   type SettlementDto,
-  settlementSharePercent,
+  settlementAmountNote,
 } from "@/app/services/settlements";
 
 /**
@@ -106,7 +106,7 @@ export function AgencyPayoutPanel() {
           </div>
         </div>
         <p className="text-[11px] text-slate-500">
-          Tên chủ tài khoản phải trùng với ngân hàng (in hoa, không dấu). Sau khi đổi tài khoản, khoản tiền đến hạn trong 24 giờ đầu sẽ chờ đủ 24 giờ rồi mới tự chuyển vào tài khoản mới.
+          Sau khi đổi tài khoản, khoản tiền đến hạn trong 24 giờ đầu sẽ chờ đủ 24 giờ rồi mới tự chuyển vào tài khoản mới.
         </p>
         {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
         {saved && !changed && (
@@ -152,16 +152,20 @@ export function AgencyPayoutPanel() {
                 {filteredItems.map((s) => (
                   <tr key={s.id} className="align-top">
                     <td className="py-2.5 px-3">
-                      <p className="font-semibold text-slate-900">{s.bookingCode}</p>
-                      <p className="text-[11px] text-slate-500 max-w-[220px] truncate">{s.tourName}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-semibold text-slate-900">{s.bookingCode}</p>
+                        {s.fromCancellation && (
+                          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-px text-[10px] font-semibold leading-4 text-amber-800"
+                            title="Khách hủy đơn: khoản này là phần phí hủy của công ty">
+                            Đơn hủy
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 max-w-[420px] truncate">{s.tourName}</p>
                     </td>
                     <td className="py-2.5 px-3 text-right">
                       <p>{formatVND(s.grossAmount)}</p>
-                      <p className="text-[11px] text-slate-400">
-                        {settlementSharePercent(s) !== null
-                          ? `Phần chia ${settlementSharePercent(s)}% · khách trả ${formatVND(s.customerPaid)}`
-                          : `Khách đã trả ${formatVND(s.customerPaid)}`}
-                      </p>
+                      <p className="text-[11px] text-slate-400">{settlementAmountNote(s, formatVND)}</p>
                     </td>
                     <td className="py-2.5 px-3 text-right">
                       {formatVND(s.platformFee)} <span className="text-slate-400">({s.feePercent}%)</span>

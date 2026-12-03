@@ -51,13 +51,11 @@ public sealed partial class TourFlowTests
         var changed=await Read<TourDto>(await partner.PutAsJsonAsync(root+"/segment",new DesignSegmentInput(working.Revision,days,partnerPrices)));
         var oldVersion=changed.Version;
         var second=await Read<TourDto>(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(changed.Revision,changed.Configuration,true,CreateNewVersion:true)));
-        Assert.Equal("uninvited",second.Configuration.CoHosts!.Single(h=>h.CompanyId=="other").Status);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity,(await partner.GetAsync(root+$"/working-tour?version={second.Version}")).StatusCode);
-        await Read<DesignCoHostDto[]>(await lead.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other",Version:second.Version)));
-        Assert.Equal(HttpStatusCode.NoContent,(await partner.PostAsJsonAsync(root+"/co-hosts/decision",new DesignCoHostDecision("accept",Version:second.Version))).StatusCode);
+        Assert.Equal("accepted",second.Configuration.CoHosts!.Single(h=>h.CompanyId=="other").Status);
+        Assert.Equal(HttpStatusCode.OK,(await partner.GetAsync(root+$"/working-tour?version={second.Version}")).StatusCode);
         var ready=await Read<TourDto>(await lead.GetAsync(root+$"/working-tour?version={second.Version}"));
         await Share(lead,request.Id,ready);
-        Assert.Equal(HttpStatusCode.NoContent,(await lead.DeleteAsync(root+"/co-hosts/other?removeContent=true")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await lead.DeleteAsync(root+$"/co-hosts/other?version={second.Version}&removeContent=true&reason=Thay%20doi")).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,(await partner.GetAsync(root+"/working-tour")).StatusCode);
         Assert.Equal(oldVersion,(await Read<TourDto>(await partner.GetAsync(root+$"/working-tour?version={oldVersion}"))).Version);
         var clean=await Read<TourDto>(await lead.GetAsync(root+"/working-tour"));
@@ -74,7 +72,7 @@ public sealed partial class TourFlowTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity,(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(clean.Revision,attempted,Version:second.Version))).StatusCode);
         var previous=await Read<TourDto>(await lead.GetAsync(root+$"/versions/{oldVersion}"));
         Assert.Contains(previous.Configuration.Timelines!.SelectMany(d=>d.Activities??[]),a=>a.AgencyId=="other");
-        var selected=await Read<TourDto>(await lead.PostAsJsonAsync(root+"/share",new ShareDesignVersionInput(clean.Revision,oldVersion)));
+        var selected=await Read<TourDto>(await lead.PostAsJsonAsync(root+"/share",new ShareDesignVersionInput(clean.Revision,oldVersion,ShareAll:true)));
         Assert.Equal(oldVersion,selected.SharedVersion);
         // Selecting v1 changes the featured plan; both previously shared versions remain browsable.
         var customerPlans = await Read<TourDto[]>(await customer.GetAsync($"/api/v1/tour-design-requests/{request.Id}/plans"));

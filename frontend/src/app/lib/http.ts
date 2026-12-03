@@ -7,6 +7,8 @@ export class ApiError extends Error {
   }
 }
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+export const apiUrl = (path: string) => `${baseUrl}/api/v1${path}`;
+
 export async function http<T>(
   path: string,
   options: RequestInit = {},
@@ -14,7 +16,7 @@ export async function http<T>(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
   try {
-    const response = await fetch(`${baseUrl}/api/v1${path}`, {
+    const response = await fetch(apiUrl(path), {
       ...options,
       credentials: "include",
       signal: options.signal ?? controller.signal,

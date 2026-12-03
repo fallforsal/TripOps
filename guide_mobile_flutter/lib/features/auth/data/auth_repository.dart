@@ -35,5 +35,12 @@ class AuthRepository {
     }
   }
 
+  Future<void> changePassword(String current, String password, String confirm) =>
+      api.putVoid('me/password', data: {
+        'currentPassword': current,
+        'newPassword': password,
+        'confirmPassword': confirm,
+      });
+
   Future<void> logout() => api.logout();
 }

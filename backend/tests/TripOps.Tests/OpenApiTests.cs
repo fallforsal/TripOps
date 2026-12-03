@@ -36,7 +36,7 @@ public sealed class OpenApiTests
         Assert.Contains(operations, o => o.Path == "/api/v1/payments/payos/return" && o.Method == "get");
         Assert.DoesNotContain(operations, o => o.Path.Contains("/vnpay", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(operations, o => o.Path == "/api/v1/agency/tours" && o.Method == "post");
-        Assert.Contains(operations, o => o.Path == "/api/v1/agency/bookings/{id}/complete" && o.Method == "post");
+        Assert.DoesNotContain(operations, o => o.Path == "/api/v1/agency/bookings/{id}/complete");
         Assert.DoesNotContain(operations, o => o.Path == "/api/v1/guide/bookings/{id}/complete");
         Assert.DoesNotContain(operations, o => o.Path == "/api/v1/agency/tours/images");
         Assert.Contains(operations, o => o.Path == "/api/v1/agency/tours/with-images" && o.Method == "post");
@@ -100,12 +100,16 @@ public sealed class OpenApiTests
         var tags = operations.SelectMany(o => o.Operation.GetProperty("tags").EnumerateArray().Select(t => t.GetString())).Distinct().ToArray();
         foreach (var tag in new[] { "Authentication", "Partner Management", "Service Management", "Tour Management", "Tour Moderation", "Tour Publishing", "Health" }) Assert.Contains(tag, tags);
         Assert.DoesNotContain("Tour Approval", tags);
+        var missingResponseSchemas = new List<string>();
         foreach (var item in operations) {
             Assert.False(string.IsNullOrWhiteSpace(item.Operation.GetProperty("summary").GetString()), $"Missing summary for {item.Method} {item.Path}");
             var responses = item.Operation.GetProperty("responses");
-            foreach (var response in responses.EnumerateObject().Where(r => r.Name.StartsWith('2') && r.Name != "204" && !item.Path.StartsWith("/api/v1/files/")))
-                Assert.True(response.Value.TryGetProperty("content", out var content) && content.TryGetProperty("application/json", out var jsonContent) && jsonContent.TryGetProperty("schema", out _), $"Missing response schema for {item.Method} {item.Path}");
+            foreach (var response in responses.EnumerateObject().Where(r => r.Name.StartsWith('2') && r.Name != "204"
+                         && !item.Path.StartsWith("/api/v1/files/") && item.Path != "/api/v1/guide/app/apk"))
+                if (!(response.Value.TryGetProperty("content", out var content) && content.TryGetProperty("application/json", out var jsonContent) && jsonContent.TryGetProperty("schema", out _)))
+                    missingResponseSchemas.Add($"{item.Method} {item.Path}");
         }
+        Assert.True(missingResponseSchemas.Count == 0, "Missing response schemas: " + string.Join(", ", missingResponseSchemas));
         var paths = root.GetProperty("paths");
         Assert.True(paths.GetProperty("/api/v1/agency/tours").GetProperty("post").GetProperty("responses").TryGetProperty("201", out _));
         Assert.True(paths.GetProperty("/api/v1/agency/tours/{id}").GetProperty("delete").GetProperty("responses").TryGetProperty("204", out _));

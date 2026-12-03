@@ -7,6 +7,8 @@ import '../../assigned_tours/domain/booking_models.dart';
 import '../../assigned_tours/presentation/tour_card.dart';
 import '../../auth/domain/guide_account.dart';
 import '../domain/home_trip_picker.dart';
+import 'schedule_calendar_card.dart';
+import '../../../core/widgets/guide_glass_metric.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -16,7 +18,6 @@ class HomeScreen extends StatelessWidget {
     required this.inProgressEndDates,
     required this.onOpenTour,
     required this.onTourTab,
-    required this.onHistoryTab,
   });
 
   final GuideAccount account;
@@ -24,15 +25,20 @@ class HomeScreen extends StatelessWidget {
   final Map<int, DateTime> inProgressEndDates;
   final ValueChanged<BookingSummary> onOpenTour;
   final VoidCallback onTourTab;
-  final VoidCallback onHistoryTab;
 
   @override
   Widget build(BuildContext context) {
+    final fullName = account.name.trim();
+    final givenName = fullName.isEmpty ? '' : fullName.split(RegExp(r'\s+')).last;
+    final greeting = givenName.isEmpty ? 'Xin chào!' : 'Xin chào, $givenName!';
     final today = DateTime.now();
     final picked = selectHomeTrip(
       bookings, today, inProgressEndDates: inProgressEndDates,
     );
     final chosen = picked.tour;
+    final nextTrips = selectNextHomeTrips(
+      bookings, today, inProgressEndDates: inProgressEndDates, limit: 3,
+    );
     final isUpcoming = picked.kind == HomeTripKind.upcoming;
     final active = bookings.where((b) => b.isActive).length;
     final completed = bookings.where((b) => b.isCompleted).length;
@@ -42,20 +48,20 @@ class HomeScreen extends StatelessWidget {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      padding: EdgeInsets.fromLTRB(20, 16 + MediaQuery.paddingOf(context).top, 20, 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         Text('CHÀO MỪNG TRỞ LẠI', style: const TextStyle(
-          fontSize: 10, fontWeight: FontWeight.w800,
+          fontSize: 12, fontWeight: FontWeight.w600,
           color: teal, letterSpacing: 1.1,
         )),
         space(5),
-        Text('Xin chào, ${account.name}! 👋',
+        Text(greeting,
           style: const TextStyle(
-            fontSize: 24, fontWeight: FontWeight.w900, color: ink,
+            fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: -0.8, color: ink,
           )),
         const SizedBox(height: 5),
         const Text('Chúc bạn một ngày làm việc thật hiệu quả.',
-          style: TextStyle(fontSize: 12, color: muted)),
+          style: TextStyle(fontSize: 14, color: muted)),
         space(20),
         GuideHero(
           label: chosen == null ? 'KHÔNG CÓ TOUR' :
@@ -68,85 +74,59 @@ class HomeScreen extends StatelessWidget {
           onTap: chosen == null ? onTourTab : () => onOpenTour(chosen),
         ),
         space(15),
-        Row(children: [
-          Expanded(child: GuideMetric(
-            icon: Icons.route_outlined, value: '$active', label: 'Tour đang phụ trách',
-          )),
-          const SizedBox(width: 9),
-          Expanded(child: GuideMetric(
-            icon: Icons.event_outlined,
-            value: daysToGo == null ? '—' :
-              daysToGo > 0 ? '$daysToGo' : '0',
-            label: isUpcoming ? 'Ngày tới khởi hành' : 'Cách ngày khởi hành',
-            iconColor: const Color(0xFFB78330),
-            tint: const Color(0xFFFFF3DF),
-          )),
-          const SizedBox(width: 9),
-          Expanded(child: GuideMetric(
-            icon: Icons.verified_outlined,
-            value: '$completed', label: 'Tour đã hoàn thành',
-            iconColor: const Color(0xFF477DB4),
-            tint: const Color(0xFFEAF3FC),
-          )),
-        ]),
-        space(24),
-        GuideSectionTitle('Hành trình của tôi',
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: GuideGlassMetric(
+                icon: Icons.route_outlined,
+                value: active,
+                label: 'Tour đang phụ trách',
+                color: deepTeal,
+                tint: const Color(0xFFB9E1DE),
+              )),
+              const SizedBox(width: 9),
+              Expanded(child: GuideGlassMetric(
+                icon: Icons.event_outlined,
+                value: daysToGo == null ? null : (daysToGo > 0 ? daysToGo : 0),
+                label: isUpcoming ? 'Ngày tới khởi hành' : 'Cách ngày khởi hành',
+                color: const Color(0xFF87601C),
+                tint: const Color(0xFFF2E1BE),
+              )),
+              const SizedBox(width: 9),
+              Expanded(child: GuideGlassMetric(
+                icon: Icons.verified_outlined,
+                value: completed,
+                label: 'Tour đã hoàn thành',
+                color: const Color(0xFF315F91),
+                tint: const Color(0xFFCFE0F7),
+              )),
+            ],
+          ),
+        ),
+        space(22),
+        const GuideSectionTitle('Lịch dẫn tour'),
+        space(10),
+        ScheduleCalendarCard(
+          bookings: bookings,
+          inProgressEndDates: inProgressEndDates,
+          onOpenTour: onOpenTour,
+          today: today,
+        ),
+        space(22),
+        GuideSectionTitle('Lịch trình kế tiếp',
           trailing: 'Xem tất cả', onTap: onTourTab),
         space(10),
-        if (chosen == null)
+        if (nextTrips.isEmpty)
           const GuideEmptyState(
-            title: 'Chưa có tour được phân công',
-            message: 'Khi Agency phân công tour, hành trình sẽ hiển thị ở đây.',
+            title: 'Chưa có lịch trình kế tiếp',
+            message: 'Khi Agency phân công tour, lịch trình sẽ hiển thị ở đây.',
           )
         else
-          TourCard(
-            tour: chosen, featured: true,
-            label: isUpcoming ? 'Chuẩn bị cho chuyến đi sắp tới' : 'Tour đang ưu tiên',
-            onTap: () => onOpenTour(chosen),
-          ),
-        space(15),
-        GuideSectionTitle(
-          isUpcoming ? 'Chuẩn bị trước chuyến đi' : 'Truy cập nhanh',
-        ),
-        space(10),
-        if (isUpcoming)
-          const GuideInfoBanner(
-            icon: Icons.tips_and_updates_outlined,
-            message: 'Kiểm tra danh sách khách, lịch trình, giờ khởi hành và các điểm dừng trước ngày xuất phát.',
-          )
-        else if (chosen == null)
-          GuideInfoBanner(
-            icon: Icons.event_available_outlined,
-            message: 'Hãy vào mục Tour để xem các phân công mới.',
-          )
-        else
-          Row(children: [
-            Expanded(child: GuideActionTile(
-              icon: Icons.fact_check_outlined, title: 'Điểm danh',
-              subtitle: 'Mở chi tiết tour',
-              onTap: () => onOpenTour(chosen),
-            )),
-            const SizedBox(width: 9),
-            Expanded(child: GuideActionTile(
-              icon: Icons.location_on_outlined, title: 'Check-in',
-              subtitle: 'Mở lịch trình tour',
-              onTap: () => onOpenTour(chosen),
-            )),
-            const SizedBox(width: 9),
-            Expanded(child: GuideActionTile(
-              icon: Icons.warning_amber_rounded, title: 'Báo sự cố',
-              subtitle: 'Mở chi tiết tour',
-              onTap: () => onOpenTour(chosen),
-            )),
-          ]),
-        space(22),
-        GuideSectionTitle('Hoạt động & thông tin'),
-        space(10),
-        GuideActionTile(
-          icon: Icons.history_rounded, title: 'Lịch sử tour',
-          subtitle: 'Xem lại những hành trình đã hoàn tất',
-          onTap: onHistoryTab,
-        ),
+          ...nextTrips.map((tour) => TourCard(
+            tour: tour,
+            onTap: () => onOpenTour(tour),
+          )),
       ],
     );
   }

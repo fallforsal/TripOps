@@ -6,7 +6,6 @@ import {
   Booking,
   User,
   Service,
-  GuideSchedule,
   TourCompany,
   CustomTourRequest,
   BookingAgencyShare,
@@ -17,6 +16,7 @@ import {
 } from "@/app/types";
 import { mockTourCompanies } from "@/app/data/mockData";
 import { AgencyLayout } from "./AgencyLayout";
+import { AgencySubscription } from "./AgencySubscription";
 import { AgencyOverview } from "./AgencyOverview";
 import { AgencyTourManagement } from "./AgencyTourManagement";
 import { AgencyBookingManagement } from "./AgencyBookingManagement";
@@ -43,7 +43,6 @@ interface AgencyDashboardProps {
   bookings: Booking[];
   services?: Service[];
   guides: User[];
-  guideSchedules: GuideSchedule[];
   customTourRequests?: CustomTourRequest[];
   allCompanies?: TourCompany[];
   onCreateTour: (tour: Omit<Tour, "id">) => void;
@@ -63,7 +62,6 @@ interface AgencyDashboardProps {
   onUpdateAttractionCheckins?: (bookingId: string, checkins: BookingAttractionCheckin[]) => void;
   onUpdateIncidents?: (bookingId: string, incidents: BookingIncident[]) => void;
   onCancelBooking?: (bookingId: string, reason: string) => Promise<boolean>;
-  onReviewContract?: (bookingId: string, decision: "verify" | "resign", note?: string) => Promise<boolean>;
   onUpdateCustomRequest?: (id: string, update: Partial<CustomTourRequest>) => void;
   onViewTour?: (tour: Tour) => void;
   onGuidesChanged?: () => void | Promise<void>;
@@ -77,7 +75,6 @@ export function AgencyDashboard({
   bookings,
   services = [],
   guides,
-  guideSchedules,
   customTourRequests = [],
   allCompanies,
   onCreateTour,
@@ -97,7 +94,6 @@ export function AgencyDashboard({
   onUpdateAttractionCheckins,
   onUpdateIncidents,
   onCancelBooking,
-  onReviewContract,
   onUpdateCustomRequest,
   onViewTour,
   onGuidesChanged,
@@ -193,6 +189,7 @@ export function AgencyDashboard({
 
   const renderContent = () => {
     switch (activeSection) {
+      case "subscription": return <AgencySubscription />;
       case "overview":
         return (
           <AgencyOverview
@@ -238,7 +235,6 @@ export function AgencyDashboard({
               onUpdateAttractionCheckins={onUpdateAttractionCheckins}
               onUpdateIncidents={onUpdateIncidents}
               onCancelBooking={onCancelBooking}
-              onReviewContract={onReviewContract}
             />
           );
         }

@@ -278,9 +278,8 @@ export function AgencyGuideManagement({
     "Tiếng Anh",
   ]);
   const [customLanguageInput, setCustomLanguageInput] = useState("");
-  const [selectedRoutes, setSelectedRoutes] = useState<string[]>([
-    "Đà Lạt – Tây Nguyên",
-  ]);
+  // Không gợi ý sẵn tỉnh thành: Agency tự chọn địa bàn hoạt động của từng hướng dẫn viên.
+  const [selectedRoutes, setSelectedRoutes] = useState<string[]>([]);
   const [customRouteInput, setCustomRouteInput] = useState("");
   const [selectedSpecialties, setSelectedSpecialties] = useState<string[]>([
     "Văn hóa – Lịch sử",
@@ -342,7 +341,7 @@ export function AgencyGuideManagement({
     setExperienceYears("3");
     setSelectedLanguages(["Tiếng Việt", "Tiếng Anh"]);
     setCustomLanguageInput("");
-    setSelectedRoutes(["Đà Lạt – Tây Nguyên"]);
+    setSelectedRoutes([]);
     setCustomRouteInput("");
     setSelectedSpecialties(["Văn hóa – Lịch sử"]);
     setCustomSpecialtyInput("");

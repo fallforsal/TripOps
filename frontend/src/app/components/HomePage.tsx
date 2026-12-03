@@ -34,7 +34,10 @@ import { HomeTourCard } from "@/app/components/customer/HomeTourCard";
 import {
   heroImage,
   homeDestinations,
+  homeTourImage,
 } from "@/app/components/customer/homepage-media";
+import { currentProvinceCode, getProvinceByCode } from "@/app/data/vietnamProvinces";
+import { http } from "@/app/lib/http";
 import type { TourSearchCriteria } from "@/app/components/customer/tour-search";
 import "@/styles/customer-home.css";
 import { DestinationCombobox } from "@/app/components/common/DestinationCombobox";
@@ -91,6 +94,17 @@ export function HomePage({
   const [videoLoaded, setVideoLoaded] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [bookingRank, setBookingRank] = useState<{ provinceCode: string; bookingCount: number }[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    http<{ provinceCode: string; bookingCount: number }[]>("/tours/popular-destinations?limit=12")
+      .then((items) => active && setBookingRank(Array.isArray(items) ? items : []))
+      .catch(() => undefined); // Không có thống kê thì dùng 6 điểm mặc định
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     // Check system prefers-reduced-motion: if active, never download/play video
@@ -129,56 +143,67 @@ export function HomePage({
 
   const featuredTours = publicTours.slice(0, 6);
 
-  const destinations = homeDestinations.filter((place) =>
-    publicTours.some((tour) =>
-      tour.destination?.toLowerCase().includes(place.name.toLowerCase()) ||
-      place.name.toLowerCase().includes(tour.destination?.toLowerCase()),
-    ),
-  );
+  // Điểm đến nổi bật: luôn 6 ô.
+  // 1) Ưu tiên tỉnh/thành có nhiều lượt đặt tour nhất (thống kê từ backend).
+  // 2) Chưa đủ 6 (hoặc chưa có booking) thì lấp bằng 6 điểm đến mặc định có ảnh riêng
+  //    (ưu tiên điểm đang có tour), rồi tới tỉnh khác đang có nhiều tour.
+  const destinations = (() => {
+    const toursByProvince = new Map<string, Tour[]>();
+    for (const tour of publicTours) {
+      for (const code of new Set((tour.provinceCodes || []).map(currentProvinceCode))) {
+        if (!code) continue;
+        toursByProvince.set(code, [...(toursByProvince.get(code) || []), tour]);
+      }
+    }
+    const bookingsByProvince = new Map<string, number>();
+    for (const item of bookingRank) {
+      const code = currentProvinceCode(item.provinceCode);
+      bookingsByProvince.set(code, (bookingsByProvince.get(code) || 0) + item.bookingCount);
+    }
+    const curated = new Map(homeDestinations.map((d) => [d.provinceCode, d]));
+    const toCard = (code: string) => {
+      const place = curated.get(code);
+      const province = getProvinceByCode(code);
+      const tours = toursByProvince.get(code) || [];
+      return {
+        provinceCode: code,
+        name: place?.name ?? province?.name ?? code,
+        image: place?.image ?? (tours[0] ? homeTourImage(tours[0]) : heroImage),
+        description:
+          place?.description ??
+          (province?.popularDestinations.slice(0, 3).join(", ") || tours[0]?.name || ""),
+        region: place?.region ?? province?.region ?? "",
+        tourCount: tours.length,
+        bookingCount: bookingsByProvince.get(code) || 0,
+      };
+    };
+    const order: string[] = [];
+    const add = (code: string) => {
+      if (code && !order.includes(code) && order.length < 6) order.push(code);
+    };
+    // 1) Nơi được đặt nhiều nhất (chỉ lấy nơi đang có tour để bấm vào có kết quả)
+    [...bookingsByProvince.entries()]
+      .filter(([code, count]) => count > 0 && toursByProvince.has(code))
+      .sort((a, b) => b[1] - a[1])
+      .forEach(([code]) => add(code));
+    // 2) 6 điểm đến mặc định đang có tour
+    homeDestinations.forEach((d) => toursByProvince.has(d.provinceCode) && add(d.provinceCode));
+    // 3) Tỉnh khác đang có nhiều tour
+    [...toursByProvince.entries()]
+      .sort((a, b) => b[1].length - a[1].length)
+      .forEach(([code]) => add(code));
+    // 4) Cuối cùng: điểm mặc định dù chưa có tour
+    homeDestinations.forEach((d) => add(d.provinceCode));
+    return order.map(toCard);
+  })();
 
-  const quickDestinations = [
-    "Ninh Bình",
-    "Sapa",
-    "Đà Nẵng",
-    "Phú Quốc",
-    "Đà Lạt",
-    "Nha Trang",
-  ];
+  const quickDestinations = destinations.slice(0, 6);
 
-  const travelThemes = [
-    {
-      title: "Biển đảo & Nghỉ dưỡng",
-      dest: "Phú Quốc",
-      desc: "Làn nước ngọc bích & bãi cát trắng mịn",
-      image: `${import.meta.env.BASE_URL}images/destinations/phu-quoc.webp`,
-      icon: Palmtree,
-    },
-    {
-      title: "Di sản văn hóa & Cố đô",
-      dest: "Ninh Bình",
-      desc: "Quần thể danh thắng Tràng An & Hoa Lư",
-      image: `${import.meta.env.BASE_URL}images/destinations/ninh-binh.webp`,
-      icon: Landmark,
-    },
-    {
-      title: "Núi rừng & Chinh phục",
-      dest: "Sapa",
-      desc: "Ruộng bậc thang vàng óng & nóc nhà Đông Dương",
-      image: `${import.meta.env.BASE_URL}images/destinations/sapa.webp`,
-      icon: Mountain,
-    },
-    {
-      title: "Team Building doanh nghiệp",
-      dest: "Đà Nẵng",
-      desc: "Bãi biển Mỹ Khê & không gian gala gắn kết",
-      image: `${import.meta.env.BASE_URL}images/destinations/da-nang.webp`,
-      icon: Briefcase,
-    },
-  ];
-
-  function search(place = destination) {
+  function search(place = destination, travelStyle?: string, provinceCode?: string) {
     const criteria: TourSearchCriteria = {
       destination: place.trim(),
+      provinceCode,
+      travelStyle,
       departureDate: departureDate, // giữ nguyên định dạng yyyy-MM-dd gửi API
       guests,
     };
@@ -205,35 +230,34 @@ export function HomePage({
       >
         {/* Lớp nền (ảnh/video) tự cắt mép; khung tìm kiếm phía trên được phép nổi ra ngoài hero mà không đẩy bố cục */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        {/* Background Landscape Photo: Poster / Fallback when video fails or prefers-reduced-motion */}
-        <img
-          src={heroImage}
-          alt="Phong cảnh non nước Ninh Bình, Việt Nam"
-          loading="eager"
-          decoding="async"
-          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
-        />
-
-        {/* Scenic Flycam Video: Only loaded and mounted when prefers-reduced-motion is false */}
-        {!prefersReducedMotion && !videoError && (
-          <video
-            ref={videoRef}
-            src={`${import.meta.env.BASE_URL}videos/ninh-binh-hero.mp4`}
-            poster={heroImage}
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload="auto"
-            onLoadedData={() => setVideoLoaded(true)}
-            onPlay={() => setIsPlaying(true)}
-            onPause={() => setIsPlaying(false)}
-            onError={() => setVideoError(true)}
-            className={`absolute inset-0 w-full h-full object-cover object-center pointer-events-none transition-opacity duration-1000 ${
-              videoLoaded ? "opacity-100" : "opacity-0"
-            }`}
+          {/* Background Landscape Photo: Poster / Fallback when video fails or prefers-reduced-motion */}
+          <img
+            src={heroImage}
+            alt="Phong cảnh non nước Ninh Bình, Việt Nam"
+            loading="eager"
+            decoding="async"
+            className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
           />
-        )}
+
+          {/* Scenic Flycam Video: Only loaded and mounted when prefers-reduced-motion is false */}
+          {!prefersReducedMotion && !videoError && (
+            <video
+              ref={videoRef}
+              src={`${import.meta.env.BASE_URL}videos/ninh-binh-hero.mp4`}
+              poster={heroImage}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="auto"
+              onLoadedData={() => setVideoLoaded(true)}
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+              onError={() => setVideoError(true)}
+              className={`absolute inset-0 w-full h-full object-cover object-center pointer-events-none transition-opacity duration-1000 ${videoLoaded ? "opacity-100" : "opacity-0"
+                }`}
+            />
+          )}
 
         </div>
 
@@ -365,12 +389,12 @@ export function HomePage({
               <span className="text-white/80 font-medium">Gợi ý phổ biến:</span>
               {quickDestinations.map((place) => (
                 <button
-                  key={place}
+                  key={place.provinceCode}
                   type="button"
-                  onClick={() => search(place)}
+                  onClick={() => search("", undefined, place.provinceCode)}
                   className="px-2.5 py-1 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-sm border border-white/20 text-white text-[11px] font-medium transition-colors cursor-pointer"
                 >
-                  {place}
+                  {place.name}
                 </button>
               ))}
             </div>
@@ -400,8 +424,8 @@ export function HomePage({
         >
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-9">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#0F766E] flex items-center gap-1.5 mb-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E]" />
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#075985] flex items-center gap-1.5 mb-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#075985]" />
                 BẮT ĐẦU TỪ MỘT ĐIỂM ĐẾN
               </p>
               <h2
@@ -419,8 +443,8 @@ export function HomePage({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {destinations.map((place) => (
               <button
-                key={place.name}
-                onClick={() => search(place.name)}
+                key={place.provinceCode}
+                onClick={() => search("", undefined, place.provinceCode)}
                 className="group relative rounded-[12px] overflow-hidden text-left bg-white border border-[#E5EAE7] hover:border-slate-300 shadow-xs hover:shadow-md transition-all cursor-pointer aspect-[4/3] flex flex-col justify-end p-5"
                 aria-label={`Khám phá tour tại ${place.name}`}
               >
@@ -444,12 +468,16 @@ export function HomePage({
                     <h3 className="font-bold text-lg sm:text-xl text-white group-hover:text-teal-200 transition-colors">
                       {place.name}
                     </h3>
-                    <span className="w-8 h-8 rounded-full bg-white/20 text-white flex items-center justify-center group-hover:bg-[#0F766E] transition-colors">
+                    <span className="w-8 h-8 rounded-full bg-white/20 text-white flex items-center justify-center group-hover:bg-[#075985] transition-colors">
                       <ArrowUpRight className="w-4 h-4" />
                     </span>
                   </div>
                   <p className="text-xs text-slate-200/90 mt-1 line-clamp-1">
-                    {place.description}
+                    {place.bookingCount > 0
+                      ? `${place.bookingCount} lượt đặt · ${place.tourCount} tour`
+                      : place.tourCount > 0
+                        ? `${place.tourCount} tour · ${place.description}`
+                        : place.description}
                   </p>
                 </div>
               </button>
@@ -467,8 +495,8 @@ export function HomePage({
       >
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-9">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#0F766E] flex items-center gap-1.5 mb-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E]" />
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#075985] flex items-center gap-1.5 mb-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#075985]" />
               HÀNH TRÌNH ĐẶC SẮC
             </p>
             <h2
@@ -484,7 +512,7 @@ export function HomePage({
           <Button
             variant="outline"
             onClick={() => onNavigate?.("book-tours")}
-            className="border-[#E5EAE7] hover:border-[#0F766E] text-[#0F766E] font-semibold text-xs h-9 px-4 rounded-[8px] flex items-center gap-1.5 shrink-0 bg-white"
+            className="border-[#E5EAE7] hover:border-[#075985] text-[#075985] font-semibold text-xs h-9 px-4 rounded-[8px] flex items-center gap-1.5 shrink-0 bg-white"
           >
             <span>Xem tất cả tour</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -515,68 +543,12 @@ export function HomePage({
             </p>
             <Button
               onClick={() => onNavigate?.("custom-tour")}
-              className="bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold rounded-[8px] h-9"
+              className="bg-[#075985] hover:bg-[#0C4A6E] text-white text-xs font-semibold rounded-[8px] h-9"
             >
               Gửi yêu cầu thiết kế tour
             </Button>
           </div>
         )}
-      </section>
-
-      {/* ============================================================== */}
-      {/* SECTION E: KHÁM PHÁ THEO PHONG CÁCH DU LỊCH                    */}
-      {/* ============================================================== */}
-      <section
-        className="max-w-[1300px] mx-auto px-6 sm:px-8 lg:px-12 py-16 lg:py-20 border-t border-[#E5EAE7]"
-        aria-labelledby="themes-title"
-      >
-        <div className="mb-9">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#0F766E] flex items-center gap-1.5 mb-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E]" />
-            CẢM HỨNG DU LỊCH
-          </p>
-          <h2
-            id="themes-title"
-            className="text-2xl sm:text-3xl font-bold text-[#172523] tracking-tight"
-          >
-            Khám phá theo phong cách du lịch
-          </h2>
-          <p className="text-sm text-[#62706C] mt-1">
-            Lựa chọn chủ đề trải nghiệm phù hợp với mục tiêu và sở thích của các thành viên trong đoàn.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {travelThemes.map((theme) => (
-            <button
-              key={theme.title}
-              type="button"
-              onClick={() => search(theme.dest)}
-              className="group relative rounded-[12px] overflow-hidden text-left bg-white border border-[#E5EAE7] hover:border-slate-300 shadow-xs hover:shadow-md transition-all cursor-pointer aspect-[3/4] flex flex-col justify-end p-5"
-            >
-              <img
-                src={theme.image}
-                alt={theme.title}
-                loading="lazy"
-                decoding="async"
-                className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
-
-              <div className="relative z-10 text-white">
-                <div className="w-9 h-9 rounded-full bg-white/20 backdrop-blur-xs flex items-center justify-center text-white mb-2.5">
-                  <theme.icon className="w-4 h-4" />
-                </div>
-                <h3 className="font-bold text-base sm:text-lg text-white group-hover:text-teal-200 transition-colors leading-snug">
-                  {theme.title}
-                </h3>
-                <p className="text-[11px] text-slate-200/90 mt-1 line-clamp-2">
-                  {theme.desc}
-                </p>
-              </div>
-            </button>
-          ))}
-        </div>
       </section>
 
       {/* ============================================================== */}
@@ -598,7 +570,7 @@ export function HomePage({
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent" />
             <div className="absolute bottom-5 left-5 right-5 bg-white/95 backdrop-blur-xs p-4 rounded-[10px] border border-white/40 shadow-md flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-[8px] bg-[#0F766E] text-white flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-[8px] bg-[#075985] text-white flex items-center justify-center shrink-0">
                 <Route className="w-5 h-5" />
               </div>
               <div>
@@ -610,8 +582,8 @@ export function HomePage({
 
           {/* Short Copy & CTA on the Right (5 cols) */}
           <div className="lg:col-span-5 flex flex-col items-start">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#0F766E] flex items-center gap-1.5 mb-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E]" />
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#075985] flex items-center gap-1.5 mb-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#075985]" />
               THIẾT KẾ THEO YÊU CẦU ĐOÀN
             </p>
             <h2
@@ -650,7 +622,7 @@ export function HomePage({
 
             <Button
               onClick={() => onNavigate?.("custom-tour")}
-              className="h-11 px-6 bg-[#0F766E] hover:bg-[#115E59] text-white font-semibold text-xs rounded-[8px] shadow-xs flex items-center gap-2 transition-colors"
+              className="h-11 px-6 bg-[#075985] hover:bg-[#0C4A6E] text-white font-semibold text-xs rounded-[8px] shadow-xs flex items-center gap-2 transition-colors"
             >
               <span>Yêu cầu thiết kế tour</span>
               <ArrowUpRight className="w-4 h-4" />
@@ -668,7 +640,7 @@ export function HomePage({
         aria-labelledby="how-title"
       >
         <div className="text-center max-w-xl mx-auto mb-11">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#0F766E] mb-1.5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#075985] mb-1.5">
             QUY TRÌNH MINH BẠCH
           </p>
           <h2
@@ -709,10 +681,10 @@ export function HomePage({
             >
               <div>
                 <div className="flex items-center justify-between border-b border-[#E5EAE7] pb-4 mb-4">
-                  <div className="w-10 h-10 rounded-[8px] bg-teal-50 text-[#0F766E] flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-[8px] bg-teal-50 text-[#075985] flex items-center justify-center">
                     <item.icon className="w-5 h-5" />
                   </div>
-                  <span className="text-2xl font-black text-slate-300 font-mono">
+                  <span className="text-2xl font-black text-slate-400 font-mono">
                     {item.step}
                   </span>
                 </div>
@@ -736,32 +708,7 @@ export function HomePage({
           className="max-w-[1300px] mx-auto px-6 sm:px-8 lg:px-12 pb-16 lg:pb-20"
           aria-labelledby="ai-title"
         >
-          <div className="rounded-[12px] bg-teal-50/80 border border-teal-200/80 p-6 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-            <div className="flex items-center gap-4">
-              <div className="w-11 h-11 rounded-[8px] bg-[#0F766E] text-white flex items-center justify-center shrink-0 shadow-xs">
-                <Sparkles className="w-5 h-5" />
-              </div>
-              <div>
-                <h3
-                  id="ai-title"
-                  className="text-base sm:text-lg font-bold text-[#172523]"
-                >
-                  Chưa biết lựa chọn hành trình nào?
-                </h3>
-                <p className="text-xs sm:text-sm text-[#62706C] mt-0.5">
-                  Trò chuyện cùng trợ lý AI của TripOps để nhận gợi ý tour và dự toán chi phí phù hợp nhất cho đoàn trong 1 phút.
-                </p>
-              </div>
-            </div>
-            <Button
-              variant="outline"
-              onClick={onOpenAIAdvisor}
-              className="border-[#0F766E] text-[#0F766E] hover:bg-[#0F766E] hover:text-white font-semibold text-xs h-10 px-5 rounded-[8px] shrink-0 transition-colors flex items-center gap-1.5 bg-white"
-            >
-              <span>Tìm tour cùng AI</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Button>
-          </div>
+
         </section>
       )}
     </div>

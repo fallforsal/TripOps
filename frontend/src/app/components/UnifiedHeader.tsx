@@ -18,6 +18,7 @@ import {
   MessageCircleMore,
   Sparkles,
   ArrowRight,
+  Download,
 } from "lucide-react";
 import { User as UserType } from "@/app/types";
 import { TRIPOPS_LOGO } from "@/app/constants/logo";
@@ -90,7 +91,7 @@ export function UnifiedHeader({
         return;
       }
     }
-    onNavigate(page);
+    onNavigate(currentUser?.role === "guide" ? "guide-app" : page);
   };
 
   return (
@@ -148,6 +149,17 @@ export function UnifiedHeader({
               </button>
             )}
 
+            {currentUser?.role === "guide" && (
+              <a
+                href="#/guide-app"
+                aria-label="Tải ứng dụng HDV"
+                aria-current={currentPage === "guide-app" ? "page" : undefined}
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-3 text-sm font-semibold text-[#075985] hover:bg-sky-50 aria-[current=page]:border-sky-600"
+              >
+                <Download aria-hidden="true" className="size-4" />
+                <span className="hidden sm:inline">Tải ứng dụng HDV</span>
+              </a>
+            )}
             <ChatButton />
             {/* Login Button or Profile Dropdown */}
             {!currentUser ? (

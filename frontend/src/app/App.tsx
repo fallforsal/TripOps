@@ -1,3 +1,4 @@
+import { isTravelStyle } from "@/app/data/travelStyles";
 import { ChatTourPage } from "@/app/components/chat/ChatTourPage";
 import { getAllAgencyGuides } from "@/app/services/agencyGuides";
 import { http } from "@/app/lib/http";
@@ -38,10 +39,6 @@ import {
   getAgencyBookings,
   getBookingDetail,
   getCustomerBookings,
-  getGuideBookingDetail,
-  getGuideBookings,
-  recordAttendance,
-  reportIncident,
   BookingDto,
   getAllBookingDetails,
   getAvailableGuides,
@@ -59,8 +56,6 @@ import {
   syncAdminPayout,
   type PayoutAccountDto,
   fromAdminRefund,
-  uploadSignedContract,
-  reviewContract,
   startSignSession,
   type SignSessionStartDto,
   type RefundAccountInput,
@@ -83,7 +78,7 @@ import { UnifiedHeader } from "@/app/components/UnifiedHeader";
 import { HomePage } from "@/app/components/HomePage";
 import { PublicFooter } from "@/app/components/PublicFooter";
 import { UserDashboard } from "@/app/components/user/UserDashboard";
-import { GuideDashboard } from "@/app/components/guide/GuideDashboard";
+import { GuideAppDownloadPage } from "@/app/components/guide/GuideAppDownloadPage";
 import { AdminDashboard } from "@/app/components/admin/AdminDashboard";
 import { ProviderDashboard } from "@/app/components/provider/ProviderDashboard";
 import { ServicePostManagement } from "@/app/components/provider/ServicePostManagement";
@@ -124,9 +119,7 @@ import {
   Tour,
   Booking,
   BookingPassenger,
-  IncidentReport,
   Service,
-  GuideSchedule,
   RoomBooking,
   TourCompany,
   ProviderGroupReservationRequest,
@@ -148,7 +141,6 @@ import {
   mockTours,
   mockBookings,
   mockServices,
-  mockGuideSchedules,
   mockRoomBookings,
   mockUsers,
   mockTourCompanies,
@@ -176,7 +168,6 @@ function Application() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [refundRequests, setRefundRequests] = useState<RefundRequest[]>([]);
   const [services, setServices] = useState<Service[]>([]);
-  const [guideSchedules, setGuideSchedules] = useState<GuideSchedule[]>([]);
   const [roomBookings, setRoomBookings] = useState<RoomBooking[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [companies, setCompanies] = useState<TourCompany[]>([]);
@@ -286,10 +277,9 @@ function Application() {
   useEffect(() => {
     let active = true;
     setBookings([]);
-    setGuideSchedules([]);
     setAvailableGuides([]);
     const role = currentUser?.role;
-    if (role !== "user" && role !== "agency" && role !== "guide") return;
+    if (role !== "user" && role !== "agency") return;
     Promise.all([
       getAllBookingDetails(role),
       role === "agency" ? getAllAgencyGuides() : Promise.resolve([]),
@@ -308,20 +298,6 @@ function Application() {
           ...previous.filter((u) => u.role !== "guide"),
           ...mapped,
         ]);
-        if (role === "guide")
-          setGuideSchedules(
-            rows.map((b) => ({
-              id: "schedule-" + b.id,
-              booking: b,
-              completedLocations: b.tour.itinerary.flatMap((d) =>
-                d.locations.filter((l) => l.checkedIn).map((l) => l.id),
-              ),
-              departureRollCallCompleted:
-                !!b.passengers?.length &&
-                b.passengers.every((p) => p.attendanceStatus !== "PENDING"),
-              incidents: b.guideIncidents || [],
-            })),
-          );
       })
       .catch((e) => active && setApiError(e.message));
     return () => {
@@ -372,6 +348,14 @@ function Application() {
     setShowRegister(false);
   };
 
+  /** Đóng đăng nhập khi đang chờ đặt tour: quay về trang chi tiết tour thay vì để lại địa chỉ #/booking. */
+  const leavePendingBooking = () => {
+    const match = window.location.hash.match(/^#\/booking\/([^?]+)/);
+    if (!match || currentUser) return;
+    window.history.replaceState(window.history.state, "", `#/tours/${match[1]}`);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  };
+
   const handleLogout = async () => {
     try {
       await signOut();
@@ -400,6 +384,15 @@ function Application() {
   // URL Hash Sync for direct testing and browser back/forward
   useEffect(() => {
     const handleUrlChange = () => {
+      if (currentUser?.role === "guide") {
+        if (window.location.hash !== "#/guide-app") {
+          window.history.replaceState(window.history.state, "", "#/guide-app");
+          window.scrollTo({ top: 0 });
+        }
+        setCurrentPage("guide-app");
+        return;
+      }
+
       restoreHistoryPosition();
       const [rawHash, query = ""] = window.location.hash
         .replace(/^#\/?/, "")
@@ -415,6 +408,7 @@ function Application() {
         const requestedDate = params.get("date") || "";
         setTourSearch({
           destination: params.get("destination") || "",
+          travelStyle: isTravelStyle(params.get("style")) ? params.get("style") || "" : "",
           departureDate: /^\d{4}-\d{2}-\d{2}$/.test(requestedDate)
             ? requestedDate
             : "",
@@ -428,10 +422,17 @@ function Application() {
           (t) => t.id === tourId || t.tourCode === tourId,
         );
         if (found) {
-          setSelectedTour(found);
+          // Giữ bản chi tiết đã tải mới nhất nếu đang xem đúng tour này.
+          setSelectedTour((current) => (current?.id === found.id ? current : found));
           setCurrentPage("tour-detail");
         }
       } else if (rawHash.startsWith("booking/")) {
+        // Chưa đăng nhập thì mở trang đăng nhập; đăng nhập xong effect này chạy lại và mở form đặt tour.
+        if (sessionLoading) return;
+        if (!currentUser) {
+          setShowLogin(true);
+          return;
+        }
         const tourId = rawHash.replace("booking/", "");
         const params = new URLSearchParams(query);
         const requestId=params.get("requestId"), version=Number(params.get("version"));
@@ -488,6 +489,8 @@ function Application() {
         setCurrentPage("my-complaints");
       } else if (rawHash === "messages") {
         setCurrentPage("messages");
+      } else if (rawHash === "guide-app") {
+        setCurrentPage("home");
       } else if (rawHash === "my-reviews") {
         setCurrentPage("my-reviews");
       } else if (rawHash === "user-profile" || rawHash === "account") {
@@ -498,7 +501,7 @@ function Application() {
     handleUrlChange();
     window.addEventListener("hashchange", handleUrlChange);
     return () => window.removeEventListener("hashchange", handleUrlChange);
-  }, [tours, bookings, restoreHistoryPosition]);
+  }, [tours, bookings, currentUser?.role, sessionLoading, restoreHistoryPosition]);
 
   // ------------------------------------------------------------ payOS
   // Kết quả thanh toán chỉ lấy từ backend (backend tra cứu payOS và xác minh chữ ký),
@@ -575,6 +578,7 @@ function Application() {
         const search = criteria || emptyTourSearch;
         setTourSearch(search);
         if (search.destination) params.set("destination", search.destination);
+        if (search.travelStyle) params.set("style", search.travelStyle);
         if (search.departureDate) params.set("date", search.departureDate);
         if (search.guests) params.set("guests", search.guests);
       }
@@ -615,9 +619,20 @@ function Application() {
 
   const handleViewTour = (tour: Tour) => {
     setPreviousPage(currentPage);
-    setSelectedTour(tour);
-    setCurrentPage("tour-detail");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    const openDetail = () => {
+      setSelectedTour(tour);
+      setCurrentPage("tour-detail");
+    };
+    // Tour công khai có địa chỉ riêng (#/tours/{id}) để nút Back của trình duyệt quay về đúng trang trước.
+    if (tours.some((t) => t.id === tour.id)) {
+      navigateForward(() => {
+        openDetail();
+        window.location.hash = `#/tours/${tour.id}`;
+      });
+    } else {
+      openDetail();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
     if (tour.visibility === "public") {
       void getPublicTour(tour.id)
         .then((latest) =>
@@ -650,6 +665,12 @@ function Application() {
       hasLocationCustomization?: boolean;
     },
   ) => {
+    if (!currentUser) {
+      // Giữ địa chỉ đặt tour để đăng nhập xong quay lại đúng form.
+      window.location.hash = `#/booking/${tour.id}${tour.is_request && tour.customRequestId ? `?requestId=${tour.customRequestId}&version=${tour.version}` : ""}`;
+      setShowLogin(true);
+      return;
+    }
     navigateForward(() => {
       setBookingTour(tour);
       setBookingCustomData(customData ?? null);
@@ -786,18 +807,6 @@ function Application() {
     }
   };
 
-  /** Khách tải bản hợp đồng đã ký; ký xong mới mở thanh toán đợt đầu. */
-  const handleUploadSignedContract = async (bookingId: string, file: File): Promise<boolean> => {
-    try {
-      applyServerBooking(await uploadSignedContract(Number(bookingId), file));
-      toast.success("Đã tải bản hợp đồng đã ký. Bạn có thể thanh toán.");
-      return true;
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không tải được bản hợp đồng đã ký.");
-      return false;
-    }
-  };
-
   /** Khách bắt đầu ký trực tuyến: tạo mã một lần để hiện QR (mã cũ hết hiệu lực). */
   const handleStartWebSign = async (bookingId: string): Promise<SignSessionStartDto | null> => {
     try {
@@ -814,17 +823,6 @@ function Application() {
       return applyServerBooking(await getBookingDetail(Number(bookingId))).travelContract ?? null;
     } catch {
       return null;
-    }
-  };
-
-  const handleReviewContract = async (bookingId: string, decision: "verify" | "resign", note?: string): Promise<boolean> => {
-    try {
-      applyServerBooking(await reviewContract(Number(bookingId), decision, note));
-      toast.success(decision === "verify" ? "Đã xác nhận hợp đồng hợp lệ." : "Đã yêu cầu khách ký lại hợp đồng.");
-      return true;
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không cập nhật được hợp đồng.");
-      return false;
     }
   };
 
@@ -957,40 +955,6 @@ function Application() {
     toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
   };
 
-  // Guide actions
-  const handleCheckIn = async (
-    scheduleId: string,
-    locationId: string,
-    _image?: string,
-    note?: string,
-  ) => {
-    const schedule = guideSchedules.find((s) => s.id === scheduleId);
-    if (!schedule) throw new Error("Không tìm thấy lịch");
-    const dto = await http<BookingDto>(
-      "/guide/bookings/" +
-        schedule.booking.id +
-        "/locations/" +
-        locationId +
-        "/check-in",
-      { method: "POST", body: JSON.stringify({ status: "CheckedIn", note }) },
-    );
-    const booking = fromApiBooking(dto, tours, currentUser);
-    setGuideSchedules((prev) =>
-      prev.map((s) =>
-        s.id === scheduleId
-          ? {
-              ...s,
-              booking,
-              completedLocations: [
-                ...new Set([...s.completedLocations, locationId]),
-              ],
-            }
-          : s,
-      ),
-    );
-    toast.success("Đã lưu check-in điểm tham quan");
-  };
-
   // Admin / Company actions
   const handleApproveBooking = async (bookingId: string) => {
     try {
@@ -1076,10 +1040,6 @@ function Application() {
   };
 
   const handleEditTour = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
-  };
-
-  const handleDeleteTour = (..._args: any[]) => {
     toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
   };
 
@@ -1355,17 +1315,9 @@ function Application() {
   const handleCompanyDeleteTour = async (tourId: string) => {
     const current = tours.find((t) => t.id === tourId);
     if (!current) throw new Error("Không tìm thấy tour.");
-    const version =
-      current.visibility === "public"
-        ? (
-            await hideAgencyTour(
-              tourId,
-              current.revision || 1,
-              "Agency lưu trữ tour.",
-            )
-          ).revision || 1
-        : current.revision || 1;
-    await archiveAgencyTour(tourId, version);
+    // Không tự ẩn tour đang mở bán rồi xóa; backend từ chối xóa tour công khai.
+    if (current.visibility === "public") throw new Error("Tour đang mở bán nên không thể xóa. Hãy tạm dừng mở bán tour trước.");
+    await archiveAgencyTour(tourId, current.revision || 1);
     await refreshTours();
     setTourNotice("Tour đã được lưu trữ.");
   };
@@ -1399,83 +1351,6 @@ function Application() {
 
   const handleRejectTour = (..._args: any[]) => {
     toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
-  };
-
-  // Departure roll call handler (Guide)
-  const handleDepartureRollCall = async (
-    scheduleId: string,
-    passengers: BookingPassenger[],
-  ) => {
-    const schedule = guideSchedules.find((s) => s.id === scheduleId);
-    if (!schedule) throw new Error("Không tìm thấy chuyến đi.");
-    for (const p of passengers) {
-      await recordAttendance(
-        Number(schedule.booking.id),
-        Number(p.id),
-        p.departureAttendance === "present" || p.departureAttendance === "late"
-          ? "CheckedIn"
-          : p.departureAttendance === "absent"
-            ? "Absent"
-            : "Pending",
-      );
-    }
-    if (
-      new Date(schedule.booking.tourStartDate).getTime() <= Date.now() &&
-      ["confirmed", "paid"].includes(schedule.booking.status)
-    )
-      await http("/guide/bookings/" + schedule.booking.id + "/start", {
-        method: "POST",
-      });
-    const booking = fromApiBooking(
-      await getGuideBookingDetail(Number(schedule.booking.id)),
-      tours,
-      currentUser,
-    );
-    setGuideSchedules((prev) =>
-      prev.map((s) =>
-        s.id === scheduleId
-          ? {
-              ...s,
-              booking,
-              departureRollCallCompleted: (booking.passengers || []).every(
-                (p) => p.attendanceStatus !== "PENDING",
-              ),
-              departureRollCallTime: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
-            }
-          : s,
-      ),
-    );
-    toast.success("Đã lưu điểm danh trên máy chủ.");
-  };
-
-  // Report incident handler (Guide)
-  const handleReportIncident = async (
-    scheduleId: string,
-    incident: Omit<IncidentReport, "id" | "reportedAt">,
-  ) => {
-    const schedule = guideSchedules.find((s) => s.id === scheduleId);
-    if (!schedule) throw new Error("Không tìm thấy chuyến đi.");
-    await reportIncident(
-      Number(schedule.booking.id),
-      incident.category || "OTHER",
-      incident.title || `Sự cố ${incident.category}`,
-      incident.location
-        ? `Địa điểm: ${incident.location}\n${incident.description}`
-        : incident.description || "Không có mô tả",
-    );
-    const booking = fromApiBooking(
-      await getGuideBookingDetail(Number(schedule.booking.id)),
-      tours,
-      currentUser,
-    );
-    setGuideSchedules((prev) =>
-      prev.map((s) =>
-        s.id === scheduleId
-          ? { ...s, booking, incidents: booking.guideIncidents || [] }
-          : s,
-      ),
-    );
-    toast.success("Đã lưu báo cáo sự cố trên máy chủ.");
   };
 
   // Passenger update handler (User / Company)
@@ -1535,7 +1410,10 @@ function Application() {
             setShowRegister(false);
             setShowLogin(true);
           }}
-          onBack={() => setShowRegister(false)}
+          onBack={() => {
+            setShowRegister(false);
+            leavePendingBooking();
+          }}
         />
       </div>
     );
@@ -1547,7 +1425,10 @@ function Application() {
       <div className="min-h-screen bg-[#F0F9FF]">
         <LoginScreen
           onLogin={handleLogin}
-          onBack={() => setShowLogin(false)}
+          onBack={() => {
+            setShowLogin(false);
+            leavePendingBooking();
+          }}
           onShowRegister={() => {
             setShowLogin(false);
             setShowRegister(true);
@@ -1560,11 +1441,6 @@ function Application() {
   // For non-user roles (guide, admin, provider, company_admin), show their dashboard
   if (currentUser && currentUser.role !== "user") {
     const allGuides = users.filter((u) => u.role === "guide");
-    const userGuideSchedules = guideSchedules.filter(
-      (s) => s.booking.guideId === currentUser.id,
-    );
-    const displayedGuideSchedules =
-      userGuideSchedules.length > 0 ? userGuideSchedules : guideSchedules;
 
     // Agency view
     if (currentUser.role === "company_admin" || currentUser.role === "agency") {
@@ -1589,7 +1465,6 @@ function Application() {
               bookings={companyBookings}
               services={services}
               guides={companyGuides}
-              guideSchedules={guideSchedules}
               customTourRequests={customTourRequests}
               allCompanies={companies}
               onCreateTour={handleCompanyCreateTour}
@@ -1611,7 +1486,6 @@ function Application() {
               onUpdateAttractionCheckins={handleUpdateAttractionCheckins}
               onUpdateIncidents={handleUpdateIncidents}
               onCancelBooking={handleAgencyCancelBooking}
-              onReviewContract={handleReviewContract}
               onUpdateCustomRequest={handleUpdateCustomTourRequest}
               onViewTour={handleViewTour}
               onLogout={handleLogout}
@@ -1640,23 +1514,7 @@ function Application() {
               : "w-full px-4 sm:px-6 lg:px-8 py-8 pt-24"
           }
         >
-          {currentUser.role === "guide" && (
-            <GuideDashboard
-              schedules={displayedGuideSchedules}
-              onCheckIn={handleCheckIn}
-              onDepartureRollCall={handleDepartureRollCall}
-              onReportIncident={handleReportIncident}
-              onUpdateNotes={(scheduleId, personalNotes, guideNotesList) => {
-                setGuideSchedules((prev) =>
-                  prev.map((s) =>
-                    s.id === scheduleId
-                      ? { ...s, personalNotes, guideNotesList }
-                      : s,
-                  ),
-                );
-              }}
-            />
-          )}
+          {currentUser.role === "guide" && <GuideAppDownloadPage />}
 
           {currentUser.role === "admin" && (
             <AdminDashboard
@@ -1665,14 +1523,12 @@ function Application() {
               bookings={bookings}
               services={services}
               guides={allGuides}
-              guideSchedules={guideSchedules}
               providers={users.filter((u) => u.role === "provider")}
               users={users}
               companies={companies}
               onApproveTour={handleApproveTour}
               onRejectTour={handleRejectTour}
               onToggleHideTour={handleToggleHideTour}
-              onDeleteTour={handleDeleteTour}
               onApproveBooking={handleApproveBooking}
               onRejectBooking={handleRejectBooking}
               onAssignGuide={handleAssignGuide}
@@ -1798,13 +1654,7 @@ function Application() {
             previewOnly={selectedTour.designReadOnly}
             services={services}
             currentUser={currentUser}
-            onBack={() => {
-              if (window.history.length > 1) {
-                window.history.back();
-              } else {
-                handleNavigate("book-tours");
-              }
-            }}
+            onBack={() => goBack(() => handleNavigate("book-tours"))}
             onBookNow={handleOpenBookingForm}
             onOpenRequest={() => handleNavigate("my-requests")}
             onShowLogin={() => setShowLogin(true)}
@@ -1868,7 +1718,6 @@ function Application() {
               systemBank={systemBankAccount}
               onSubmitRefundRequest={handleCreateRefundRequest}
               onUpdateRefundAccount={handleUpdateRefundAccount}
-              onUploadSignedContract={handleUploadSignedContract}
               onStartWebSign={handleStartWebSign}
               onRefreshContract={handleRefreshContract}
               onBack={() => {

@@ -112,9 +112,7 @@ public sealed partial class TourFlowTests
         Assert.Equal("Partner hotel",final.Configuration.Timelines[1].Accommodations![0].HotelName);
         Assert.Equal("Partner restaurant",final.Configuration.Timelines[1].Meals![0].RestaurantName);
         Assert.Equal(600000,final.Configuration.AgencyPricing!.Single(p=>p.AgencyId=="other").Tiers.Single(p=>p.MinAge==12).PricePerGuest);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity,(await partner.GetAsync(root+$"/working-tour?version={final.Version}")).StatusCode);
-        await Read<DesignCoHostDto[]>(await lead.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other",Version:final.Version)));
-        Assert.Equal(HttpStatusCode.NoContent,(await partner.PostAsJsonAsync(root+"/co-hosts/decision",new DesignCoHostDecision("accept",Version:final.Version))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await partner.GetAsync(root+$"/working-tour?version={final.Version}")).StatusCode);
         final=await Read<TourDto>(await lead.GetAsync(root+$"/working-tour?version={final.Version}"));
         await Share(lead,request.Id,final);
         var visible=await Read<TourDto>(await customer.GetAsync($"/api/v1/tour-design-requests/{request.Id}/tour"));

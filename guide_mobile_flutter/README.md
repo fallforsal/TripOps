@@ -36,6 +36,17 @@ Only for development, after generating Android files, configure `android/app/src
 
 Do not enable cleartext in the release manifest. iOS ATS restrictions likewise require an explicit development-only configuration if testing via HTTP.
 
+## Đổi mật khẩu khi nhận tài khoản
+
+HDV được Agency cấp tài khoản hoặc đặt lại mật khẩu sẽ thấy màn hình **Đổi mật khẩu lần đầu**.
+Trạng thái do backend trả qua `auth/login` và `auth/me`, nên mở lại app hoặc đổi thiết bị
+vẫn phải hoàn tất bước này nếu còn dùng mật khẩu tạm. Sau khi vào app, HDV có thể tự đổi
+mật khẩu trong **Cá nhân → Đổi mật khẩu**.
+
+Áp dụng migration `AddGuidePasswordOnboarding` trước khi chạy API mới. Sau khi đã đưa APK
+hỗ trợ đổi mật khẩu lên web portal, đặt `GuidePassword__EnforceOnboarding=true` cho API để
+chặn các API nghiệp vụ HDV khi còn dùng mật khẩu tạm.
+
 ## Contracts implemented
 
 - `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`.
@@ -310,3 +321,40 @@ Trên iOS phải thêm `NSCameraUsageDescription` và
 - Một incident chỉ được lưu sau khi upload ảnh thành công. Nếu storage
   upload thành công một phần rồi DB lỗi, cần quy trình dọn file mồ côi
   khi triển khai production.
+
+## Firebase push notifications (opt-in configuration)
+
+The notification inbox works without Firebase. To activate background push on Android:
+1. Create a Firebase project and register the Android app package `com.tripops.tripops_guide`.
+2. Enable the Firebase Cloud Messaging API and set up Android push permissions.
+3. Pass the Firebase app configuration (public client identifiers) to Flutter using:
+   `--dart-define=FIREBASE_PROJECT_ID=...`
+   `--dart-define=FIREBASE_SENDER_ID=...`
+   `--dart-define=FIREBASE_API_KEY=...`
+   `--dart-define=FIREBASE_APP_ID=...`
+   alongside the existing `--dart-define=API_BASE_URL=...`.
+4. For local development, put the team-provided service account file at
+   `TripOpsSecrets/firebase-admin.json` and add these settings to the local
+   `backend/src/TripOps.Api/appsettings.Development.json`:
+
+   ```json
+   {
+     "Firebase": { "ProjectId": "tripops-45ea5" },
+     "GOOGLE_APPLICATION_CREDENTIALS": "../../../TripOpsSecrets/firebase-admin.json"
+   }
+   ```
+
+   Both the local settings file and the service account directory are ignored
+   by Git. For deployment, configure `Firebase__ProjectId` and use Application
+   Default Credentials or a service account file available to the API process.
+
+The app registers a Firebase Installation ID (FID) through `POST /api/v1/notifications/devices`
+after guide login and unregisters it on logout. Tapping a push with a booking
+ID opens the assigned Tour Detail. A foreground push refreshes the inbox
+badge; polling remains the fallback. Android 13+ requires notification
+permission; when it is denied, the in-app inbox still works.
+
+After pulling backend changes, apply the EF migration
+`20261120120000_AddNotificationDeliveryAndDevices` before starting
+the notification dispatcher. Existing stored notifications are marked
+as already dispatched during migration to prevent historical push floods.

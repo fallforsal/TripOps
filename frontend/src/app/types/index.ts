@@ -226,6 +226,7 @@ export interface DailyItinerary {
   date?: string; // Tour templates use day numbers before a departure is selected.
   title: string;
   description?: string;
+  scheduleEvents?: { id: string; time: string; text: string; createdByCompanyId?: string; createdByCompanyName?: string }[];
   locations: Location[];
   destinationCity?: string; // e.g. "Đà Lạt", "Nha Trang" — for multi-destination tours
   // Hotel & meals for this day (set by company)
@@ -542,6 +543,7 @@ export interface Tour {
   name: string;
   destination: string;
   provinceCodes?: string[]; // Danh sách mã tỉnh/thành chuẩn hóa mà tour đi qua (VD: ["LAM_DONG", "KHANH_HOA"])
+  travelStyle?: string | null; // Phong cách du lịch (BEACH_RESORT | HERITAGE_CULTURE | MOUNTAIN_ADVENTURE | TEAM_BUILDING)
   region?: string; // Khu vực: Miền Bắc | Miền Trung | Miền Nam | Tây Nguyên | Miền Tây
   duration: string;
   numberOfDays?: number;
@@ -742,6 +744,7 @@ export interface Booking {
   // Provider Confirmation & Approval status
   providerApprovalStatus?: "all_approved" | "pending_provider" | "has_rejection" | "not_required";
   providerConfirmations?: BookingProviderConfirmation[];
+  canStartTour?: boolean;
 }
 
 export interface IncidentReport {
@@ -757,7 +760,6 @@ export interface IncidentReport {
   images?: string[];
   reportedAt: string;
   location?: string;
-  status: "reported" | "acknowledged" | "resolved";
   resolvedNote?: string;
 }
 
@@ -812,7 +814,6 @@ export interface BookingAttractionCheckin {
 }
 
 export type IncidentCategory = "HEALTH" | "VEHICLE" | "WEATHER" | "CUSTOMER" | "SECURITY" | "SERVICE_PROVIDER" | "SCHEDULE" | "OTHER";
-export type IncidentStatus = "REPORTED" | "IN_PROGRESS" | "RESOLVED";
 
 export interface BookingIncident {
   id: string;
@@ -821,11 +822,11 @@ export interface BookingIncident {
   agencyName?: string;
   reportedById: string;
   reportedByName: string;
+  reportedByAvatar?: string;
   incidentType: IncidentCategory;
   title: string;
   description?: string;
   evidenceUrls?: string[];
-  status: IncidentStatus;
   reportedAt: string;
   resolvedAt?: string;
   resolutionNote?: string;
@@ -1006,6 +1007,8 @@ export interface CustomTourRequest {
   contactPhone: string;
   // Tour design
   destinations: string;
+  departureProvinceCode?: string;
+  departureProvinceName?: string;
   departureDate: string;
   returnDate: string;
   numberOfPeople: string;

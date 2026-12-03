@@ -131,6 +131,7 @@ export interface BookingDto {
     dayNumber: number;
     title: string;
     description?: string;
+    scheduleEvents?: { id: string; time: string; text: string }[];
     locations: {
       id: number;
       name: string;
@@ -177,6 +178,7 @@ export interface BookingDto {
   cancellation?: CancellationRequestDto | null;
   /** Hợp đồng lữ hành hiện hành (lập khi Agency duyệt). */
   contract?: ContractDto | null;
+  canStartTour?: boolean;
 }
 
 /** Hợp đồng hiện hành. requiredBeforePayment: phải ký (tải bản đã ký) thì mới thanh toán được. */
@@ -450,7 +452,6 @@ export interface IncidentDto {
   bookingId: number;
   title: string;
   description: string;
-  status: string;
   createdAt: string;
   reportedById?: string;
 }

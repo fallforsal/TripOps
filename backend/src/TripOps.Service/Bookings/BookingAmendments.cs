@@ -70,9 +70,9 @@ public sealed partial class BookingQuotationService
             ?? throw new BookingException(422, "Điểm tham quan không thuộc booking.");
         if ((string.IsNullOrWhiteSpace(location.AgencyId)?b.Tour!.AgencyId:location.AgencyId) != actor)
             throw new BookingException(403,"Chỉ Agency tạo địa điểm này được thay đổi.");
-        Require(location.AttendanceStatus is not ("CheckedIn" or "Skipped") &&
+        Require(location.AttendanceStatus is not ("CheckedIn" or "CheckedOut" or "Skipped") &&
             !await Db.BookingAttractionCheckins.AnyAsync(c => c.BookingTimelineAttractionId == location.Id &&
-                (c.AttendanceStatus == AttractionCheckinStatus.CheckedIn || c.AttendanceStatus == AttractionCheckinStatus.Skipped), ct),
+                (c.AttendanceStatus == AttractionCheckinStatus.CheckedIn || c.AttendanceStatus == AttractionCheckinStatus.CheckedOut || c.AttendanceStatus == AttractionCheckinStatus.Skipped), ct),
             "Điểm đã được check-in hoặc bỏ qua không thể đổi.");
         Require(!string.IsNullOrWhiteSpace(input.Name) && input.Name.Trim().Length <= 255, "Cần nhập tên điểm tham quan hợp lệ.");
         Require(input.Reason is null || input.Reason.Trim().Length <= 2000, "Lý do thay đổi tối đa 2000 ký tự.");
@@ -84,7 +84,7 @@ public sealed partial class BookingQuotationService
         var reasonText = string.IsNullOrWhiteSpace(input.Reason) ? null : input.Reason.Trim();
         location.CurrentLocationName = input.Name.Trim();
         location.IsCustomized = location.CurrentLocationName != location.OriginalLocationName;
-        location.CustomerNote = "__AGENCY_CHANGED__";
+        location.CustomerNote = reasonText ?? "__AGENCY_CHANGED__";
         location.PriceDifference = (location.PriceDifference ?? 0) + input.PriceDifference;
         if (input.PriceDifference != 0)
             await ApplyPrice(b, actor, b.TotalAmount + input.PriceDifference, reasonText ?? $"Agency đổi điểm {oldName} → {location.CurrentLocationName}", ct);

@@ -20,6 +20,8 @@ export {
 } from "@/app/utils/guestValidation";
 import * as XLSX from "xlsx";
 import { isValidPassengerPhone, phoneFromSpreadsheet } from "@/app/lib/passengerPhone";
+import { descriptionWithoutSchedule, isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
+import { formatDepartureDate } from "@/app/lib/departureDate";
 import {
   Tour,
   BookingPassenger,
@@ -112,18 +114,18 @@ const AGE_GROUPS: Array<{
   label: string;
   ageRange: string;
 }> = [
-  { value: "adult", label: "Người lớn", ageRange: "Từ 11 tuổi trở lên" },
-  {
-    value: "child_2_11",
-    label: "Trẻ em (2–11 tuổi)",
-    ageRange: "Từ 2 đến dưới 11 tuổi",
-  },
-  {
-    value: "child_under_2",
-    label: "Trẻ em (dưới 2 tuổi)",
-    ageRange: "Dưới 2 tuổi",
-  },
-];
+    { value: "adult", label: "Người lớn", ageRange: "Từ 11 tuổi trở lên" },
+    {
+      value: "child_2_11",
+      label: "Trẻ em (2–11 tuổi)",
+      ageRange: "Từ 2 đến dưới 11 tuổi",
+    },
+    {
+      value: "child_under_2",
+      label: "Trẻ em (dưới 2 tuổi)",
+      ageRange: "Dưới 2 tuổi",
+    },
+  ];
 
 function formatVND(n: number) {
   return n.toLocaleString("vi-VN") + "đ";
@@ -684,7 +686,7 @@ export function BookingFormPage({
     if (!guestValidation.isValid || !isStep2Valid) {
       toast.warning(
         guestValidation.warningMessage ||
-          "Vui lòng kiểm tra lại điều kiện số lượng khách tối thiểu của tour.",
+        "Vui lòng kiểm tra lại điều kiện số lượng khách tối thiểu của tour.",
       );
       return;
     }
@@ -748,13 +750,12 @@ export function BookingFormPage({
                 className="flex items-center flex-1 last:flex-none"
               >
                 <div
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-[4px] text-xs font-semibold transition-all ${
-                    done
-                      ? "bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]"
-                      : active
-                        ? "bg-[#075985] text-white"
-                        : "bg-transparent text-[#94A3B8]"
-                  }`}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-[4px] text-xs font-semibold transition-all ${done
+                    ? "bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]"
+                    : active
+                      ? "bg-[#075985] text-white"
+                      : "bg-transparent text-[#94A3B8]"
+                    }`}
                 >
                   {done ? (
                     <CheckCircle className="w-3.5 h-3.5" />
@@ -834,7 +835,7 @@ export function BookingFormPage({
                       <div className="sm:self-end pb-1 text-xs text-[#075985]">
                         Ngày đã chọn:{" "}
                         <strong className="text-teal-950 font-bold">
-                          {tourStartDate}
+                          {formatDepartureDate(tourStartDate)}
                         </strong>
                       </div>
                     )}
@@ -867,43 +868,42 @@ export function BookingFormPage({
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {(tour.priceTable ?? [{ ageGroup: "Người lớn", ageGroupLabel: "Người lớn", ageRange: undefined, price: tour.price }]).map((row, i) => (
-                        <tr key={i}>
-                          <td className="py-2.5">
-                            <p className="font-medium text-gray-800">
-                              {row.ageGroupLabel ?? row.ageGroup}
+                      <tr key={i}>
+                        <td className="py-2.5">
+                          <p className="font-medium text-gray-800">
+                            {row.ageGroupLabel ?? row.ageGroup}
+                          </p>
+                          {row.ageRange && (
+                            <p className="text-xs text-gray-400">
+                              {row.ageRange}
                             </p>
-                            {row.ageRange && (
-                              <p className="text-xs text-gray-400">
-                                {row.ageRange}
-                              </p>
-                            )}
-                          </td>
-                          <td className="py-2.5 text-right font-semibold text-[#075985]">
-                            {row.price === 0 ? (
-                              "Miễn phí"
-                            ) : extraPerGuest !== 0 ? (
-                              <div className="flex flex-col items-end">
-                                <span>{formatVND(priceWithExtra(row.price))}</span>
-                                <span className="text-xs font-normal text-gray-400 line-through">
-                                  {formatVND(row.price)}
-                                </span>
-                              </div>
-                            ) : (
-                              formatVND(row.price)
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                          )}
+                        </td>
+                        <td className="py-2.5 text-right font-semibold text-[#075985]">
+                          {row.price === 0 ? (
+                            "Miễn phí"
+                          ) : extraPerGuest !== 0 ? (
+                            <div className="flex flex-col items-end">
+                              <span>{formatVND(priceWithExtra(row.price))}</span>
+                              <span className="text-xs font-normal text-gray-400 line-through">
+                                {formatVND(row.price)}
+                              </span>
+                            </div>
+                          ) : (
+                            formatVND(row.price)
+                          )}
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
               {extraPerGuest !== 0 && (
                 <div
-                  className={`mt-3 flex items-start justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${
-                    extraPerGuest > 0
-                      ? "border-amber-200 bg-amber-50 text-amber-900"
-                      : "border-emerald-200 bg-emerald-50 text-emerald-900"
-                  }`}
+                  className={`mt-3 flex items-start justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${extraPerGuest > 0
+                    ? "border-amber-200 bg-amber-50 text-amber-900"
+                    : "border-emerald-200 bg-emerald-50 text-emerald-900"
+                    }`}
                 >
                   <span>
                     {extraPerGuest > 0
@@ -991,12 +991,11 @@ export function BookingFormPage({
                       người (Tối đa {guestValidation.maxGuests})
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                        guestValidation.payingGuestsCount >=
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${guestValidation.payingGuestsCount >=
                         guestValidation.minGuests
-                          ? "bg-emerald-50 text-emerald-800 border border-emerald-300"
-                          : "bg-amber-50 text-amber-900 border border-amber-300"
-                      }`}
+                        ? "bg-emerald-50 text-emerald-800 border border-emerald-300"
+                        : "bg-amber-50 text-amber-900 border border-amber-300"
+                        }`}
                     >
                       Vé tính tiền:{" "}
                       <strong>{guestValidation.payingGuestsCount}</strong> / tối
@@ -1011,7 +1010,7 @@ export function BookingFormPage({
                     )}
                     {guestValidation.undeterminedCount > 0 && (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-300">
-                        ⚠️ Chưa đủ ngày sinh:{" "}
+                        Chưa đủ ngày sinh:{" "}
                         <strong>{guestValidation.undeterminedCount}</strong>{" "}
                         người
                       </span>
@@ -1059,7 +1058,7 @@ export function BookingFormPage({
                   <Button
                     type="button"
                     onClick={addPassenger}
-                    className="text-xs h-9 px-3.5 bg-teal-600 hover:bg-teal-700 text-white font-semibold gap-1.5 shadow-2xs"
+                    className="text-xs h-9 px-3.5 bg-[#075985] hover:bg-[#0C4A6E] text-white font-semibold gap-1.5 shadow-2xs"
                   >
                     <Plus className="w-4 h-4" />
                     Thêm khách
@@ -1087,37 +1086,7 @@ export function BookingFormPage({
               </div>
 
               {/* Guest Limit Warnings */}
-              {!guestValidation.isValid && guestValidation.warningMessage && (
-                <div
-                  className={`rounded-xl p-3.5 flex items-start gap-3 text-xs mb-4 animate-in fade-in ${
-                    guestValidation.isAboveMax ||
-                    guestValidation.hasUndetermined
-                      ? "bg-red-50 border border-red-300 text-red-900"
-                      : "bg-amber-50 border border-amber-300 text-amber-900"
-                  }`}
-                >
-                  <AlertTriangle
-                    className={`w-4 h-4 flex-shrink-0 mt-0.5 ${
-                      guestValidation.isAboveMax ||
-                      guestValidation.hasUndetermined
-                        ? "text-red-600"
-                        : "text-amber-600"
-                    }`}
-                  />
-                  <div className="flex-1">
-                    <p className="font-bold text-sm">
-                      {guestValidation.hasUndetermined
-                        ? "Chưa đủ thông tin xác định hạng vé"
-                        : guestValidation.isAboveMax
-                          ? "Vượt quá số lượng khách tối đa"
-                          : "Chưa đạt điều kiện số khách tối thiểu"}
-                    </p>
-                    <p className="mt-1 leading-relaxed font-medium">
-                      {guestValidation.warningMessage}
-                    </p>
-                  </div>
-                </div>
-              )}
+
 
               {/* Batch action & Select all toolbar */}
               <div className="flex flex-wrap items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 mb-4 gap-3">
@@ -1151,11 +1120,10 @@ export function BookingFormPage({
                     size="sm"
                     disabled={selectedPassengerIds.size === 0}
                     onClick={handleDeleteSelected}
-                    className={`text-xs h-8 px-3 gap-1.5 transition-colors ${
-                      selectedPassengerIds.size > 0
-                        ? "border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
-                        : "border-slate-200 text-slate-400"
-                    }`}
+                    className={`text-xs h-8 px-3 gap-1.5 transition-colors ${selectedPassengerIds.size > 0
+                      ? "border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
+                      : "border-slate-200 text-slate-400"
+                      }`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Xóa khách đã chọn
@@ -1353,7 +1321,7 @@ export function BookingFormPage({
                               </span>
                             ) : (
                               <span className="text-xs text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-300 font-medium">
-                                ⚠️ Vui lòng nhập ngày sinh để xác định hạng vé
+                                Vui lòng nhập ngày sinh để xác định hạng vé
                               </span>
                             )}
                             <span className="text-xs text-gray-600 font-medium">
@@ -1374,7 +1342,7 @@ export function BookingFormPage({
                             {ep?.tierStatus === "undetermined" &&
                               p.dateOfBirth && (
                                 <span className="inline-flex items-center gap-1 text-xs bg-rose-50 text-rose-800 font-semibold px-2 py-0.5 rounded border border-rose-300">
-                                  ⚠️ {ep.reason || "Chưa xác định hạng vé"}
+                                  {ep.reason || "Chưa xác định hạng vé"}
                                 </span>
                               )}
                           </div>
@@ -1427,7 +1395,7 @@ export function BookingFormPage({
               <div>
                 {!guestValidation.isValid && guestValidation.warningMessage && (
                   <p className="text-xs text-red-600 font-semibold max-w-xl">
-                    ⚠️ {guestValidation.warningMessage}
+                    {guestValidation.warningMessage}
                   </p>
                 )}
               </div>
@@ -1437,13 +1405,13 @@ export function BookingFormPage({
                   if (!guestValidation.isValid || !isStep2Valid) {
                     toast.warning(
                       guestValidation.warningMessage ||
-                        "Vui lòng kiểm tra lại điều kiện số lượng khách tối thiểu của tour.",
+                      "Vui lòng kiểm tra lại điều kiện số lượng khách tối thiểu của tour.",
                     );
                     return;
                   }
                   setStep(3);
                 }}
-                className="bg-teal-600 hover:bg-teal-700 text-white gap-2 px-8 shadow-2xs font-semibold"
+                className="bg-[#075985] hover:bg-[#0C4A6E] text-white gap-2 px-8 shadow-2xs font-semibold"
               >
                 Tiếp theo
                 <ArrowRight className="w-4 h-4" />
@@ -1480,7 +1448,7 @@ export function BookingFormPage({
                       </span>
                       <span className="flex items-center gap-1 font-semibold text-teal-700 bg-[#E0F2FE] px-2 py-0.5 rounded">
                         <Calendar className="w-3.5 h-3.5" />
-                        Khởi hành: {tourStartDate}
+                        Khởi hành: {formatDepartureDate(tourStartDate)}
                       </span>
                       <span className="flex items-center gap-1">
                         <MapPin className="w-3 h-3" />
@@ -1608,13 +1576,12 @@ export function BookingFormPage({
                             </td>
                             <td className="px-3 py-3 text-gray-700 whitespace-nowrap">{p.gender === "male" ? "Nam" : "Nữ"}</td>
                             <td className="px-3 py-3">
-                              <span className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                                p.ageGroup === "adult"
-                                  ? "bg-teal-50 text-teal-700"
-                                  : p.ageGroup === "child_2_11"
+                              <span className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium ${p.ageGroup === "adult"
+                                ? "bg-teal-50 text-teal-700"
+                                : p.ageGroup === "child_2_11"
                                   ? "bg-sky-50 text-[#075985]"
                                   : "bg-orange-50 text-orange-700"
-                              }`}>
+                                }`}>
                                 {p.ageGroup === "adult" ? "Người lớn" : p.ageGroup === "child_2_11" ? "Trẻ em" : "Em bé"}
                               </span>
                             </td>
@@ -1708,24 +1675,31 @@ export function BookingFormPage({
                         );
                         type TimelineAct =
                           | {
-                              kind: "location";
-                              key: string;
-                              time: string;
-                              name: string;
-                              customName?: string;
-                            }
+                            kind: "location";
+                            key: string;
+                            time: string;
+                            name: string;
+                            customName?: string;
+                          }
                           | {
-                              kind: "meal";
-                              key: string;
-                              time: string;
-                              label: string;
-                              name: string;
-                              defaultName: string;
-                              customized: boolean;
-                            };
+                            kind: "meal";
+                            key: string;
+                            time: string;
+                            label: string;
+                            name: string;
+                            defaultName: string;
+                            customized: boolean;
+                          }
+                          | {
+                            kind: "schedule";
+                            key: string;
+                            time: string;
+                            text: string;
+                          };
 
                         const activities: TimelineAct[] = [];
                         (day.locations || []).forEach((loc, lIdx) => {
+                          if (isOperationalLocation(loc.name)) return;
                           const matched =
                             dayLocChanges.find(
                               (lc) =>
@@ -1734,7 +1708,7 @@ export function BookingFormPage({
                                   lc.originalLocationName === loc.name),
                             ) ||
                             (dayLocChanges.length === 1 &&
-                            (day.locations?.length || 0) === 1
+                              (day.locations?.length || 0) === 1
                               ? dayLocChanges[0]
                               : undefined);
                           activities.push({
@@ -1777,6 +1751,9 @@ export function BookingFormPage({
                             customized: !!mealChange,
                           });
                         });
+                        scheduleStepsForDay(day).forEach((step, index) => {
+                          activities.push({ kind: "schedule", key: `schedule-${index}`, time: step.time, text: step.text });
+                        });
                         activities.sort(
                           (a, b) => parseMinutes(a.time) - parseMinutes(b.time),
                         );
@@ -1802,9 +1779,9 @@ export function BookingFormPage({
                               )}
                             </div>
 
-                            {day.description && (
-                              <div className="bg-[#F8FAFC] border border-slate-200 rounded-xl p-3 text-xs text-slate-600 leading-relaxed">
-                                {day.description}
+                            {descriptionWithoutSchedule(day) && (
+                              <div className="bg-[#F8FAFC] border border-slate-200 rounded-xl p-3 text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                                {descriptionWithoutSchedule(day)}
                               </div>
                             )}
 
@@ -1813,12 +1790,27 @@ export function BookingFormPage({
                                 <div className="absolute left-[95px] top-4 bottom-4 w-0.5 bg-gray-200" />
                                 <div className="space-y-3">
                                   {activities.map((act) => {
+                                    if (act.kind === "schedule") {
+                                      return (
+                                        <div key={act.key} className="relative flex items-start gap-2.5">
+                                          <div className="w-[72px] flex-shrink-0 text-right pr-1 pt-2">
+                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-bold font-mono bg-slate-50 text-slate-700 border border-slate-200">
+                                              <Clock className="w-3 h-3" />{act.time}
+                                            </span>
+                                          </div>
+                                          <div className="relative z-10 flex-shrink-0 mt-2 w-7 h-7 rounded-full bg-white border-2 border-slate-300 text-slate-600 flex items-center justify-center">
+                                            <Clock className="w-3.5 h-3.5" />
+                                          </div>
+                                          <div className="flex-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs sm:text-sm text-slate-800">{act.text}</div>
+                                        </div>
+                                      );
+                                    }
                                     if (act.kind === "location") {
                                       const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
                                         (act.customName || act.name) +
-                                          (day.destinationCity
-                                            ? " " + day.destinationCity
-                                            : ""),
+                                        (day.destinationCity
+                                          ? " " + day.destinationCity
+                                          : ""),
                                       )}`;
                                       return (
                                         <div
@@ -1832,20 +1824,18 @@ export function BookingFormPage({
                                             </span>
                                           </div>
                                           <div
-                                            className={`relative z-10 flex-shrink-0 mt-2 w-7 h-7 rounded-full flex items-center justify-center border-2 ${
-                                              act.customName
-                                                ? "bg-amber-400 border-amber-400 text-white"
-                                                : "bg-white border-blue-400 text-blue-500"
-                                            }`}
+                                            className={`relative z-10 flex-shrink-0 mt-2 w-7 h-7 rounded-full flex items-center justify-center border-2 ${act.customName
+                                              ? "bg-amber-400 border-amber-400 text-white"
+                                              : "bg-white border-blue-400 text-blue-500"
+                                              }`}
                                           >
                                             <MapPin className="w-3.5 h-3.5" />
                                           </div>
                                           <div
-                                            className={`flex-1 rounded-xl border p-3 ${
-                                              act.customName
-                                                ? "border-amber-200 bg-amber-50"
-                                                : "border-gray-200 bg-white"
-                                            }`}
+                                            className={`flex-1 rounded-xl border p-3 ${act.customName
+                                              ? "border-amber-200 bg-amber-50"
+                                              : "border-gray-200 bg-white"
+                                              }`}
                                           >
                                             <div className="flex flex-wrap items-center justify-between gap-2">
                                               <div className="space-y-0.5">
@@ -1902,11 +1892,10 @@ export function BookingFormPage({
                                           <Utensils className="w-3.5 h-3.5" />
                                         </div>
                                         <div
-                                          className={`flex-1 rounded-xl border p-3 ${
-                                            act.customized
-                                              ? "border-amber-200 bg-amber-50/70"
-                                              : "border-gray-200 bg-[#F8FAFC]"
-                                          }`}
+                                          className={`flex-1 rounded-xl border p-3 ${act.customized
+                                            ? "border-amber-200 bg-amber-50/70"
+                                            : "border-gray-200 bg-[#F8FAFC]"
+                                            }`}
                                         >
                                           <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div className="flex items-center gap-2.5">
@@ -2140,7 +2129,7 @@ export function BookingFormPage({
                   submitting || !isStep2Valid || !guestValidation.isValid
                 }
                 onClick={handleConfirm}
-                className="bg-teal-600 hover:bg-teal-700 text-white gap-2 px-8 shadow-sm text-sm font-bold disabled:opacity-50"
+                className="bg-[#075985] hover:bg-[#0C4A6E] text-white gap-2 px-8 shadow-sm text-sm font-bold disabled:opacity-50"
               >
                 Gửi yêu cầu đặt tour
                 <ArrowRight className="w-4 h-4" />
@@ -2218,7 +2207,7 @@ export function BookingFormPage({
                 onClick={() =>
                   onViewMyBookings ? onViewMyBookings() : onBack()
                 }
-                className="bg-teal-600 hover:bg-teal-700 text-white gap-2 font-medium"
+                className="bg-[#075985] hover:bg-[#0C4A6E] text-white gap-2 font-medium"
               >
                 <FileText className="w-4 h-4" />
                 Xem tour đã đặt của tôi

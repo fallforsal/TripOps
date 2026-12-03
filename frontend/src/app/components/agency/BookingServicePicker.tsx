@@ -97,8 +97,17 @@ export function BookingServicePicker({ kind, value, onChange, platformOnly = fal
             </span>
           </button>) : privateCandidates.map(s => <button key={s.id} type="button" role="option" aria-selected={s.id === value?.agencySupplierId}
             onClick={() => choose({ agencySupplierId: s.id, name: s.name, stars: s.starRating ?? undefined, supplier: { address: s.address ?? undefined, contactPhone: s.contactPhone ?? undefined, referencePrice: s.referencePrice ?? undefined } })}
-            className="block w-full border-b border-slate-100 px-3 py-2 text-left last:border-0 hover:bg-violet-50">
-            <span className="block truncate font-semibold">{s.name}</span><span className="block truncate text-[11px] text-slate-500">{s.address || s.area}</span>
+            className="flex w-full items-start gap-2 border-b border-slate-100 px-3 py-2 text-left last:border-0 hover:bg-violet-50">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold text-slate-800">{s.name}{s.starRating ? ` · ${s.starRating} sao` : ""}</span>
+              <span className="block truncate text-[11px] text-slate-500">{s.address || s.area}</span>
+            </span>
+            {s.referencePrice != null && s.referencePrice > 0 && (
+              <span className="shrink-0 whitespace-nowrap text-right font-semibold text-violet-800">
+                {s.referencePrice.toLocaleString("vi-VN")}đ
+                <span className="block text-[10px] font-normal text-slate-500">{kind === "hotel" ? "/ đêm" : "/ suất"}</span>
+              </span>
+            )}
           </button>)}
           {((source === "platform" && !candidates.length) || (source === "directory" && !privateCandidates.length)) && <p className="p-3 text-slate-500">Không có dịch vụ phù hợp.</p>}
         </div>
