@@ -5333,15 +5333,6 @@ export function TourFormPage(props: TourFormPageProps) {
                                     <Plus className="w-3 h-3" />Điểm tham quan
                                   </button>
 
-                                  <button
-                                    type="button"
-                                    disabled={isDayLocked}
-                                    onClick={() => addScheduleEventToDay(dIdx)}
-                                    className="px-2.5 py-1 text-xs rounded-lg border border-[#075985]/30 bg-[#F0F9FF] text-[#075985] hover:bg-[#E0F2FE] font-medium transition-colors flex items-center gap-1 shadow-2xs disabled:opacity-50"
-                                  >
-                                    <Plus className="w-3 h-3" />Mốc lịch trình
-                                  </button>
-
                                   {/* + Bữa sáng (Disable nếu đã có) */}
                                   <button
                                     type="button"
