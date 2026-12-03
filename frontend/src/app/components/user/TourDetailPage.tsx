@@ -62,7 +62,7 @@ import { ServiceBlogDetailModal } from "@/app/components/service/ServiceBlogDeta
 import { getProvinceName } from "@/app/data/vietnamProvinces";
 import { mealAddress } from "@/app/lib/tourServiceAddress";
 import { contractSampleUrl } from "@/app/services/contractTemplate";
-import { isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
+import { descriptionWithoutSchedule, isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
 
 export interface TourDetailCustomData {
   customHotelChanges?: CustomHotelChange[];
@@ -223,9 +223,9 @@ function ProgramTab({ tour, services }: { tour: Tour; services: Service[] }) {
 
                 {isOpen && (
                   <div className="px-4 py-4 space-y-4">
-                    {day.description && scheduleStepsForDay(day).length === 0 && (
+                    {descriptionWithoutSchedule(day) && (
                       <p className="text-gray-700 leading-relaxed whitespace-pre-line text-xs sm:text-sm bg-[#F0F9FF] p-3 rounded-xl border border-blue-100">
-                        {day.description}
+                        {descriptionWithoutSchedule(day)}
                       </p>
                     )}
 
@@ -1560,9 +1560,9 @@ function CustomTab({
 
               {/* Day description & Sightseeing locations */}
               <div className="px-4 py-3.5 space-y-3 bg-white">
-                {day.description && scheduleStepsForDay(day).length === 0 && (
+                {descriptionWithoutSchedule(day) && (
                   <p className="text-xs text-gray-600 leading-relaxed whitespace-pre-line bg-gray-50 p-2.5 rounded-lg border border-gray-100">
-                    {day.description}
+                    {descriptionWithoutSchedule(day)}
                   </p>
                 )}
 

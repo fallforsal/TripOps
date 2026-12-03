@@ -20,7 +20,7 @@ export {
 } from "@/app/utils/guestValidation";
 import * as XLSX from "xlsx";
 import { isValidPassengerPhone, phoneFromSpreadsheet } from "@/app/lib/passengerPhone";
-import { isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
+import { descriptionWithoutSchedule, isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
 import {
   Tour,
   BookingPassenger,
@@ -1778,9 +1778,9 @@ export function BookingFormPage({
                               )}
                             </div>
 
-                            {day.description && scheduleStepsForDay(day).length === 0 && (
+                            {descriptionWithoutSchedule(day) && (
                               <div className="bg-[#F8FAFC] border border-slate-200 rounded-xl p-3 text-xs text-slate-600 leading-relaxed whitespace-pre-line">
-                                {day.description}
+                                {descriptionWithoutSchedule(day)}
                               </div>
                             )}
 
