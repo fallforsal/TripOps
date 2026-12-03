@@ -33,3 +33,13 @@ export function scheduleStepsForDay(day: DailyItinerary): ScheduleStep[] {
       text.toLocaleLowerCase("vi-VN").includes(location.name.toLocaleLowerCase("vi-VN")));
   });
 }
+
+/** Mô tả ngày đã bỏ các dòng "HH:MM — ..." (các dòng này đã hiện trong timeline theo giờ). */
+export function descriptionWithoutSchedule(day: DailyItinerary): string {
+  return (day.description || "")
+    .split(/\r?\n/)
+    .filter((line) => !/^\d{2}:\d{2}\s*[—–-]\s*.+$/.test(line.trim()))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
