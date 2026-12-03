@@ -107,6 +107,7 @@ function formatVND(n: number) {
 
 // -------- Program Tab --------
 function ProgramTab({ tour, services }: { tour: Tour; services: Service[] }) {
+  const isMultiAgency = Boolean(tour.isCoHosted || (tour.coHosts && tour.coHosts.length > 1));
   const ownerLogo = (id?: string, name?: string) => {
     const owner = tour.coHosts?.find(h => h.companyId === (id || tour.companyId));
     return <AgencyLogo name={owner?.companyName || name || tour.companyName} logo={owner?.companyLogo || ((!id || id === tour.companyId) ? tour.companyLogo : undefined)} />;
@@ -323,7 +324,9 @@ function ProgramTab({ tour, services }: { tour: Tour; services: Service[] }) {
                                           Bản đồ
                                         </a>
                                       </div>
-                                      <div className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500">Tạo bởi: {ownerLogo(loc.createdByCompanyId, loc.createdByCompanyName)}</div>
+                                      {isMultiAgency && (
+                                        <div className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500">Tạo bởi: {ownerLogo(loc.createdByCompanyId, loc.createdByCompanyName)}</div>
+                                      )}
                                     </div>
                                   </div>
                                 );
@@ -414,7 +417,9 @@ function ProgramTab({ tour, services }: { tour: Tour; services: Service[] }) {
                                         <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
                                         <span>{address || "Chưa cập nhật địa chỉ"}</span>
                                       </p>
-                                      <div className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500">Tạo bởi: {ownerLogo(meal.createdByCompanyId, meal.createdByCompanyName)}</div>
+                                      {isMultiAgency && (
+                                        <div className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500">Tạo bởi: {ownerLogo(meal.createdByCompanyId, meal.createdByCompanyName)}</div>
+                                      )}
                                     </div>
                                   </div>
                                 );
