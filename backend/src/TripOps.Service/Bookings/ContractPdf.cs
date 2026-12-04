@@ -79,8 +79,6 @@ public static class ContractPdf
                     ("Mã đặt chỗ", d.BookingCode),
                     ("Thời gian tạo đơn", d.BookedAtVietnam is { } booked ? DateTimeText(booked) : null),
                     ("Thời gian lập hợp đồng (Bên A duyệt đơn)", DateTimeText(d.IssuedAtVietnam))]);
-                col.Item().Text("Căn cứ Bộ luật Dân sự 2015, Luật Du lịch 2017 (Điều 39 về hợp đồng lữ hành), Luật Bảo vệ quyền lợi người tiêu dùng 2023 " +
-                    "và Luật Giao dịch điện tử 2023, các bên thống nhất ký hợp đồng thông qua nền tảng TripOps với các điều khoản sau.").Italic();
 
                 Section(col, "CÁC BÊN");
                 col.Item().Text("Bên A – Doanh nghiệp lữ hành chủ trì tour").Bold();
@@ -174,7 +172,7 @@ public static class ContractPdf
                     closing.Item().PaddingTop(16).Row(row =>
                     {
                         row.Spacing(10);
-                        row.RelativeItem().Column(a => Signer(a, "ĐẠI DIỆN BÊN A", "(Đã xác nhận điện tử khi duyệt đơn trên TripOps)", d.AgencyName));
+                        row.RelativeItem().Column(a => Signer(a, "ĐẠI DIỆN BÊN A", $"(Đã xác nhận điện tử lúc {DateTimeText(d.IssuedAtVietnam)} bởi {d.AgencyName})", d.AgencyName));
                         if (d.CoHosts.Count > 0)
                             row.RelativeItem().Column(c =>
                             {
