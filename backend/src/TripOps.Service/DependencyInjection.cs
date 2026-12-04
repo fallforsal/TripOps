@@ -42,6 +42,8 @@ public static class DependencyInjection
         services.TryAddSingleton<Notifications.EmailSender>();
         services.AddScoped<Contracts.ContractTemplateService>();
         services.AddScoped<Bookings.BookingService>();
+        // Tự hủy đơn đã duyệt quá hạn thanh toán mà khách chưa trả đồng nào (quét mỗi 5 phút).
+        services.AddHostedService<Bookings.BookingOverdueWorker>();
         // Quyết toán cho Agency. Tác vụ chạy ngầm chỉ chuyển tiền khi Settlement:AutoPayoutEnabled = true.
         services.AddSingleton(sp => Settlements.SettlementOptions.From(sp.GetRequiredService<IConfiguration>()));
         services.AddScoped<Settlements.AgencySettlementService>();

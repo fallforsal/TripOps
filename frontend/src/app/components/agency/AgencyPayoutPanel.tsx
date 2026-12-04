@@ -10,11 +10,13 @@ import { formatVietnamDateTime } from "@/app/services/payos";
 import {
   formatVND,
   getAgencyPayoutAccount,
+  getAgencyPlatformFee,
   listAgencySettlements,
   saveAgencyPayoutAccount,
   SETTLEMENT_STATUS_LABEL,
   SETTLEMENT_STATUS_STYLE,
   type AgencyPayoutAccountDto,
+  type PlatformFeeDto,
   type SettlementDto,
   settlementAmountNote,
 } from "@/app/services/settlements";
@@ -36,6 +38,11 @@ export function AgencyPayoutPanel() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [platformFee, setPlatformFee] = useState<PlatformFeeDto | null>(null);
+
+  useEffect(() => {
+    getAgencyPlatformFee().then(setPlatformFee).catch(() => setPlatformFee(null));
+  }, []);
 
   useEffect(() => {
     Promise.all([getAgencyPayoutAccount(), listAgencySettlements().catch(() => [] as SettlementDto[])])
@@ -129,6 +136,15 @@ export function AgencyPayoutPanel() {
         <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
           <Banknote className="w-5 h-5 text-emerald-600" /> Tiền nhận từ tour
         </h2>
+        {platformFee !== null && (
+          <p className="text-xs text-slate-600 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+            Phí sàn hiện hành: <strong>{platformFee.commissionPercent.toLocaleString("vi-VN")}%</strong>, chốt cho mỗi đơn tại lúc bạn duyệt đơn.
+            {platformFee.upcomingPercent != null && platformFee.upcomingFrom && (
+              <> Từ <strong>{formatVietnamDateTime(platformFee.upcomingFrom)}</strong> đổi thành{" "}
+                <strong className="text-amber-700">{platformFee.upcomingPercent.toLocaleString("vi-VN")}%</strong> cho đơn duyệt sau thời điểm đó.</>
+            )}
+          </p>
+        )}
         <div role="tablist" aria-label="Trạng thái tiền quyết toán" className="flex flex-wrap gap-1">
           {settlementTabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={statusFilter === tab.id} onClick={() => setStatusFilter(tab.id)} className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${statusFilter === tab.id ? "bg-[#075985] text-white" : "text-slate-600 hover:bg-slate-50"}`}>
             {tab.label} <span className="ml-1 opacity-80">({items.filter(item => tab.id === "all" || item.status === tab.id).length})</span>
