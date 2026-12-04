@@ -38,6 +38,7 @@ public sealed partial class BookingService
         if (booking.Status is not (BookingStatus.Confirmed or BookingStatus.Paid))
             throw new BookingException(409, "Chỉ ký hợp đồng cho đơn đã được duyệt và chưa khởi hành.");
         var now = UtcNow;
+        EnsureNotOverdue(booking, now);
         var contract = EnsureContract(booking, now);
         EnsureWebSignable(contract);
         await Repo.SaveChangesAsync(ct); // hợp đồng mới (nếu có) cần Id trước khi gắn phiên ký
@@ -214,7 +215,16 @@ public sealed partial class BookingService
             throw new BookingException(409, "Hợp đồng đã có phiên bản mới. Vui lòng tạo mã QR mới để ký đúng phiên bản.");
         if (contract.Booking.Status is not (BookingStatus.Confirmed or BookingStatus.Paid))
             throw new BookingException(409, "Đơn không còn ở trạng thái ký hợp đồng.");
+        EnsureNotOverdue(contract.Booking, now);
         EnsureWebSignable(contract);
+    }
+
+    /// <summary>Đơn đã quá hạn một đợt thanh toán mà chưa trả đủ thì không cho ký hợp đồng nữa.</summary>
+    private void EnsureNotOverdue(Booking booking, DateTime now)
+    {
+        if (OverdueStage(booking, now) is { } overdue)
+            throw new BookingException(409,
+                $"Đơn đã quá hạn {StageName(booking, overdue)} ({VietnamText(Deadline(overdue)!.Value)}), không thể ký hợp đồng nữa. Vui lòng liên hệ công ty lữ hành.");
     }
 
     private SignSessionDto SessionDto(Booking booking, BookingContract contract, ContractSignSession session, string? developmentOtp)

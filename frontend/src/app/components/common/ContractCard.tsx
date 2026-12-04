@@ -32,17 +32,19 @@ interface ContractCardProps {
   onStartWebSign?: () => Promise<SignSessionStartDto | null>;
   /** Khách: hỏi lại trạng thái hợp đồng trong lúc chờ ký trên điện thoại. */
   onRefresh?: () => Promise<ContractDto | null>;
+  /** Lý do không cho ký (vd. đơn đã quá hạn thanh toán); có giá trị thì ẩn nút ký. */
+  signBlockedReason?: string | null;
 }
 
 /** Hợp đồng lữ hành của đơn: tải PDF và ký trực tuyến bằng QR + OTP (khách). */
-export function ContractCard({ bookingId, contract: c, onStartWebSign, onRefresh }: ContractCardProps) {
+export function ContractCard({ bookingId, contract: c, onStartWebSign, onRefresh, signBlockedReason }: ContractCardProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [signSession, setSignSession] = useState<SignSessionStartDto | null>(null);
   const webSigned = c.status === "Signed" && c.signMethod === "web";
   const status = webSigned ? WEB_SIGNED : STATUS[c.status] ?? STATUS.AwaitingSignature;
   const canSign = c.status !== "Verified" && !webSigned;
-  const canWebSign = Boolean(onStartWebSign) && canSign;
+  const canWebSign = Boolean(onStartWebSign) && canSign && !signBlockedReason;
   const signUrl = useMemo(() => (signSession ? signPageUrl(signSession.token) : ""), [signSession]);
   const qrImage = useMemo(() => (signUrl ? qrSvgDataUrl(signUrl) : ""), [signUrl]);
 
@@ -89,6 +91,9 @@ export function ContractCard({ bookingId, contract: c, onStartWebSign, onRefresh
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-amber-900 leading-relaxed">
           Bấm “Ký trực tuyến”, quét mã QR bằng điện thoại, ký tên và nhập mã OTP gửi về email. Ký xong mở thanh toán ngay.
         </div>
+      )}
+      {canSign && signBlockedReason && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-rose-800 leading-relaxed">{signBlockedReason}</div>
       )}
       {c.signedAt && (
         <p className="text-gray-500">

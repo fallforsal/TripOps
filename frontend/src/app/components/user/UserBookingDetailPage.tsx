@@ -248,6 +248,11 @@ export function UserBookingDetailPage({
   const stageLabel = (pr: PaymentRequest) =>
     pr.stage === "deposit" ? "Đợt 1 · Đặt cọc" : pr.stage === "balance" ? "Đợt 2 · Phần còn lại"
       : pr.stage === "full" ? "Thanh toán toàn bộ · Tour sát ngày" : pr.stage === "surcharge" ? "Phụ thu phát sinh" : "Đợt thanh toán";
+  // Quá hạn một đợt thu mà chưa trả đủ: không cho ký hợp đồng nữa (backend cũng chặn).
+  const overdueRequest = booking.paymentRequests?.find((pr) => pr.status === "overdue" && pr.amount > 0);
+  const contractSignBlockedReason = overdueRequest
+    ? `Đơn đã quá hạn ${stageLabel(overdueRequest)} (${deadlineText(overdueRequest)}), không thể ký hợp đồng nữa. Vui lòng liên hệ công ty lữ hành.`
+    : null;
   const canPayRequest = (pr: PaymentRequest) =>
     // Quá hạn: không cho thanh toán khoản thu đã hết hạn (backend cũng chặn).
     // Đợt 1 trước; Đợt 2 chỉ "pending" (mở thu) khi đã đủ cọc — backend quyết định trạng thái.
@@ -1665,6 +1670,7 @@ export function UserBookingDetailPage({
                   contract={booking.travelContract}
                   onStartWebSign={onStartWebSign ? () => onStartWebSign(booking.id) : undefined}
                   onRefresh={onRefreshContract ? () => onRefreshContract(booking.id) : undefined}
+                  signBlockedReason={contractSignBlockedReason}
                 />
               )}
 
