@@ -24,7 +24,7 @@ namespace TripOps.Service.Settlements;
 //    VD: tour 6.000.000đ, khách hủy chịu phí 25% → hoàn khách 4.500.000đ, giữ 1.500.000đ → sàn 150.000đ, Agency 1.350.000đ.
 //    Agency tự hủy tour thì hoàn khách 100% nên không có khoản nào.
 public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGateway payouts, PaymentClock clock,
-    SettlementOptions options, ILogger<AgencySettlementService> logger)
+    SettlementOptions options, ILogger<AgencySettlementService> logger, Notifications.EmailSender? email = null)
 {
     public const string MethodPayOs = "PAYOS";
     public const string MethodManual = "MANUAL";
@@ -178,6 +178,7 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
         account.UpdatedAt = now;
 
         var previousPercent = await FeePercentAt(now, ct);
+        IReadOnlyList<(string Email, string Name)> recipients = [];
         if (percent != previousPercent)
         {
             db.SystemCommissionConfigs.Add(new SystemCommissionConfig
@@ -185,9 +186,10 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
                 Percentage = percent, IsActive = true, AppliedFrom = now, CreatedBy = adminId, CreatedAt = now,
                 Note = "Admin cập nhật phí sàn ở trang STK Sàn."
             });
-            await NotifyAgenciesOfFeeChange(previousPercent, percent, now, ct);
+            recipients = await NotifyAgenciesOfFeeChange(previousPercent, percent, now, ct);
         }
         await db.SaveChangesAsync(ct);
+        EmailAgenciesOfFeeChange(recipients, previousPercent, percent, now);
         return Platform(account, percent);
     }
 
@@ -208,22 +210,61 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
                 Percentage = percent, IsActive = true, AppliedFrom = now, CreatedBy = adminId, CreatedAt = now,
                 Note = "Admin cập nhật phí sàn ở trang Quyết toán Agency."
             });
-            await NotifyAgenciesOfFeeChange(previousPercent, percent, now, ct);
+            var recipients = await NotifyAgenciesOfFeeChange(previousPercent, percent, now, ct);
             await db.SaveChangesAsync(ct);
+            EmailAgenciesOfFeeChange(recipients, previousPercent, percent, now);
         }
         return new(percent);
     }
 
-    /// <summary>Báo mọi tài khoản Agency đang hoạt động khi phí sàn đổi (người gọi tự SaveChanges).</summary>
-    private async Task NotifyAgenciesOfFeeChange(decimal from, decimal to, DateTime appliedFrom, CancellationToken ct)
+    /// <summary>
+    /// Báo trong hệ thống cho mọi tài khoản Agency đang hoạt động khi phí sàn đổi (người gọi tự SaveChanges).
+    /// Trả danh sách email (tên cơ sở kinh doanh nếu có) để gửi thư sau khi lưu.
+    /// </summary>
+    private async Task<IReadOnlyList<(string Email, string Name)>> NotifyAgenciesOfFeeChange(decimal from, decimal to, DateTime appliedFrom, CancellationToken ct)
     {
         var agencies = await db.Users.AsNoTracking()
             .Where(u => u.Role == UserRole.TravelAgency && u.Status == UserStatus.Active)
-            .Select(u => u.Id).ToListAsync(ct);
+            .Select(u => new { u.Id, u.Email, u.Name, Business = u.BusinessProfile != null ? u.BusinessProfile.BusinessName : null })
+            .ToListAsync(ct);
         var message = $"Phí sàn TripOps đổi từ {from.ToString("0.##", Vietnamese)}% thành {to.ToString("0.##", Vietnamese)}%, " +
                       $"áp dụng cho đơn được duyệt từ {VietnamText(appliedFrom)}. Đơn đã duyệt trước đó giữ mức phí cũ.";
-        foreach (var agencyId in agencies)
-            db.WorkflowNotifications.Add(new WorkflowNotification { UserId = agencyId, Message = message });
+        foreach (var agency in agencies)
+            db.WorkflowNotifications.Add(new WorkflowNotification { UserId = agency.Id, Message = message });
+        return agencies.Where(a => !string.IsNullOrWhiteSpace(a.Email))
+            .Select(a => (a.Email, string.IsNullOrWhiteSpace(a.Business) ? a.Name : a.Business!)).ToList();
+    }
+
+    /// <summary>
+    /// Gửi email báo đổi phí sàn cho từng Agency, chạy nền sau khi đã lưu để Admin không phải chờ.
+    /// Chưa cấu hình SMTP thì bỏ qua (Agency vẫn có thông báo trong hệ thống); gửi lỗi một địa chỉ chỉ ghi log.
+    /// </summary>
+    private void EmailAgenciesOfFeeChange(IReadOnlyList<(string Email, string Name)> recipients, decimal from, decimal to, DateTime appliedFrom)
+    {
+        if (email is not { IsConfigured: true } sender || recipients.Count == 0) return;
+        var fromText = from.ToString("0.##", Vietnamese);
+        var toText = to.ToString("0.##", Vietnamese);
+        var when = VietnamText(appliedFrom);
+        _ = Task.Run(async () =>
+        {
+            foreach (var (address, name) in recipients)
+            {
+                try
+                {
+                    await sender.Send(address, $"TripOps: phí sàn thay đổi từ {fromText}% thành {toText}%",
+                        $"<p>Kính gửi {System.Net.WebUtility.HtmlEncode(name)},</p>" +
+                        $"<p>TripOps thông báo phí sàn đổi từ <b>{fromText}%</b> thành <b>{toText}%</b>, " +
+                        $"áp dụng cho các đơn đặt tour được duyệt từ <b>{when}</b>.</p>" +
+                        "<p>Các đơn đã duyệt trước thời điểm này giữ nguyên mức phí cũ khi quyết toán. " +
+                        "Mức phí hiện hành luôn hiển thị ở trang <b>Thu chi &amp; Hoàn tiền</b> của tài khoản Agency.</p>" +
+                        "<p>Trân trọng,<br/>TripOps</p>", CancellationToken.None);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning(exception, "Could not email the platform fee change to {Email}.", address);
+                }
+            }
+        });
     }
 
     private async Task<SystemBankAccount?> CurrentPlatformAccount(CancellationToken ct, bool tracked)
