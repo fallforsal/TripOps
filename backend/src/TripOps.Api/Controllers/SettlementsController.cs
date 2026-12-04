@@ -98,12 +98,12 @@ public sealed class AdminPlatformFeeController(AgencySettlementService settlemen
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
     [HttpGet]
-    [EndpointSummary("Get the platform fee percent applied to bookings approved from now on")]
+    [EndpointSummary("Get the current platform fee percent and any scheduled change")]
     [ProducesResponseType<PlatformFeeDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken ct) => Ok(await settlements.GetPlatformFee(ct));
 
     [HttpPut]
-    [EndpointSummary("Change the platform fee percent; applies to bookings approved from now on and notifies agencies")]
+    [EndpointSummary("Schedule a platform fee change effective in 3 days for newly approved bookings; notifies agencies")]
     [ProducesResponseType<PlatformFeeDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> Save(PlatformFeeInput request, CancellationToken ct) =>
@@ -137,7 +137,7 @@ public sealed class AgencySettlementsController(AgencySettlementService settleme
     public async Task<IActionResult> List(CancellationToken ct) => Ok(await settlements.AgencySettlements(Actor, ct));
 
     [HttpGet("platform-fee")]
-    [EndpointSummary("Get the platform fee percent applied to bookings approved from now on")]
+    [EndpointSummary("Get the current platform fee percent and any scheduled change")]
     [ProducesResponseType<PlatformFeeDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> PlatformFee(CancellationToken ct) => Ok(await settlements.GetPlatformFee(ct));
 }

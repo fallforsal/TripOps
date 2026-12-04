@@ -90,6 +90,7 @@ export function AdminSettlementManagement() {
   const [formError, setFormError] = useState("");
   // Phí sàn (%) cho các đơn được duyệt từ lúc lưu. Trước đây nằm ở trang STK Sàn (đã ẩn).
   const [feePercent, setFeePercent] = useState<number | null>(null);
+  const [upcomingFee, setUpcomingFee] = useState<{ percent: number; from: string } | null>(null);
   const [feeInput, setFeeInput] = useState("");
   const [savingFee, setSavingFee] = useState(false);
 
@@ -115,7 +116,8 @@ export function AdminSettlementManagement() {
       .then((fee) => {
         if (!alive) return;
         setFeePercent(fee.commissionPercent);
-        setFeeInput(String(fee.commissionPercent));
+        setUpcomingFee(fee.upcomingPercent != null && fee.upcomingFrom ? { percent: fee.upcomingPercent, from: fee.upcomingFrom } : null);
+        setFeeInput(String(fee.upcomingPercent ?? fee.commissionPercent));
       })
       .catch((err) => alive && toast.error(errorText(err, "Không tải được phí sàn.")));
     return () => {
@@ -131,11 +133,18 @@ export function AdminSettlementManagement() {
     setSavingFee(true);
     try {
       const saved = await savePlatformFee(feeValue);
+      const next = saved.upcomingPercent != null && saved.upcomingFrom ? { percent: saved.upcomingPercent, from: saved.upcomingFrom } : null;
       setFeePercent(saved.commissionPercent);
-      setFeeInput(String(saved.commissionPercent));
-      toast.success(`Đã lưu phí sàn ${saved.commissionPercent}%.`, {
-        description: "Áp dụng cho các đơn được duyệt từ bây giờ; đơn đã duyệt giữ mức phí cũ. Đã gửi thông báo cho các Agency.",
-      });
+      setUpcomingFee(next);
+      setFeeInput(String(next?.percent ?? saved.commissionPercent));
+      if (next)
+        toast.success(`Phí sàn ${next.percent}% sẽ áp dụng từ ${formatVietnamDateTime(next.from)}.`, {
+          description: `Đơn duyệt trước thời điểm đó giữ mức ${saved.commissionPercent}%. Đã gửi thông báo và email cho các Agency.`,
+        });
+      else
+        toast.success(`Đã hủy lịch đổi phí sàn, giữ nguyên ${saved.commissionPercent}%.`, {
+          description: "Đã gửi thông báo và email cho các Agency.",
+        });
     } catch (err) {
       toast.error(errorText(err, "Không lưu được phí sàn."));
     } finally {
@@ -297,7 +306,11 @@ export function AdminSettlementManagement() {
           <h2 className="text-sm font-bold text-gray-900">Phí sàn</h2>
           <p className="text-xs text-gray-500">
             Đang áp dụng: <strong className="text-gray-900">{feePercent == null ? "…" : `${feePercent}%`}</strong>.
+            {upcomingFee && (
+              <> Sắp áp dụng: <strong className="text-amber-700">{upcomingFee.percent}%</strong> từ {formatVietnamDateTime(upcomingFee.from)}.</>
+            )}
           </p>
+          <p className="text-[11px] text-gray-400">Mức mới có hiệu lực sau 3 ngày và tự báo cho các Agency. Nhập lại mức đang áp dụng để hủy lịch đổi.</p>
         </div>
         <div className="flex items-end gap-2">
           <div className="space-y-1">
@@ -318,7 +331,7 @@ export function AdminSettlementManagement() {
           </div>
           <Button
             onClick={() => void saveFee()}
-            disabled={savingFee || !feeValid || feeValue === feePercent}
+            disabled={savingFee || !feeValid || feeValue === (upcomingFee?.percent ?? feePercent)}
             className="h-9 gap-1.5 text-xs bg-[#075985] hover:bg-[#0C4A6E] text-white"
           >
             {savingFee ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}

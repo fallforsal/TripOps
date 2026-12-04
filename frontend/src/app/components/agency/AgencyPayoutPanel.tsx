@@ -16,6 +16,7 @@ import {
   SETTLEMENT_STATUS_LABEL,
   SETTLEMENT_STATUS_STYLE,
   type AgencyPayoutAccountDto,
+  type PlatformFeeDto,
   type SettlementDto,
   settlementAmountNote,
 } from "@/app/services/settlements";
@@ -37,10 +38,10 @@ export function AgencyPayoutPanel() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  const [platformFee, setPlatformFee] = useState<number | null>(null);
+  const [platformFee, setPlatformFee] = useState<PlatformFeeDto | null>(null);
 
   useEffect(() => {
-    getAgencyPlatformFee().then((fee) => setPlatformFee(fee.commissionPercent)).catch(() => setPlatformFee(null));
+    getAgencyPlatformFee().then(setPlatformFee).catch(() => setPlatformFee(null));
   }, []);
 
   useEffect(() => {
@@ -137,8 +138,11 @@ export function AgencyPayoutPanel() {
         </h2>
         {platformFee !== null && (
           <p className="text-xs text-slate-600 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-            Phí sàn hiện hành: <strong>{platformFee.toLocaleString("vi-VN")}%</strong>, trừ vào tiền quyết toán của đơn được duyệt từ bây giờ.
-            Đơn đã duyệt giữ mức phí tại lúc duyệt.
+            Phí sàn hiện hành: <strong>{platformFee.commissionPercent.toLocaleString("vi-VN")}%</strong>, chốt cho mỗi đơn tại lúc bạn duyệt đơn.
+            {platformFee.upcomingPercent != null && platformFee.upcomingFrom && (
+              <> Từ <strong>{formatVietnamDateTime(platformFee.upcomingFrom)}</strong> đổi thành{" "}
+                <strong className="text-amber-700">{platformFee.upcomingPercent.toLocaleString("vi-VN")}%</strong> cho đơn duyệt sau thời điểm đó.</>
+            )}
           </p>
         )}
         <div role="tablist" aria-label="Trạng thái tiền quyết toán" className="flex flex-wrap gap-1">

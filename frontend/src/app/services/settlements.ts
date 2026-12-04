@@ -130,11 +130,18 @@ export const savePlatformBankAccount = (input: {
   commissionPercent: number;
 }) => http<PlatformBankAccountDto>(`/admin/platform-bank-account`, { method: "PUT", body: JSON.stringify(input) });
 
-/** Phí sàn (%) áp dụng cho các tour hoàn thành từ lúc lưu. Đổi ở trang Quyết toán Agency. */
-export const getPlatformFee = () => http<{ commissionPercent: number }>(`/admin/platform-fee`);
+/** Phí sàn đang áp dụng và lịch đổi sắp tới (mức mới hiệu lực sau 3 ngày kể từ lúc Admin lưu). */
+export interface PlatformFeeDto {
+  commissionPercent: number;
+  upcomingPercent?: number | null;
+  upcomingFrom?: string | null;
+}
+
+/** Phí sàn (%) chốt cho đơn khi Agency duyệt. Đổi ở trang Quyết toán Agency. */
+export const getPlatformFee = () => http<PlatformFeeDto>(`/admin/platform-fee`);
 
 export const savePlatformFee = (commissionPercent: number) =>
-  http<{ commissionPercent: number }>(`/admin/platform-fee`, {
+  http<PlatformFeeDto>(`/admin/platform-fee`, {
     method: "PUT",
     body: JSON.stringify({ commissionPercent }),
   });
@@ -152,7 +159,7 @@ export const saveAgencyPayoutAccount = (bankName: string, accountNumber: string,
 export const listAgencySettlements = () => http<SettlementDto[]>(`/agency/settlements`);
 
 /** Phí sàn hiện hành (Agency xem): áp dụng cho đơn được duyệt từ bây giờ; đơn đã duyệt giữ mức phí lúc duyệt. */
-export const getAgencyPlatformFee = () => http<{ commissionPercent: number }>(`/agency/platform-fee`);
+export const getAgencyPlatformFee = () => http<PlatformFeeDto>(`/agency/platform-fee`);
 
 // ------------------------------------------------------------ hiển thị
 

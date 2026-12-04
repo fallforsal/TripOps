@@ -177,58 +177,98 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
         account.UpdatedBy = adminId;
         account.UpdatedAt = now;
 
-        var previousPercent = await FeePercentAt(now, ct);
-        IReadOnlyList<(string Email, string Name)> recipients = [];
-        if (percent != previousPercent)
-        {
-            db.SystemCommissionConfigs.Add(new SystemCommissionConfig
-            {
-                Percentage = percent, IsActive = true, AppliedFrom = now, CreatedBy = adminId, CreatedAt = now,
-                Note = "Admin cập nhật phí sàn ở trang STK Sàn."
-            });
-            recipients = await NotifyAgenciesOfFeeChange(previousPercent, percent, now, ct);
-        }
+        var change = await ScheduleFeeChange(adminId, percent, "Admin cập nhật phí sàn ở trang STK Sàn.", ct);
         await db.SaveChangesAsync(ct);
-        EmailAgenciesOfFeeChange(recipients, previousPercent, percent, now);
-        return Platform(account, percent);
+        if (change is not null) EmailAgencies(change);
+        return Platform(account, await FeePercentAt(UtcNow, ct));
     }
 
-    public async Task<PlatformFeeDto> GetPlatformFee(CancellationToken ct) => new(await FeePercentAt(UtcNow, ct));
+    /// <summary>Phí sàn mới có hiệu lực sau 3 ngày kể từ lúc Admin lưu, để Agency kịp điều chỉnh giá tour.</summary>
+    public static readonly TimeSpan PlatformFeeNotice = TimeSpan.FromDays(3);
 
-    /// <summary>Đổi phí sàn mà không cần STK sàn; áp dụng cho đơn được duyệt từ lúc lưu và báo cho mọi Agency.</summary>
+    /// <summary>Phí sàn đang áp dụng và lịch đổi phí sắp tới (nếu có).</summary>
+    public async Task<PlatformFeeDto> GetPlatformFee(CancellationToken ct)
+    {
+        var now = UtcNow;
+        var upcoming = (await PendingFeeChanges(now, tracked: false, ct)).FirstOrDefault();
+        return new(await FeePercentAt(now, ct), upcoming?.Percentage,
+            upcoming?.AppliedFrom is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null);
+    }
+
+    /// <summary>
+    /// Đổi phí sàn mà không cần STK sàn. Mức mới có hiệu lực sau <see cref="PlatformFeeNotice"/> và áp dụng cho đơn được duyệt
+    /// từ lúc đó; mọi Agency được báo trong hệ thống và qua email. Nhập lại đúng mức hiện hành thì hủy lịch đổi đang chờ.
+    /// </summary>
     public async Task<PlatformFeeDto> SavePlatformFee(string adminId, PlatformFeeInput input, CancellationToken ct)
     {
         var percent = decimal.Round(input.CommissionPercent, 2);
         if (percent is < 0 or > 100)
             throw new BookingException(422, "Phí sàn phải từ 0 đến 100%.");
-        var now = UtcNow;
-        var previousPercent = await FeePercentAt(now, ct);
-        if (percent != previousPercent)
+        var change = await ScheduleFeeChange(adminId, percent, "Admin cập nhật phí sàn ở trang Quyết toán Agency.", ct);
+        if (change is not null)
         {
-            db.SystemCommissionConfigs.Add(new SystemCommissionConfig
-            {
-                Percentage = percent, IsActive = true, AppliedFrom = now, CreatedBy = adminId, CreatedAt = now,
-                Note = "Admin cập nhật phí sàn ở trang Quyết toán Agency."
-            });
-            var recipients = await NotifyAgenciesOfFeeChange(previousPercent, percent, now, ct);
             await db.SaveChangesAsync(ct);
-            EmailAgenciesOfFeeChange(recipients, previousPercent, percent, now);
+            EmailAgencies(change);
         }
-        return new(percent);
+        return await GetPlatformFee(ct);
+    }
+
+    private sealed record FeeChange(IReadOnlyList<(string Email, string Name)> Recipients, string Subject, string Html);
+
+    /// <summary>Các mức phí đã lên lịch nhưng chưa tới ngày hiệu lực, mới nhất trước.</summary>
+    private async Task<List<SystemCommissionConfig>> PendingFeeChanges(DateTime now, bool tracked, CancellationToken ct)
+    {
+        var query = db.SystemCommissionConfigs.Where(c => c.IsActive != false && c.AppliedFrom > now);
+        if (!tracked) query = query.AsNoTracking();
+        return (await query.ToListAsync(ct)).OrderByDescending(c => c.AppliedFrom).ThenByDescending(c => c.Id).ToList();
     }
 
     /// <summary>
-    /// Báo trong hệ thống cho mọi tài khoản Agency đang hoạt động khi phí sàn đổi (người gọi tự SaveChanges).
-    /// Trả danh sách email (tên cơ sở kinh doanh nếu có) để gửi thư sau khi lưu.
+    /// Lên lịch đổi phí sàn (người gọi tự SaveChanges): hủy lịch đang chờ, thêm mức mới có hiệu lực sau 3 ngày và báo mọi Agency.
+    /// Nhập lại mức hiện hành khi đang có lịch chờ = hủy lịch đó. Trả null khi không có gì thay đổi.
     /// </summary>
-    private async Task<IReadOnlyList<(string Email, string Name)>> NotifyAgenciesOfFeeChange(decimal from, decimal to, DateTime appliedFrom, CancellationToken ct)
+    private async Task<FeeChange?> ScheduleFeeChange(string adminId, decimal percent, string note, CancellationToken ct)
+    {
+        var now = UtcNow;
+        var current = await FeePercentAt(now, ct);
+        var pending = await PendingFeeChanges(now, tracked: true, ct);
+        var scheduled = pending.FirstOrDefault();
+        if (percent == (scheduled?.Percentage ?? current)) return null;
+        foreach (var old in pending) old.IsActive = false;
+        string P(decimal value) => value.ToString("0.##", Vietnamese);
+
+        if (percent == current)
+        {
+            var cancelled = $"TripOps hủy lịch đổi phí sàn thành {P(scheduled!.Percentage)}% đã thông báo trước đó. Phí sàn giữ nguyên {P(current)}%.";
+            return new(await NotifyAgencies(cancelled, ct), $"TripOps: hủy thay đổi phí sàn, giữ nguyên {P(current)}%",
+                $"<p>{System.Net.WebUtility.HtmlEncode(cancelled)}</p>");
+        }
+
+        var effective = now + PlatformFeeNotice;
+        db.SystemCommissionConfigs.Add(new SystemCommissionConfig
+        {
+            Percentage = percent, IsActive = true, AppliedFrom = effective, CreatedBy = adminId, CreatedAt = now, Note = note
+        });
+        var when = VietnamText(effective);
+        var message = $"Phí sàn TripOps đổi từ {P(current)}% thành {P(percent)}%, áp dụng cho đơn được duyệt từ {when}. " +
+                      "Đơn duyệt trước thời điểm này giữ mức phí cũ.";
+        return new(await NotifyAgencies(message, ct), $"TripOps: phí sàn thay đổi từ {P(current)}% thành {P(percent)}% từ {when}",
+            $"<p>TripOps thông báo phí sàn đổi từ <b>{P(current)}%</b> thành <b>{P(percent)}%</b>, " +
+            $"áp dụng cho các đơn đặt tour được duyệt từ <b>{when}</b>.</p>" +
+            "<p>Các đơn được duyệt trước thời điểm này giữ nguyên mức phí cũ khi quyết toán. " +
+            "Mức phí hiện hành và lịch thay đổi luôn hiển thị ở trang <b>Thu chi &amp; Hoàn tiền</b> của tài khoản Agency.</p>");
+    }
+
+    /// <summary>
+    /// Báo trong hệ thống cho mọi tài khoản Agency đang hoạt động (người gọi tự SaveChanges).
+    /// Trả danh sách email (kèm tên cơ sở kinh doanh nếu có) để gửi thư sau khi lưu.
+    /// </summary>
+    private async Task<IReadOnlyList<(string Email, string Name)>> NotifyAgencies(string message, CancellationToken ct)
     {
         var agencies = await db.Users.AsNoTracking()
             .Where(u => u.Role == UserRole.TravelAgency && u.Status == UserStatus.Active)
             .Select(u => new { u.Id, u.Email, u.Name, Business = u.BusinessProfile != null ? u.BusinessProfile.BusinessName : null })
             .ToListAsync(ct);
-        var message = $"Phí sàn TripOps đổi từ {from.ToString("0.##", Vietnamese)}% thành {to.ToString("0.##", Vietnamese)}%, " +
-                      $"áp dụng cho đơn được duyệt từ {VietnamText(appliedFrom)}. Đơn đã duyệt trước đó giữ mức phí cũ.";
         foreach (var agency in agencies)
             db.WorkflowNotifications.Add(new WorkflowNotification { UserId = agency.Id, Message = message });
         return agencies.Where(a => !string.IsNullOrWhiteSpace(a.Email))
@@ -236,28 +276,21 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
     }
 
     /// <summary>
-    /// Gửi email báo đổi phí sàn cho từng Agency, chạy nền sau khi đã lưu để Admin không phải chờ.
+    /// Gửi email cho từng Agency, chạy nền sau khi đã lưu để Admin không phải chờ.
     /// Chưa cấu hình SMTP thì bỏ qua (Agency vẫn có thông báo trong hệ thống); gửi lỗi một địa chỉ chỉ ghi log.
     /// </summary>
-    private void EmailAgenciesOfFeeChange(IReadOnlyList<(string Email, string Name)> recipients, decimal from, decimal to, DateTime appliedFrom)
+    private void EmailAgencies(FeeChange change)
     {
-        if (email is not { IsConfigured: true } sender || recipients.Count == 0) return;
-        var fromText = from.ToString("0.##", Vietnamese);
-        var toText = to.ToString("0.##", Vietnamese);
-        var when = VietnamText(appliedFrom);
+        if (email is not { IsConfigured: true } sender || change.Recipients.Count == 0) return;
         _ = Task.Run(async () =>
         {
-            foreach (var (address, name) in recipients)
+            foreach (var (address, name) in change.Recipients)
             {
                 try
                 {
-                    await sender.Send(address, $"TripOps: phí sàn thay đổi từ {fromText}% thành {toText}%",
-                        $"<p>Kính gửi {System.Net.WebUtility.HtmlEncode(name)},</p>" +
-                        $"<p>TripOps thông báo phí sàn đổi từ <b>{fromText}%</b> thành <b>{toText}%</b>, " +
-                        $"áp dụng cho các đơn đặt tour được duyệt từ <b>{when}</b>.</p>" +
-                        "<p>Các đơn đã duyệt trước thời điểm này giữ nguyên mức phí cũ khi quyết toán. " +
-                        "Mức phí hiện hành luôn hiển thị ở trang <b>Thu chi &amp; Hoàn tiền</b> của tài khoản Agency.</p>" +
-                        "<p>Trân trọng,<br/>TripOps</p>", CancellationToken.None);
+                    await sender.Send(address, change.Subject,
+                        $"<p>Kính gửi {System.Net.WebUtility.HtmlEncode(name)},</p>{change.Html}<p>Trân trọng,<br/>TripOps</p>",
+                        CancellationToken.None);
                 }
                 catch (Exception exception)
                 {
