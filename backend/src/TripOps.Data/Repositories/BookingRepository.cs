@@ -60,6 +60,17 @@ public sealed class BookingRepository(TripOpsDbContext db)
     public Task<Booking?> Find(int id, CancellationToken ct) =>
         Details().SingleOrDefaultAsync(b => b.Id == id, ct);
 
+    /// <summary>
+    /// Đơn đã duyệt có đợt thu (cọc/phần còn lại) tới hạn mà chưa đóng — ứng viên cho tác vụ tự hủy;
+    /// dịch vụ khóa và kiểm tra lại từng đơn trước khi hủy.
+    /// </summary>
+    public Task<List<int>> ConfirmedWithPastDuePayments(DateTime now, CancellationToken ct) =>
+        db.Bookings.AsNoTracking()
+            .Where(b => b.Status == BookingStatus.Confirmed && b.PaymentRequests.Any(p =>
+                (p.Status == PaymentRequestStatus.Pending || p.Status == PaymentRequestStatus.Overdue)
+                && (p.DueAt != null ? p.DueAt < now : p.DueDate != null && p.DueDate < now)))
+            .OrderBy(b => b.Id).Select(b => b.Id).Take(200).ToListAsync(ct);
+
     public Task<Booking?> FindByCode(string code, CancellationToken ct) =>
         Details().SingleOrDefaultAsync(b => b.BookingCode == code, ct);
 

@@ -151,6 +151,9 @@ export const saveAgencyPayoutAccount = (bankName: string, accountNumber: string,
 
 export const listAgencySettlements = () => http<SettlementDto[]>(`/agency/settlements`);
 
+/** Phí sàn hiện hành (Agency xem): áp dụng cho đơn được duyệt từ bây giờ; đơn đã duyệt giữ mức phí lúc duyệt. */
+export const getAgencyPlatformFee = () => http<{ commissionPercent: number }>(`/agency/platform-fee`);
+
 // ------------------------------------------------------------ hiển thị
 
 export const SETTLEMENT_STATUS_LABEL: Record<SettlementStatus, string> = {

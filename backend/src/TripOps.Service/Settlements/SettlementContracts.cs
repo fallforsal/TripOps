@@ -46,10 +46,10 @@ public sealed record PlatformBankAccountInput(
 /// <summary>Admin chỉ đổi phí sàn (%), không đụng tới STK sàn.</summary>
 public sealed record PlatformFeeInput([Range(0, 100)] decimal CommissionPercent);
 
-/// <param name="CommissionPercent">Phí sàn đang áp dụng cho các tour hoàn thành từ bây giờ.</param>
+/// <param name="CommissionPercent">Phí sàn đang áp dụng cho các đơn được duyệt từ bây giờ.</param>
 public sealed record PlatformFeeDto(decimal CommissionPercent);
 
-/// <param name="CommissionPercent">Phí sàn đang áp dụng cho các tour hoàn thành từ bây giờ.</param>
+/// <param name="CommissionPercent">Phí sàn đang áp dụng cho các đơn được duyệt từ bây giờ.</param>
 public sealed record PlatformBankAccountDto(string? BankName, string? BankCode, string? AccountNumber, string? AccountHolder,
     string? Branch, string? Notes, decimal CommissionPercent, DateTime? UpdatedAt, bool Configured);
 

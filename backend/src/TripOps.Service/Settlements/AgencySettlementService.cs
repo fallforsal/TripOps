@@ -44,13 +44,15 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
         var now = UtcNow;
         var percent = await FeePercentAt(now, ct);
         var rows = await db.BookingAgencies.Where(a => a.BookingId == booking.Id).ToListAsync(ct);
+        // Phí sàn đã chốt lúc duyệt đơn; dòng chưa chốt (đơn duyệt trước khi có cơ chế này) lấy theo dòng khác của đơn, hoặc mức hiện hành.
+        var locked = rows.Select(r => r.FeePercent).FirstOrDefault(p => p is not null);
         var completedNow = false;
         foreach (var row in rows.Where(r => r.SettlementStatus is null or SettlementStatus.Unpaid))
         {
             completedNow = true;
             row.SettlementStatus = SettlementStatus.Ready;
             row.TourCompletedAt = now;
-            row.FeePercent = percent;
+            row.FeePercent ??= locked ?? percent;
             var autoAt = now.AddDays(options.AutoPayoutDelayDays);
             row.AutoPayoutAt = autoAt;
             row.UpdatedAt = now;
@@ -58,7 +60,7 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
             {
                 UserId = row.AgencyId,
                 BookingId = booking.Id,
-                Message = $"Tour của booking {booking.BookingCode} đã hoàn thành. Tiền quyết toán (trừ phí sàn {percent.ToString("0.##", Vietnamese)}%) " +
+                Message = $"Tour của booking {booking.BookingCode} đã hoàn thành. Tiền quyết toán (trừ phí sàn {row.FeePercent.Value.ToString("0.##", Vietnamese)}%) " +
                           $"sẽ được chuyển từ {VietnamText(autoAt)} nếu khách đã trả đủ."
             });
         }
@@ -85,22 +87,23 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
         if (retained <= 0) return;
         var now = UtcNow;
         var percent = await FeePercentAt(now, ct);
+        var locked = booking.BookingAgencies.Select(r => r.FeePercent).FirstOrDefault(p => p is not null);
         foreach (var row in booking.BookingAgencies.Where(r => r.SettlementStatus is null or SettlementStatus.Unpaid))
         {
             var share = CancellationShare(booking, row, retained);
             if (share <= 0) continue;
             row.SettlementStatus = SettlementStatus.Ready;
             row.TourCompletedAt = now; // mốc bắt đầu quyết toán (với đơn hủy: lúc xử lý xong hoàn tiền)
-            row.FeePercent = percent;
+            row.FeePercent ??= locked ?? percent; // phí sàn chốt lúc duyệt đơn
             var autoAt = now.AddDays(options.AutoPayoutDelayDays);
             row.AutoPayoutAt = autoAt;
             row.UpdatedAt = now;
-            var net = Math.Max(0, share - Money(share * percent / 100m));
+            var net = Math.Max(0, share - Money(share * row.FeePercent.Value / 100m));
             db.WorkflowNotifications.Add(new WorkflowNotification
             {
                 UserId = row.AgencyId,
                 BookingId = booking.Id,
-                Message = $"Booking {booking.BookingCode} đã hủy. Phần phí hủy của bạn {Vnd(share)}, trừ phí sàn {percent.ToString("0.##", Vietnamese)}% " +
+                Message = $"Booking {booking.BookingCode} đã hủy. Phần phí hủy của bạn {Vnd(share)}, trừ phí sàn {row.FeePercent.Value.ToString("0.##", Vietnamese)}% " +
                           $"còn {Vnd(net)}, sẽ được chuyển từ {VietnamText(autoAt)}."
             });
         }
@@ -174,35 +177,53 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
         account.UpdatedBy = adminId;
         account.UpdatedAt = now;
 
-        if (percent != await FeePercentAt(now, ct))
+        var previousPercent = await FeePercentAt(now, ct);
+        if (percent != previousPercent)
+        {
             db.SystemCommissionConfigs.Add(new SystemCommissionConfig
             {
                 Percentage = percent, IsActive = true, AppliedFrom = now, CreatedBy = adminId, CreatedAt = now,
                 Note = "Admin cập nhật phí sàn ở trang STK Sàn."
             });
+            await NotifyAgenciesOfFeeChange(previousPercent, percent, now, ct);
+        }
         await db.SaveChangesAsync(ct);
         return Platform(account, percent);
     }
 
     public async Task<PlatformFeeDto> GetPlatformFee(CancellationToken ct) => new(await FeePercentAt(UtcNow, ct));
 
-    /// <summary>Đổi phí sàn mà không cần STK sàn; chỉ áp dụng cho tour hoàn thành từ lúc lưu.</summary>
+    /// <summary>Đổi phí sàn mà không cần STK sàn; áp dụng cho đơn được duyệt từ lúc lưu và báo cho mọi Agency.</summary>
     public async Task<PlatformFeeDto> SavePlatformFee(string adminId, PlatformFeeInput input, CancellationToken ct)
     {
         var percent = decimal.Round(input.CommissionPercent, 2);
         if (percent is < 0 or > 100)
             throw new BookingException(422, "Phí sàn phải từ 0 đến 100%.");
         var now = UtcNow;
-        if (percent != await FeePercentAt(now, ct))
+        var previousPercent = await FeePercentAt(now, ct);
+        if (percent != previousPercent)
         {
             db.SystemCommissionConfigs.Add(new SystemCommissionConfig
             {
                 Percentage = percent, IsActive = true, AppliedFrom = now, CreatedBy = adminId, CreatedAt = now,
                 Note = "Admin cập nhật phí sàn ở trang Quyết toán Agency."
             });
+            await NotifyAgenciesOfFeeChange(previousPercent, percent, now, ct);
             await db.SaveChangesAsync(ct);
         }
         return new(percent);
+    }
+
+    /// <summary>Báo mọi tài khoản Agency đang hoạt động khi phí sàn đổi (người gọi tự SaveChanges).</summary>
+    private async Task NotifyAgenciesOfFeeChange(decimal from, decimal to, DateTime appliedFrom, CancellationToken ct)
+    {
+        var agencies = await db.Users.AsNoTracking()
+            .Where(u => u.Role == UserRole.TravelAgency && u.Status == UserStatus.Active)
+            .Select(u => u.Id).ToListAsync(ct);
+        var message = $"Phí sàn TripOps đổi từ {from.ToString("0.##", Vietnamese)}% thành {to.ToString("0.##", Vietnamese)}%, " +
+                      $"áp dụng cho đơn được duyệt từ {VietnamText(appliedFrom)}. Đơn đã duyệt trước đó giữ mức phí cũ.";
+        foreach (var agencyId in agencies)
+            db.WorkflowNotifications.Add(new WorkflowNotification { UserId = agencyId, Message = message });
     }
 
     private async Task<SystemBankAccount?> CurrentPlatformAccount(CancellationToken ct, bool tracked)

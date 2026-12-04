@@ -88,7 +88,7 @@ export function AdminSettlementManagement() {
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
-  // Phí sàn (%) cho các tour hoàn thành từ lúc lưu. Trước đây nằm ở trang STK Sàn (đã ẩn).
+  // Phí sàn (%) cho các đơn được duyệt từ lúc lưu. Trước đây nằm ở trang STK Sàn (đã ẩn).
   const [feePercent, setFeePercent] = useState<number | null>(null);
   const [feeInput, setFeeInput] = useState("");
   const [savingFee, setSavingFee] = useState(false);
@@ -134,7 +134,7 @@ export function AdminSettlementManagement() {
       setFeePercent(saved.commissionPercent);
       setFeeInput(String(saved.commissionPercent));
       toast.success(`Đã lưu phí sàn ${saved.commissionPercent}%.`, {
-        description: "Áp dụng cho các tour hoàn thành từ bây giờ; khoản đã quyết toán giữ nguyên tỷ lệ cũ.",
+        description: "Áp dụng cho các đơn được duyệt từ bây giờ; đơn đã duyệt giữ mức phí cũ. Đã gửi thông báo cho các Agency.",
       });
     } catch (err) {
       toast.error(errorText(err, "Không lưu được phí sàn."));
