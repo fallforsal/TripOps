@@ -52,7 +52,7 @@ public static class ContractClauses
         new(Closing, "KHIẾU NẠI VÀ HIỆU LỰC", "Phần ký của các bên và xác nhận ký điện tử",
             "1. Bên B gửi khiếu nại về chuyến đi trên TripOps trong 1 ngày sau khi tour kết thúc. Quản trị viên TripOps kết luận khiếu nại và báo kết quả cho các bên.\n" +
             "2. Tranh chấp giải quyết bằng thương lượng; không thành thì đưa ra Tòa án có thẩm quyền.\n" +
-            "3. Hợp đồng lập bằng tiếng Việt, có hiệu lực khi Bên B ký (trực tuyến hoặc tải bản đã ký lên TripOps); mỗi bên lưu một bản điện tử. " +
+            "3. Hợp đồng lập bằng tiếng Việt, có hiệu lực khi Bên B ký trực tuyến trên TripOps; mỗi bên lưu một bản điện tử. " +
             "Mỗi lần đổi giá trị hợp đồng lập phiên bản mới và ký lại."),
     ];
 
