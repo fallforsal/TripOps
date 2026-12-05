@@ -161,9 +161,7 @@ export function AiTourDraftCard({
           {highlights.map((item) => <li key={item}>{item}</li>)}
         </ul>
       )}
-      <p className="ai-draft-note">
-        Chỗ ở, ăn uống lấy từ danh bạ nhà cung cấp của bạn trước, sau đó là dịch vụ trên TripOps; khu vực chưa có thì AI gợi ý bên ngoài (ghi rõ "AI gợi ý · chưa có trong danh bạ", cần xác minh và nhập giá). Giá tour bạn tự nhập trước khi đăng.
-      </p>
+
       <div className="ai-draft-actions">
         {savedTourId ? (
           <button type="button" className="primary" onClick={onOpen}>
