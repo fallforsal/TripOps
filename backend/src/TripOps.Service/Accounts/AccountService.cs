@@ -16,11 +16,15 @@ public sealed class AccountService(TripOpsDbContext db, CloudinaryStorage storag
         return active;
     }
 
+    /// <summary>
+    /// Tính năng AI (soạn khung tour, trợ lý Agency) mở cho mọi Agency; gói AI trả phí để ở hướng phát triển,
+    /// nên không còn kiểm tra cờ AgencyAiSubscribed.
+    /// </summary>
     public async Task RequireAgencyAi(string actor, CancellationToken ct)
     {
         var user = await Current(actor, ct);
-        if (user.Role != UserRole.TravelAgency || !user.AgencyAiSubscribed)
-            throw new AccountException(403, "Vui lòng đăng ký gói AI tại mục Gói AI để sử dụng tính năng này.");
+        if (user.Role != UserRole.TravelAgency)
+            throw new AccountException(403, "Tính năng AI soạn tour chỉ dành cho Agency.");
     }
     public static string RoleName(UserRole role) => role switch {
         UserRole.Admin => "admin", UserRole.TravelAgency => "agency", UserRole.Provider => "provider",

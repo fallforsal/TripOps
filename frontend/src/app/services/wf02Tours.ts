@@ -536,7 +536,7 @@ export function fromConfiguration(
     shareAllVersions: Boolean(c.shareAllVersions),
     rating: 0,
     planGuestCount: c.numberOfGuests || undefined,
-    minGuests: c.minGuests || 0,
+    minGuests: c.minGuests || 1,
     maxGuests: c.maxGuests || 0,
     highlights: lines(c.highlights),
     hotels,

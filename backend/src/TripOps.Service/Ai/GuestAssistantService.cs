@@ -64,8 +64,9 @@ public sealed partial class GuestAssistantService(
           gọi search_tours với sort_by tương ứng (price_asc, price_desc, rating, popular, newest); có điểm đến thì truyền kèm query.
           KHÔNG trả lời "chưa có thông tin" khi chưa gọi công cụ. Kết quả có no_ranking_data = true thì nói chưa đủ đánh giá / lượt đặt
           để xếp hạng và gợi ý xem theo giá hoặc điểm đến. Với sort_by = popular nêu thứ tự (popularity_rank) kèm số lượt đặt (booking_count).
-          Mỗi tour trả về đều có booking_count (số đơn đã hoàn thành, cùng số liệu trang chủ): khách hỏi tiếp "trong đó tour nào đặt nhiều nhất"
+          Mỗi tour trả về đều có booking_count (số lượt đặt, cùng số liệu trang chủ): khách hỏi tiếp "trong đó tour nào đặt nhiều nhất"
           thì so booking_count của các tour vừa gợi ý; khách đã nêu điểm đến thì KHÔNG hỏi lại điểm đến.
+          Nêu số liệu này đúng dạng "N lượt đặt"; KHÔNG giải thích cách hệ thống đếm (không nói "đơn đã hoàn thành", "đơn đã cọc").
           Với sort_by = rating nêu điểm (rating) kèm số lượt đánh giá (review_count).
         - Câu hỏi "tour nào ... nhất" là hỏi MỘT tour: chỉ trả lời tour đứng đầu kèm số liệu (đồng hạng thì nêu các tour đồng hạng),
           KHÔNG liệt kê cả danh sách. Có dòng "KẾT QUẢ XẾP HẠNG" thì trả lời đúng theo dòng đó.
@@ -362,7 +363,7 @@ public sealed partial class GuestAssistantService(
             text.Append("   Đánh giá của khách: ").AppendLine(ratings.GetValueOrDefault(context.Tours[i].Id) is { Rating: { } score } stat
                 ? $"{score.ToString("0.0", CultureInfo.InvariantCulture)}/5 ({stat.ReviewCount} lượt)"
                 : "chưa có đánh giá");
-            text.Append("   Lượt đặt (đơn đã hoàn thành): ").AppendLine((ratings.GetValueOrDefault(context.Tours[i].Id)?.BookingCount ?? 0).ToString(CultureInfo.InvariantCulture));
+            text.Append("   Lượt đặt: ").AppendLine((ratings.GetValueOrDefault(context.Tours[i].Id)?.BookingCount ?? 0).ToString(CultureInfo.InvariantCulture));
         }
         if (context.Tours.Count == 0) text.AppendLine("(Không còn tour nào trong danh sách này đang mở bán.)");
         if (context.Removed > 0)
@@ -373,7 +374,7 @@ public sealed partial class GuestAssistantService(
                 "Khách đang hỏi tiếp về danh sách trên. CHỈ trả lời dựa trên các tour trong danh sách này (\"tour thứ hai\" = tour số 2). " +
                 "KHÔNG tìm hay gợi ý tour khác, KHÔNG gọi search_tours. Chi tiết lịch trình, địa điểm, giá theo độ tuổi đã có ở trên; " +
                 "chỉ gọi get_tour_details (id trong danh sách) nếu thật sự thiếu thông tin. " +
-                "Hỏi tour nào được đặt nhiều nhất / đánh giá cao nhất thì so \"Lượt đặt\" / \"Đánh giá của khách\" ở trên và nêu số liệu; " +
+                "Hỏi tour nào được đặt nhiều nhất / đánh giá cao nhất thì so \"Lượt đặt\" / \"Đánh giá của khách\" ở trên và nêu số liệu (dạng \"N lượt đặt\", không giải thích cách đếm); " +
                 "tất cả bằng 0 thì nói chưa có lượt đặt. Khách đã nêu điểm đến thì KHÔNG hỏi lại điểm đến.",
             GuestIntent.NewSearch =>
                 "Khách muốn tìm mới hoặc đã đổi tiêu chí (điểm đến, ngân sách, số khách, thời lượng): gọi search_tours với tiêu chí mới, không dùng lại danh sách cũ.",

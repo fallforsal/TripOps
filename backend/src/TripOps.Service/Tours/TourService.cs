@@ -192,6 +192,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
             Require(config.ProvinceCodes is { Length: > 0 }, "Vui lòng chọn ít nhất một tỉnh/thành tour đi qua trước khi hoàn tất hoặc đăng bán tour.");
             Require(!string.IsNullOrWhiteSpace(config.CancellationPolicy), "Cancellation policy is required for publication.");
             Require(tiers.Length > 0, "Pricing tiers are required for publication.");
+            Require(config.AgencyPricing != null || tiers.Any(t => t.PricePerGuest > 0), "Vui lòng nhập giá vé (lớn hơn 0) trước khi hoàn tất hoặc mở bán tour.");
             Require(config.MinGuests != null && config.MaxGuests != null, "Guest limits are required for publication.");
         }
     }
@@ -615,6 +616,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
             $"AI chỉ soạn được tour tối đa {Ai.OpenAiItineraryDraftGenerator.MaxDays} ngày. Tour dài hơn vui lòng tạo thủ công.");
         var outline = await generator.Generate(request, ct);
         if (request.GroupSize is { } size) outline = outline with { MaxGuests = size };
+        outline = outline with { MinGuests = outline.MinGuests is > 0 ? outline.MinGuests : 1 };
         // Bước 2: chọn chỗ ở, ăn uống. Lỗi ở bước này không làm mất khung tour: Agency vẫn nhận lịch trình và tự chọn dịch vụ.
         var candidates = await AiServiceCandidates(actor, outline, request.GroupSize, ct);
         var plan = AiServicePlan.Empty;
