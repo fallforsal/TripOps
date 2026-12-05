@@ -1334,7 +1334,7 @@ export function TourFormPage(props: TourFormPageProps) {
     (customRequest?.budgetPerPerson || customRequest?.estimatedBudget
       ? Math.round(Number(customRequest.budgetPerPerson) ||
         Number(customRequest.estimatedBudget) / customGuests)
-      : 3500000),
+      : 0),
   );
 
   // Photos & Thumbnail
@@ -1372,8 +1372,9 @@ export function TourFormPage(props: TourFormPageProps) {
   const [departureLocation, setDepartureLocation] = useState(
     tour?.departureLocation ?? tour?.departureCity ?? "TP. Hồ Chí Minh",
   );
+  // Tour tối thiểu 1 khách; tour thiết kế theo yêu cầu thì lấy số khách của yêu cầu.
   const [minGuests, setMinGuests] = useState(
-    tour?.minGuests ?? customGuests,
+    tour?.minGuests || (customRequest ? customGuests : 1),
   );
   const [maxGuests, setMaxGuests] = useState(
     tour?.maxGuests ?? (customRequest ? customGuests : 20),
@@ -2845,21 +2846,22 @@ export function TourFormPage(props: TourFormPageProps) {
     tour?.priceTable && tour.priceTable.length > 0
       ? JSON.parse(JSON.stringify(tour.priceTable))
       : [
+        // Giá để trống (0) cho Agency tự nhập; backend chặn hoàn tất / mở bán khi chưa có giá.
         {
           ageGroup: "adult",
-          ageGroupLabel: "Người lớn",
-          ageRange: "Từ 11 tuổi trở lên",
-          minAge: 11,
+          ageGroupLabel: "Người lớn (từ 12 tuổi)",
+          ageRange: "Từ 12 tuổi trở lên",
+          minAge: 12,
           maxAge: 120,
-          price: 3500000,
+          price: 0,
         },
         {
           ageGroup: "child_2_11",
           ageGroupLabel: "Trẻ em (2–11 tuổi)",
-          ageRange: "Từ 2 đến dưới 11 tuổi",
+          ageRange: "Từ 2 đến 11 tuổi",
           minAge: 2,
-          maxAge: 10,
-          price: 2450000,
+          maxAge: 11,
+          price: 0,
         },
         {
           ageGroup: "child_under_2",
@@ -2910,24 +2912,30 @@ export function TourFormPage(props: TourFormPageProps) {
       );
       return;
     }
-    const base = price || 3500000;
+    const base = price || 0;
     setPriceTable([
       {
         ageGroup: "adult",
-        ageGroupLabel: "Người lớn",
-        ageRange: "Từ 11 tuổi trở lên",
+        ageGroupLabel: "Người lớn (từ 12 tuổi)",
+        ageRange: "Từ 12 tuổi trở lên",
+        minAge: 12,
+        maxAge: 120,
         price: base,
       },
       {
         ageGroup: "child_2_11",
         ageGroupLabel: "Trẻ em (2–11 tuổi)",
-        ageRange: "Từ 2 đến dưới 11 tuổi",
+        ageRange: "Từ 2 đến 11 tuổi",
+        minAge: 2,
+        maxAge: 11,
         price: Math.round(base * 0.7),
       },
       {
         ageGroup: "child_under_2",
         ageGroupLabel: "Em bé (dưới 2 tuổi)",
         ageRange: "Dưới 2 tuổi",
+        minAge: 0,
+        maxAge: 1,
         price: 0,
       },
     ]);
@@ -4074,7 +4082,7 @@ export function TourFormPage(props: TourFormPageProps) {
                     value={minGuests}
                     disabled={isGeneralLocked}
                     onChange={(e) =>
-                      setMinGuests(parseInt(e.target.value) || 2)
+                      setMinGuests(Math.max(1, parseInt(e.target.value) || 1))
                     }
                     placeholder="Min"
                   />
