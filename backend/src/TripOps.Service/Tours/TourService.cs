@@ -607,6 +607,17 @@ public sealed partial class TourService(TourRepository repository, AccountServic
     public async Task<TourDto> AiCreate(string actor, AiDraftRequest request, CancellationToken ct)
         => await CreateDraft(actor, await AiPreview(actor, request, ct), true, ct);
 
+    /// <summary>
+    /// Điểm đến AI được soạn: phải nhận ra được tỉnh/thành, địa danh hoặc vùng miền ở Việt Nam (danh mục <see cref="Ai.VietnamRegions"/>),
+    /// tránh để AI tự bịa một tour ở nơi khác khi Agency gõ nhầm hoặc gõ chữ vô nghĩa.
+    /// </summary>
+    public static bool IsKnownDestination(string? destination)
+    {
+        var folded = Ai.GuestAssistantKnowledge.Fold(destination ?? "");
+        return Ai.VietnamRegions.DetectPlaces(folded) is not null || Ai.VietnamRegions.Detect(folded) is not null
+            || folded.Contains("xuyen viet") || folded.Contains("viet nam");
+    }
+
     /// <summary>UC-038: AI soạn khung tour để Agency xem trước. Chưa lưu gì; kết quả đã qua kiểm tra như bản nháp tạo tay.</summary>
     public async Task<TourConfiguration> AiPreview(string actor, AiDraftRequest request, CancellationToken ct)
     {
@@ -614,6 +625,8 @@ public sealed partial class TourService(TourRepository repository, AccountServic
         await Agency(actor, ct); ValidateObject(request);
         Require(request.DurationDays <= Ai.OpenAiItineraryDraftGenerator.MaxDays,
             $"AI chỉ soạn được tour tối đa {Ai.OpenAiItineraryDraftGenerator.MaxDays} ngày. Tour dài hơn vui lòng tạo thủ công.");
+        Require(IsKnownDestination(request.Destination),
+            $"Không nhận ra điểm đến \"{request.Destination.Trim()}\". Vui lòng nhập tên tỉnh/thành hoặc địa danh du lịch ở Việt Nam, ví dụ: Đà Lạt, Hội An, Phú Quốc.");
         var outline = await generator.Generate(request, ct);
         if (request.GroupSize is { } size) outline = outline with { MaxGuests = size };
         outline = outline with { MinGuests = outline.MinGuests is > 0 ? outline.MinGuests : 1 };
