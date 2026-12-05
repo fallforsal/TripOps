@@ -282,6 +282,14 @@ public sealed partial class TourFlowTests
         Assert.Equal((422, "Cancellation policy is required for publication."), await CommandRejects(app, tour, "publish"));
     }
 
+    [Fact]
+    public async Task F14_UTCID11_publish_with_zero_ticket_prices_is_rejected()
+    {
+        await using var app = await TourApp();
+        var tour = await NewTour(app, Complete() with { PricingTiers = [new("Child", 0, 11, 0), new("Adult", 12, null, 0, 1)] });
+        Assert.Equal((422, "Vui lòng nhập giá vé (lớn hơn 0) trước khi hoàn tất hoặc mở bán tour."), await CommandRejects(app, tour, "publish"));
+    }
+
     // ============================================================ F-18 TourService.List
 
     private static async Task<App> CatalogueApp()

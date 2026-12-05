@@ -31,6 +31,7 @@ public sealed class OpenAiItineraryDraftGenerator(
         - Viết tiếng Việt có dấu, giọng văn giới thiệu tour chuyên nghiệp.
         - Lịch trình có ĐÚNG số ngày được yêu cầu, đánh số ngày từ 1. Mỗi ngày 2–6 hoạt động, giờ dạng "HH:mm" tăng dần trong ngày.
         - Chỉ dùng địa danh, điểm tham quan có thật và phổ biến ở điểm đến. Không bịa địa danh.
+        - Tour phải ở ĐÚNG điểm đến Agency nhập; không tự đổi sang tỉnh/thành khác.
         - KHÔNG nêu tên khách sạn, nhà hàng, quán ăn cụ thể. KHÔNG nêu giá tiền.
         - KHÔNG tạo hoạt động ăn trưa, ăn tối (hệ thống tự thêm nhà hàng lúc 12:00 và 18:30); chừa trống các khung giờ đó.
         - "description" của hoạt động là ghi chú ngắn về địa điểm (khu vực, địa chỉ chung), tối đa 1 câu.

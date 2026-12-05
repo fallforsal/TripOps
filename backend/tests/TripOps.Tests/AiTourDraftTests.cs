@@ -194,6 +194,22 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
+    public async Task Ai_preview_rejects_an_unknown_destination_without_calling_ai()
+    {
+        await using var app = new App(); await app.Initialize();
+        var ai = new FakeTourAi(DaLatOutline);
+        await using var configured = WithAi(app, ai);
+        using var agency = await AgencyOf(configured);
+        var junk = await agency.PostAsJsonAsync(Preview, new AiDraftRequest("ácvasfvbsafb", 3));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, junk.StatusCode);
+        Assert.Contains("Không nhận ra điểm đến", await junk.Content.ReadAsStringAsync());
+        Assert.Empty(ai.Bodies); // không gọi AI
+        Assert.True(TourService.IsKnownDestination("Sa Pa"));
+        Assert.True(TourService.IsKnownDestination("Miền Tây"));
+        Assert.True(TourService.IsKnownDestination("Da Lat"));
+    }
+
+    [Fact]
     public async Task Agency_follow_up_questions_get_agency_advice_about_the_current_draft()
     {
         await using var app = new App(); await app.Initialize();

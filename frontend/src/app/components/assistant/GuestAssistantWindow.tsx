@@ -200,6 +200,17 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
       }]);
     } catch (e) {
       if (request.current !== controller) return;
+      // Thông tin nhập sai (VD điểm đến không nhận ra): gửi lại y nguyên vẫn lỗi, nên mở lại form với dữ liệu cũ để sửa.
+      if (e instanceof ApiError && e.status === 422) {
+        retry.current = null;
+        setTurns((old) => [...old, {
+          id: ++sequence.current,
+          role: "assistant",
+          content: "Bạn sửa lại thông tin rồi bấm \"Tạo\" nhé:",
+          design: { kind: "form", initial: input },
+          local: true,
+        }]);
+      }
       setError(
         e instanceof DOMException && e.name === "AbortError"
           ? "AI soạn tour quá lâu. Vui lòng thử lại."
