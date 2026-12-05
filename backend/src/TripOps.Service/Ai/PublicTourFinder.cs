@@ -29,7 +29,7 @@ public static class TourSort
 }
 
 /// <summary>Số liệu xếp hạng gửi kèm từng tour khi sắp theo đánh giá hoặc lượt đặt.</summary>
-public sealed record TourStats(decimal? Rating, int ReviewCount, int? PopularityRank);
+public sealed record TourStats(decimal? Rating, int ReviewCount, int? PopularityRank, int BookingCount = 0);
 
 /// <summary>
 /// Kết quả tìm tour. <see cref="Places"/>: địa danh khách hỏi (rỗng nếu không nhắc địa danh cụ thể).
@@ -64,8 +64,6 @@ public sealed record TourCatalogueOverview(int Total, IReadOnlyList<(string Regi
 public sealed partial class PublicTourFinder(TourRepository tours)
 {
     private const int CatalogueSize = 300;
-    /// <summary>"Tour được đặt nhiều" tính trên các đơn đặt trong khoảng thời gian này.</summary>
-    private const int PopularityDays = 90;
 
     // Từ phổ biến trong câu hỏi, không dùng để so khớp tên tour.
     private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
@@ -99,8 +97,17 @@ public sealed partial class PublicTourFinder(TourRepository tours)
         var take = sort is null ? limit : int.MaxValue;
         var found = FindRows(rows.ToList(), criteria, take);
         if (sort is not null) return await Sorted(found, sort, limit, ct);
-        // Luôn gửi kèm điểm đánh giá để khách hỏi tiếp "trong đó tour nào đánh giá cao nhất" vẫn trả lời được.
-        return found with { Stats = await RatingStats(found.Tours.Select(t => t.Id).ToList(), ct) };
+        // Luôn gửi kèm điểm đánh giá và số lượt đặt để khách hỏi tiếp "trong đó tour nào đánh giá cao / đặt nhiều nhất" vẫn trả lời được.
+        return found with { Stats = await ListStats(found.Tours.Select(t => t.Id).ToList(), ct) };
+    }
+
+    /// <summary>Điểm đánh giá và số lượt đặt (đơn đã hoàn thành, cùng cách đếm với trang chủ) của các tour.</summary>
+    public async Task<Dictionary<int, TourStats>> ListStats(IReadOnlyCollection<int> tourIds, CancellationToken ct)
+    {
+        var stats = await RatingStats(tourIds, ct);
+        foreach (var (id, count) in await tours.BookingCounts(tourIds, null, ct))
+            stats[id] = stats.TryGetValue(id, out var s) ? s with { BookingCount = count } : new TourStats(null, 0, null, count);
+        return stats;
     }
 
     /// <summary>Điểm đánh giá trung bình và số lượt đánh giá (chỉ đánh giá đang hiển thị) của các tour; tour chưa có đánh giá thì không có trong kết quả.</summary>
@@ -196,11 +203,12 @@ public sealed partial class PublicTourFinder(TourRepository tours)
             }
             case TourSort.Popular:
             {
-                var counts = await tours.BookingCounts(list.Select(t => t.Id).ToList(), DateTime.UtcNow.AddDays(-PopularityDays), ct);
+                // Đếm giống trang chủ (đơn đã hoàn thành, không giới hạn thời gian) để AI và trang chủ khớp số.
+                var counts = await tours.BookingCounts(list.Select(t => t.Id).ToList(), null, ct);
                 ordered = list.Where(t => counts.GetValueOrDefault(t.Id) > 0)
                     .OrderByDescending(t => counts[t.Id]).ThenBy(t => t.Id).Take(limit).ToList();
-                // Chỉ gửi thứ hạng, không gửi số đơn cụ thể.
-                for (var i = 0; i < ordered.Count; i++) stats[ordered[i].Id] = new TourStats(null, 0, i + 1);
+                // Số lượt đặt đã hiển thị công khai ở trang chủ nên gửi kèm cả thứ hạng lẫn số lượt.
+                for (var i = 0; i < ordered.Count; i++) stats[ordered[i].Id] = new TourStats(null, 0, i + 1, counts[ordered[i].Id]);
                 noData = list.Count > 0 && ordered.Count == 0;
                 break;
             }
@@ -212,6 +220,9 @@ public sealed partial class PublicTourFinder(TourRepository tours)
         var missing = ordered.Where(t => !stats.TryGetValue(t.Id, out var s) || s.Rating is null).Select(t => t.Id).ToList();
         foreach (var (id, rating) in await RatingStats(missing, ct))
             stats[id] = stats.TryGetValue(id, out var s) ? s with { Rating = rating.Rating, ReviewCount = rating.ReviewCount } : rating;
+        if (sort != TourSort.Popular)
+            foreach (var (id, count) in await tours.BookingCounts(ordered.Select(t => t.Id).ToList(), null, ct))
+                stats[id] = stats.TryGetValue(id, out var s) ? s with { BookingCount = count } : new TourStats(null, 0, null, count);
         return found with { Tours = ordered, SortBy = sort, NoRankingData = noData, Stats = stats };
     }
 
@@ -311,6 +322,7 @@ public sealed partial class PublicTourFinder(TourRepository tours)
         rating = stats?.Rating,
         review_count = stats is { Rating: not null } ? stats.ReviewCount : (int?)null,
         popularity_rank = stats?.PopularityRank,
+        booking_count = stats?.BookingCount ?? 0,
     };
 
     /// <summary>Chi tiết tour cho AI; <paramref name="terms"/> là chính sách hủy của Agency chủ trì (null = mặc định TripOps).</summary>

@@ -13,9 +13,8 @@ public sealed partial class TourService
     {
         limit = Math.Clamp(limit, 1, 34);
         var rows = await db.Bookings.AsNoTracking()
-            // Chỉ tính booking đã được khách cam kết (đã cọc trở lên), bỏ đơn chờ/hủy/bị từ chối.
-            .Where(b => b.TourId != null && (b.Status == BookingStatus.Deposited || b.Status == BookingStatus.Confirmed
-                || b.Status == BookingStatus.Paid || b.Status == BookingStatus.InProgress || b.Status == BookingStatus.Completed))
+            // Một lượt đặt = một đơn đã hoàn thành chuyến đi; đơn đang xử lý, đã hủy hoặc bị từ chối không tính.
+            .Where(b => b.TourId != null && b.Status == BookingStatus.Completed)
             .Join(db.TourProvinces.AsNoTracking(), b => b.TourId, p => (int?)p.TourId, (b, p) => p.ProvinceCode)
             .GroupBy(code => code)
             .Select(g => new { ProvinceCode = g.Key, BookingCount = g.Count() })

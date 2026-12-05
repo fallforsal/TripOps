@@ -63,7 +63,9 @@ public sealed partial class GuestAssistantService(
         - Câu hỏi dạng "tour rẻ nhất", "giá cao nhất", "được đánh giá cao nhất", "được đặt nhiều nhất", "tour mới nhất":
           gọi search_tours với sort_by tương ứng (price_asc, price_desc, rating, popular, newest); có điểm đến thì truyền kèm query.
           KHÔNG trả lời "chưa có thông tin" khi chưa gọi công cụ. Kết quả có no_ranking_data = true thì nói chưa đủ đánh giá / lượt đặt
-          để xếp hạng và gợi ý xem theo giá hoặc điểm đến. Với sort_by = popular chỉ nói thứ tự (popularity_rank), KHÔNG nêu số đơn đặt.
+          để xếp hạng và gợi ý xem theo giá hoặc điểm đến. Với sort_by = popular nêu thứ tự (popularity_rank) kèm số lượt đặt (booking_count).
+          Mỗi tour trả về đều có booking_count (số đơn đã hoàn thành, cùng số liệu trang chủ): khách hỏi tiếp "trong đó tour nào đặt nhiều nhất"
+          thì so booking_count của các tour vừa gợi ý; khách đã nêu điểm đến thì KHÔNG hỏi lại điểm đến.
           Với sort_by = rating nêu điểm (rating) kèm số lượt đánh giá (review_count).
         - Khách hỏi xếp hạng TRONG danh sách vừa gợi ý ("trong đó", "mấy tour trên"): so sánh bằng điểm đánh giá đã có
           (rating, review_count hoặc dòng "Đánh giá của khách" trong NGỮ CẢNH). Tour chưa có đánh giá thì nói rõ là chưa có,
@@ -257,7 +259,7 @@ public sealed partial class GuestAssistantService(
         var policies = new Dictionary<int, Contracts.ContractTerms>();
         if (intent == GuestIntent.FollowUp)
             foreach (var t in context.Tours) policies[t.Id] = await contractTemplates.TermsFor(t.AgencyId, ct);
-        var ratings = await finder.RatingStats(context.Tours.Select(t => t.Id).ToList(), ct);
+        var ratings = await finder.ListStats(context.Tours.Select(t => t.Id).ToList(), ct);
         if (ContextNote(context, intent, policies, ratings) is { } note) messages.Add(new JsonObject { ["role"] = "system", ["content"] = note });
         foreach (var m in history) messages.Add(new JsonObject { ["role"] = m.Role, ["content"] = m.Content });
 
@@ -319,6 +321,7 @@ public sealed partial class GuestAssistantService(
             text.Append("   Đánh giá của khách: ").AppendLine(ratings.GetValueOrDefault(context.Tours[i].Id) is { Rating: { } score } stat
                 ? $"{score.ToString("0.0", CultureInfo.InvariantCulture)}/5 ({stat.ReviewCount} lượt)"
                 : "chưa có đánh giá");
+            text.Append("   Lượt đặt (đơn đã hoàn thành): ").AppendLine((ratings.GetValueOrDefault(context.Tours[i].Id)?.BookingCount ?? 0).ToString(CultureInfo.InvariantCulture));
         }
         if (context.Tours.Count == 0) text.AppendLine("(Không còn tour nào trong danh sách này đang mở bán.)");
         if (context.Removed > 0)
@@ -328,7 +331,9 @@ public sealed partial class GuestAssistantService(
             GuestIntent.FollowUp =>
                 "Khách đang hỏi tiếp về danh sách trên. CHỈ trả lời dựa trên các tour trong danh sách này (\"tour thứ hai\" = tour số 2). " +
                 "KHÔNG tìm hay gợi ý tour khác, KHÔNG gọi search_tours. Chi tiết lịch trình, địa điểm, giá theo độ tuổi đã có ở trên; " +
-                "chỉ gọi get_tour_details (id trong danh sách) nếu thật sự thiếu thông tin.",
+                "chỉ gọi get_tour_details (id trong danh sách) nếu thật sự thiếu thông tin. " +
+                "Hỏi tour nào được đặt nhiều nhất / đánh giá cao nhất thì so \"Lượt đặt\" / \"Đánh giá của khách\" ở trên và nêu số liệu; " +
+                "tất cả bằng 0 thì nói chưa có lượt đặt. Khách đã nêu điểm đến thì KHÔNG hỏi lại điểm đến.",
             GuestIntent.NewSearch =>
                 "Khách muốn tìm mới hoặc đã đổi tiêu chí (điểm đến, ngân sách, số khách, thời lượng): gọi search_tours với tiêu chí mới, không dùng lại danh sách cũ.",
             _ =>
@@ -377,7 +382,7 @@ public sealed partial class GuestAssistantService(
                     sort_by = result.SortBy,
                     no_ranking_data = result.NoRankingData,
                     note = result.NoRankingData
-                        ? (result.SortBy == TourSort.Rating ? "Các tour phù hợp chưa có đánh giá nào, chưa xếp hạng được." : "Các tour phù hợp chưa có lượt đặt gần đây, chưa xếp hạng được.")
+                        ? (result.SortBy == TourSort.Rating ? "Các tour phù hợp chưa có đánh giá nào, chưa xếp hạng được." : "Các tour phù hợp chưa có lượt đặt nào, chưa xếp hạng được.")
                         : result.Nearby
                         ? $"Chưa có tour đi {string.Join(", ", result.Places)}. Các tour dưới đây ở vùng lân cận, KHÔNG đi {string.Join(", ", result.Places)}."
                         : result.Places.Count > 0 && found.Count == 0 ? $"Chưa có tour đi {string.Join(", ", result.Places)} hay vùng lân cận." : null,
@@ -536,7 +541,7 @@ public sealed partial class GuestAssistantService(
         if (result.NoRankingData)
             reply.Append(sort == TourSort.Rating
                 ? $"Các tour{where} đang mở bán chưa có đánh giá nào nên mình chưa xếp hạng theo đánh giá được. Bạn muốn xem theo giá hoặc theo điểm đến không?"
-                : $"Các tour{where} đang mở bán chưa có lượt đặt gần đây nên mình chưa xếp hạng được. Bạn muốn xem theo giá hoặc theo điểm đến không?");
+                : $"Các tour{where} đang mở bán chưa có lượt đặt nào nên mình chưa xếp hạng được. Bạn muốn xem theo giá hoặc theo điểm đến không?");
         else if (cards.Count == 0)
             reply.Append(result.Places.Count > 0
                 ? $"Hiện TripOps chưa có tour{where} phù hợp đang mở bán. Bạn có thể dùng \"Thiết kế tour theo yêu cầu\" để công ty lữ hành lên lịch trình riêng nhé."
@@ -555,7 +560,7 @@ public sealed partial class GuestAssistantService(
                 TourSort.PriceAsc => $"Các tour{where}{what} có giá thấp nhất đang mở bán:",
                 TourSort.PriceDesc => $"Các tour{where}{what} có giá cao nhất đang mở bán:",
                 TourSort.Rating => $"Các tour{where}{what} được đánh giá cao nhất:",
-                TourSort.Popular => $"Các tour{where}{what} được đặt nhiều nhất gần đây:",
+                TourSort.Popular => $"Các tour{where}{what} được đặt nhiều nhất:",
                 TourSort.Newest => $"Các tour{where}{what} mới mở bán:",
                 _ => $"Các tour{where}{what} đang mở bán:",
             });
@@ -563,7 +568,8 @@ public sealed partial class GuestAssistantService(
             {
                 var stat = result.Stats.GetValueOrDefault(c.Id);
                 reply.AppendLine($"- {c.Name}{(c.DurationDays is { } d ? $" ({d} ngày)" : string.Empty)}{(c.Price is { } p ? $", từ {Money(p)}/khách" : string.Empty)}"
-                    + (stat?.Rating is { } r ? $", {r.ToString("0.0", CultureInfo.InvariantCulture)}★ ({stat.ReviewCount} đánh giá)" : string.Empty));
+                    + (stat?.Rating is { } r ? $", {r.ToString("0.0", CultureInfo.InvariantCulture)}★ ({stat.ReviewCount} đánh giá)" : string.Empty)
+                    + (sort == TourSort.Popular && stat is { BookingCount: > 0 } ? $", {stat.BookingCount} lượt đặt" : string.Empty));
             }
         }
         return new AiChatResponse(reply.ToString().Trim(), cards, false, cards.Select(c => c.Id).ToList());
