@@ -67,6 +67,8 @@ public sealed partial class GuestAssistantService(
           Mỗi tour trả về đều có booking_count (số đơn đã hoàn thành, cùng số liệu trang chủ): khách hỏi tiếp "trong đó tour nào đặt nhiều nhất"
           thì so booking_count của các tour vừa gợi ý; khách đã nêu điểm đến thì KHÔNG hỏi lại điểm đến.
           Với sort_by = rating nêu điểm (rating) kèm số lượt đánh giá (review_count).
+        - Câu hỏi "tour nào ... nhất" là hỏi MỘT tour: chỉ trả lời tour đứng đầu kèm số liệu (đồng hạng thì nêu các tour đồng hạng),
+          KHÔNG liệt kê cả danh sách. Có dòng "KẾT QUẢ XẾP HẠNG" thì trả lời đúng theo dòng đó.
         - Khách hỏi xếp hạng TRONG danh sách vừa gợi ý ("trong đó", "mấy tour trên"): so sánh bằng điểm đánh giá đã có
           (rating, review_count hoặc dòng "Đánh giá của khách" trong NGỮ CẢNH). Tour chưa có đánh giá thì nói rõ là chưa có,
           không đoán điểm.
@@ -261,6 +263,14 @@ public sealed partial class GuestAssistantService(
             foreach (var t in context.Tours) policies[t.Id] = await contractTemplates.TermsFor(t.AgencyId, ct);
         var ratings = await finder.ListStats(context.Tours.Select(t => t.Id).ToList(), ct);
         if (ContextNote(context, intent, policies, ratings) is { } note) messages.Add(new JsonObject { ["role"] = "system", ["content"] = note });
+        // Hỏi "tour nào ... nhất" trong danh sách vừa gợi ý: hệ thống tự xác định tour đứng đầu, AI chỉ diễn đạt lại, thẻ chỉ hiện tour đó.
+        var top = intent == GuestIntent.FollowUp ? TopInList(history[^1].Content, context, ratings) : null;
+        if (top is { } best)
+            messages.Add(new JsonObject { ["role"] = "system", ["content"] = best.Count == 0
+                ? "KẾT QUẢ XẾP HẠNG: các tour trong danh sách chưa có số liệu cho tiêu chí khách hỏi. Nói rõ là chưa có, không đoán, không liệt kê từng tour."
+                : $"KẾT QUẢ XẾP HẠNG (hệ thống đã tính): đứng đầu là {string.Join("; ", best.Select(t => $"\"{t.Name}\""))}. " +
+                  "Khách hỏi tour NHẤT nên CHỈ trả lời tour đứng đầu (nêu kèm số liệu); đồng hạng thì nêu các tour đồng hạng. " +
+                  "KHÔNG liệt kê và KHÔNG nhắc tên các tour còn lại." });
         foreach (var m in history) messages.Add(new JsonObject { ["role"] = m.Role, ["content"] = m.Content });
 
         // Hỏi tiếp về danh sách cũ: backend chặn search_tours và chỉ cho get_tour_details với id trong danh sách.
@@ -279,7 +289,9 @@ public sealed partial class GuestAssistantService(
             {
                 // Thẻ: tour vừa xem chi tiết, hoặc tour được nhắc tên trong câu trả lời, theo thứ tự danh sách cũ.
                 var folded = GuestAssistantKnowledge.Fold(reply);
-                var picked = detailed.Count > 0
+                var picked = top is { Count: > 0 } && detailed.Count == 0
+                    ? context.Tours.Where(t => top.Any(b => b.Id == t.Id))
+                    : detailed.Count > 0
                     ? context.Tours.Where(t => detailed.Contains(t.Id))
                     : context.Tours.Where(t => GuestAssistantKnowledge.Fold(t.Name) is { Length: > 0 } name && folded.Contains(name, StringComparison.Ordinal));
                 shown = picked.Select(PublicTourFinder.Card).ToList();
@@ -305,6 +317,35 @@ public sealed partial class GuestAssistantService(
             }
         }
         return Done("Xin lỗi, mình chưa trả lời được câu này.");
+    }
+
+    /// <summary>
+    /// Câu hỏi tiếp dạng "tour nào đánh giá cao nhất / đặt nhiều nhất" (chỉ hai tiêu chí cần số liệu hệ thống): trả về tour đứng đầu
+    /// trong danh sách vừa gợi ý (đồng hạng thì trả nhiều tour); danh sách rỗng = chưa có số liệu; null = không phải câu hỏi xếp hạng.
+    /// </summary>
+    internal static List<Tour>? TopInList(string question, GuestTourContext context, IReadOnlyDictionary<int, TourStats> stats)
+    {
+        var (sort, _) = SortIntent(GuestAssistantKnowledge.Fold(question));
+        if (context.Tours.Count == 0) return null;
+        switch (sort)
+        {
+            case TourSort.Rating:
+            {
+                var rated = context.Tours.Where(t => stats.GetValueOrDefault(t.Id)?.Rating is not null).ToList();
+                if (rated.Count == 0) return [];
+                var bestScore = rated.Max(t => stats[t.Id].Rating!.Value);
+                var tied = rated.Where(t => stats[t.Id].Rating == bestScore).ToList();
+                var mostReviews = tied.Max(t => stats[t.Id].ReviewCount);
+                return tied.Where(t => stats[t.Id].ReviewCount == mostReviews).ToList();
+            }
+            case TourSort.Popular:
+            {
+                var most = context.Tours.Max(t => stats.GetValueOrDefault(t.Id)?.BookingCount ?? 0);
+                return most == 0 ? [] : context.Tours.Where(t => (stats.GetValueOrDefault(t.Id)?.BookingCount ?? 0) == most).ToList();
+            }
+            default:
+                return null;
+        }
     }
 
     /// <summary>Phần NGỮ CẢNH gửi model: danh sách tour vừa gợi ý (dữ liệu hệ thống vừa tải lại) và cách dùng theo ý định của câu hỏi.</summary>
@@ -490,7 +531,7 @@ public sealed partial class GuestAssistantService(
         [
             // Đánh giá và lượt đặt xét trước giá: "đánh giá cao nhất" có chứa "giá cao nhất".
             (TourSort.Rating, ["danh gia cao", "danh gia tot", "danh gia nhieu sao", "nhieu sao nhat", "rating cao", "duoc danh gia"]),
-            (TourSort.Popular, ["dat nhieu", "nhieu nguoi dat", "ban chay", "pho bien nhat", "hot nhat", "duoc chon nhieu", "nhieu luot dat"]),
+            (TourSort.Popular, ["dat nhieu", "nhieu nguoi dat", "ban chay", "pho bien nhat", "hot nhat", "duoc chon nhieu", "nhieu luot dat", "nhieu booking", "booking nhieu", "nhieu don dat", "nhieu don nhat"]),
             (TourSort.PriceAsc, ["re nhat", "gia thap nhat", "gia re nhat", "re hon het", "gia mem nhat"]),
             (TourSort.PriceDesc, ["dat nhat", "gia cao nhat", "mac nhat", "cao cap nhat"]),
             (TourSort.Newest, ["moi nhat", "vua mo ban", "moi mo ban"]),
