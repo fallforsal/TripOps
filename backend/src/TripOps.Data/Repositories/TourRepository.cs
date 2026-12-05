@@ -34,15 +34,16 @@ public sealed class TourRepository(TripOpsDbContext db)
     public Task<int> PublicCount(CancellationToken ct) => Public(db.Tours.AsNoTracking()).CountAsync(ct);
 
     /// <summary>
-    /// Số đơn đặt của từng tour từ <paramref name="since"/>, không tính đơn đã hủy hoặc bị từ chối.
+    /// Số đơn đã hoàn thành của từng tour (từ <paramref name="since"/>, null = không giới hạn thời gian).
     /// Chỉ đếm, không đọc thông tin khách; chatbot dùng để xếp hạng "tour được đặt nhiều".
     /// </summary>
-    public async Task<Dictionary<int, int>> BookingCounts(IReadOnlyCollection<int> tourIds, DateTime since, CancellationToken ct)
+    public async Task<Dictionary<int, int>> BookingCounts(IReadOnlyCollection<int> tourIds, DateTime? since, CancellationToken ct)
     {
         if (tourIds.Count == 0) return [];
         var rows = await db.Bookings.AsNoTracking()
-            .Where(b => b.TourId != null && tourIds.Contains(b.TourId.Value) && b.CreatedAt >= since
-                && b.Status != BookingStatus.Cancelled && b.Status != BookingStatus.Rejected)
+            // Cùng cách đếm với mục "Điểm đến nổi bật" ở trang chủ: một lượt đặt = một đơn đã hoàn thành chuyến đi.
+            .Where(b => b.TourId != null && tourIds.Contains(b.TourId.Value) && (since == null || b.CreatedAt >= since)
+                && b.Status == BookingStatus.Completed)
             .GroupBy(b => b.TourId!.Value)
             .Select(g => new { TourId = g.Key, Count = g.Count() })
             .ToListAsync(ct);

@@ -340,7 +340,7 @@ public sealed partial class BookingService
         if (OpenCancellation(booking) is not null)
             throw new BookingException(409, "Đơn đang có yêu cầu hủy chờ Admin duyệt nên tạm khóa thanh toán.");
         if (ContractBlocksPayment(booking))
-            throw new BookingException(409, "Vui lòng tải hợp đồng, ký và tải bản đã ký lên trước khi thanh toán.");
+            throw new BookingException(409, "Vui lòng ký hợp đồng trực tuyến trước khi thanh toán.");
         if (booking.Status is not (BookingStatus.Confirmed or BookingStatus.Paid))
             throw new BookingException(422, booking.Status == BookingStatus.Paid
                 ? "Đơn đã được thanh toán đủ."

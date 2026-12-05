@@ -101,7 +101,7 @@ public sealed partial class BookingFlowTests
             };
             db.Bookings.AddRange(
                 Book(9301, 932, BookingStatus.Completed), Book(9302, 932, BookingStatus.Deposited), Book(9303, 931, BookingStatus.Completed),
-                Book(9304, 933, BookingStatus.Cancelled), Book(9305, 933, BookingStatus.Rejected));
+                Book(9304, 933, BookingStatus.Cancelled), Book(9305, 933, BookingStatus.Rejected), Book(9306, 932, BookingStatus.Completed));
             db.Feedbacks.AddRange(
                 new Feedback { BookingId = 9301, CustomerId = "customer1", AgencyId = "agency1", Rating = 4, AgencyRating = 4 },
                 new Feedback { BookingId = 9303, CustomerId = "customer1", AgencyId = "agency1", Rating = 5, AgencyRating = 5 },
@@ -109,8 +109,10 @@ public sealed partial class BookingFlowTests
         });
 
         var popular = await finder.Find(new TourSearchCriteria(null, null, null, null, 3, TourSort.Popular), CancellationToken.None);
-        Assert.Equal([932, 931], popular.Tours.Select(t => t.Id)); // đơn hủy / bị từ chối không tính
+        Assert.Equal([932, 931], popular.Tours.Select(t => t.Id)); // chỉ tính đơn đã hoàn thành
         Assert.Equal(1, popular.Stats[932].PopularityRank);
+        Assert.Equal(2, popular.Stats[932].BookingCount); // đơn đã cọc nhưng chưa hoàn thành không tính
+        Assert.Equal(1, popular.Stats[931].BookingCount);
 
         var rated = await finder.Find(new TourSearchCriteria(null, null, null, null, 3, TourSort.Rating), CancellationToken.None);
         Assert.Equal([931, 932], rated.Tours.Select(t => t.Id)); // đánh giá bị ẩn không tính

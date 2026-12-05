@@ -383,7 +383,7 @@ public sealed partial class BookingFlowTests
         using (app)
         {
             var booking = await Approved(app);
-            Assert.Equal((409, "Vui lòng tải hợp đồng, ký và tải bản đã ký lên trước khi thanh toán."), await Rejects(() => StartPay(app, booking.Id)));
+            Assert.Equal((409, "Vui lòng ký hợp đồng trực tuyến trước khi thanh toán."), await Rejects(() => StartPay(app, booking.Id)));
         }
     }
 
