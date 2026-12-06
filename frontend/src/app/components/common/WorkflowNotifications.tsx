@@ -5,6 +5,7 @@ import { http } from "@/app/lib/http";
 import { toast } from "@/app/lib/notifications";
 import { WorkflowPopupTracker } from "@/app/lib/workflowPopupTracker";
 import { notificationDestination, type NotificationDestination, type NotificationRole } from "@/app/lib/notificationNavigation";
+import { parseUtcTimestamp } from "@/app/lib/designAlliance";
 
 interface Notice {
   id: number;
@@ -208,7 +209,7 @@ export function WorkflowNotifications({ role = "user", onNavigate }: Props) {
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm leading-5">{n.message}</span>
                     <span className="mt-1 block text-xs text-slate-500">
-                      {new Date(n.createdAt).toLocaleString("vi-VN")}
+                      {new Date(parseUtcTimestamp(n.createdAt)).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
                     </span>
                   </span>
                 </button>
