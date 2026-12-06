@@ -7,6 +7,7 @@ public string Code { get; set; } = string.Empty;
 public string? Name { get; set; }
 public string? Destination { get; set; }
 public string? DepartureLocation { get; set; }
+public string? TravelStyle { get; set; }
 public string? DurationTour { get; set; }
 public string? OperationPeriod { get; set; }
 public int? DurationDays { get; set; }
@@ -126,6 +127,7 @@ public string ContactName { get; set; } = string.Empty;
 public string ContactEmail { get; set; } = string.Empty;
 public string ContactPhone { get; set; } = string.Empty;
 public string Destination { get; set; } = string.Empty;
+public string? DepartureProvinceCode { get; set; }
 public DateTime StartDate { get; set; }
 public DateTime? EndDate { get; set; }
 public int? NumberOfGuests { get; set; }

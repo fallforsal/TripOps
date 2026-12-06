@@ -1,6 +1,7 @@
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogCancel } from "@/app/components/ui/alert-dialog";
 import { useMemo, useState } from "react";
 import { Booking, User } from "@/app/types";
+import { formatDepartureDate } from "@/app/lib/departureDate";
 import {
   ArrowUpDown,
   Calendar,
@@ -119,7 +120,7 @@ function ContractModal({
             <ul className="list-disc list-inside space-y-1 text-gray-600 pl-2">
               <li>Tên chương trình: <strong>{booking.tour.name}</strong></li>
               <li>Thời gian: <strong>{booking.tour.duration}</strong></li>
-              <li>Ngày khởi hành: <strong>{booking.tourStartDate || "Theo thỏa thuận"}</strong></li>
+              <li>Ngày khởi hành: <strong>{formatDepartureDate(booking.tourStartDate, "Theo thỏa thuận")}</strong></li>
               <li>Số lượng khách: <strong>{booking.numberOfGuests} người</strong></li>
               <li>Tổng giá trị hợp đồng: <strong className="text-[#075985] font-bold">{formatVND(booking.totalPrice)}</strong></li>
               <li>Phương thức thanh toán: <strong>Thanh toán trực tiếp theo các đợt yêu cầu từ công ty</strong></li>
@@ -356,7 +357,7 @@ export function AgencyBookingManagement({
                         <div className="flex items-center gap-2 mt-1 text-xs text-gray-500 flex-wrap">
                           <span className="inline-flex items-center gap-1 text-blue-800 font-medium bg-[#F0F9FF] px-2 py-0.5 rounded border border-blue-100">
                             <Calendar className="w-3 h-3 text-[#075985]" />
-                            Khởi hành: {formatDisplayDate(booking.tourStartDate)}
+                            Khởi hành: {formatDepartureDate(booking.tourStartDate, "—")}
                           </span>
                           <span className="text-gray-400">· {booking.tour.duration}</span>
                         </div>

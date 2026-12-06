@@ -21,6 +21,13 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
+import { useEffect, useState } from "react";
+import { listAgencySettlements } from "@/app/services/settlements";
+
+/** Booking được tính doanh thu: đã được Agency xác nhận trở đi (bỏ chờ duyệt, đã hủy, bị từ chối). */
+const REVENUE_STATUSES: Booking["status"][] = ["deposited", "confirmed", "paid", "in_progress", "completed"];
+/** Phí nền tảng mặc định (%), dùng khi Agency chưa có đợt quyết toán nào để lấy mức phí thực tế. */
+const DEFAULT_PLATFORM_FEE_PERCENT = 10;
 
 interface AgencyOverviewProps {
   company: TourCompany;
@@ -40,12 +47,26 @@ export function AgencyOverview({
   const pendingBookings = bookings.filter(
     (b) => b.status === "pending",
   ).length;
-  const confirmedBookings = bookings.filter(
-    (b) => b.status === "confirmed",
-  ).length;
-  const totalRevenue = bookings
-    .filter((b) => b.status !== "cancelled")
-    .reduce((sum, b) => sum + b.totalPrice, 0);
+  // Mức phí sàn lấy từ đợt quyết toán gần nhất của Agency (Admin có thể đổi), mặc định 10%.
+  const [feePercent, setFeePercent] = useState(DEFAULT_PLATFORM_FEE_PERCENT);
+  useEffect(() => {
+    let active = true;
+    listAgencySettlements()
+      .then((rows) => {
+        const latest = [...rows].sort((a, b) => b.id - a.id)[0];
+        if (active && latest && Number.isFinite(latest.feePercent)) setFeePercent(latest.feePercent);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const revenueBookings = bookings.filter((b) => REVENUE_STATUSES.includes(b.status));
+  const confirmedBookings = revenueBookings.length;
+  const grossRevenue = revenueBookings.reduce((sum, b) => sum + (b.totalPrice || 0), 0);
+  const platformFee = Math.round((grossRevenue * feePercent) / 100);
+  const totalRevenue = grossRevenue - platformFee;
 
   const recentBookings = [...bookings]
     .sort(
@@ -181,13 +202,16 @@ export function AgencyOverview({
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#475569] mb-1">
             <TrendingUp className="w-4 h-4 text-[#075985]" />
-            <span>Doanh thu ước tính</span>
+            <span>Doanh thu ước tính </span>
           </div>
           <p className="text-3xl font-extrabold text-[#075985]">
             {totalRevenue.toLocaleString("vi-VN")} <span className="text-lg font-bold text-[#64748b]">VNĐ</span>
           </p>
           <p className="text-xs text-[#64748b] mt-1">
             Ghi nhận từ {confirmedBookings} booking đã xác nhận
+          </p>
+          <p className="text-xs text-[#64748b] mt-0.5">
+            Tổng giá trị {grossRevenue.toLocaleString("vi-VN")}đ − phí nền tảng {feePercent}% ({platformFee.toLocaleString("vi-VN")}đ)
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -213,7 +237,7 @@ export function AgencyOverview({
               Mạng lưới Dịch vụ Đối tác & Định vị OpenStreetMap
             </h3>
             <p className="text-xs text-gray-600 mt-0.5">
-              Khám phá các khách sạn, nhà hàng, điểm tham quan và đội xe đối tác trên toàn quốc. Tra cứu tọa độ GPS trực quan trên OpenStreetMap và đưa trực tiếp vào lịch trình tour.
+              Khám phá các khách sạn, nhà hàng, điểm tham quan và đội xe đối tác trên toàn quốc.
             </p>
           </div>
         </div>
@@ -260,13 +284,12 @@ export function AgencyOverview({
                     {booking.totalPrice.toLocaleString("vi-VN")}đ
                   </p>
                   <span
-                    className={`text-xs px-2 py-0.5 rounded-full ${
-                      booking.status === "confirmed"
-                        ? "bg-emerald-100 text-emerald-700"
-                        : booking.status === "pending"
-                          ? "bg-amber-100 text-amber-700"
-                          : "bg-gray-100 text-gray-600"
-                    }`}
+                    className={`text-xs px-2 py-0.5 rounded-full ${booking.status === "confirmed"
+                      ? "bg-emerald-100 text-emerald-700"
+                      : booking.status === "pending"
+                        ? "bg-amber-100 text-amber-700"
+                        : "bg-gray-100 text-gray-600"
+                      }`}
                   >
                     {booking.status === "confirmed"
                       ? "Đã xác nhận"

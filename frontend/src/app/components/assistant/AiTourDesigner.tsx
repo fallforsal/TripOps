@@ -4,7 +4,7 @@ import type { TourConfiguration } from "@/app/services/wf02Tours";
 import { AI_TOUR_MAX_DAYS, AI_TOUR_MAX_GUESTS, type AiTourDraftRequest } from "@/app/services/aiTourDraft";
 
 /**
- * UC-038: form trong khung chat AI để Agency nhập điểm đến, số ngày và mô tả.
+ * UC-038: form trong khung chat AI để Agency nhập điểm đến, số ngày và số khách.
  * Ô nhập là giao diện vẽ sẵn; AI chỉ chạy khi Agency bấm "Tạo".
  */
 export function AiTourDesignForm({
@@ -18,7 +18,8 @@ export function AiTourDesignForm({
 }) {
   const [destination, setDestination] = useState(initial?.destination ?? "");
   const [days, setDays] = useState(String(initial?.durationDays ?? 3));
-  const [style, setStyle] = useState(initial?.style ?? "");
+  // Không còn ô "Mô tả thêm"; khi bấm tạo lại vẫn giữ mô tả của lần trước (nếu có).
+  const style = initial?.style ?? "";
   const [guests, setGuests] = useState(initial?.groupSize ? String(initial.groupSize) : "");
   const [problem, setProblem] = useState("");
 
@@ -71,16 +72,6 @@ export function AiTourDesignForm({
           placeholder="Ví dụ: 40"
           disabled={disabled}
           required
-        />
-      </label>
-      <label>
-        <span>Mô tả thêm</span>
-        <textarea
-          rows={3}
-          value={style}
-          onChange={(e) => setStyle(e.target.value.slice(0, 2000))}
-          placeholder="Ví dụ: đoàn công ty 40 người, có team building, ăn đặc sản, không đi quá xa"
-          disabled={disabled}
         />
       </label>
       {problem && <p className="ai-design-problem" role="alert">{problem}</p>}
@@ -170,9 +161,7 @@ export function AiTourDraftCard({
           {highlights.map((item) => <li key={item}>{item}</li>)}
         </ul>
       )}
-      <p className="ai-draft-note">
-        Chỗ ở, ăn uống ưu tiên đối tác của bạn, sau đó là dịch vụ trên TripOps. Mục "bên ngoài" cần xác minh và nhập giá tham khảo; giá tour bạn tự nhập trước khi đăng.
-      </p>
+
       <div className="ai-draft-actions">
         {savedTourId ? (
           <button type="button" className="primary" onClick={onOpen}>

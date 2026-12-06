@@ -121,6 +121,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
         ValidateObject(config!);
         Require(config!.MinGuests == null || config.MaxGuests == null || config.MinGuests <= config.MaxGuests, "Invalid guest range.");
         Require(config.DurationNights <= config.DurationDays, "Nights cannot exceed duration days.");
+        Require(TravelStyles.IsValid(TravelStyles.Normalize(config.TravelStyle)), "Invalid travel style.");
         if (config.ProvinceCodes is not null)
         {
             Require(config.ProvinceCodes.Length <= VietnamProvinceCatalog.MaxCount, "Số lượng tỉnh/thành không được vượt quá 63.");
@@ -191,7 +192,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
             Require(config.ProvinceCodes is { Length: > 0 }, "Vui lòng chọn ít nhất một tỉnh/thành tour đi qua trước khi hoàn tất hoặc đăng bán tour.");
             Require(!string.IsNullOrWhiteSpace(config.CancellationPolicy), "Cancellation policy is required for publication.");
             Require(tiers.Length > 0, "Pricing tiers are required for publication.");
-            Require(days.Length == config.DurationDays, "An itinerary for every day is required for publication.");
+            Require(config.AgencyPricing != null || tiers.Any(t => t.PricePerGuest > 0), "Vui lòng nhập giá vé (lớn hơn 0) trước khi hoàn tất hoặc mở bán tour.");
             Require(config.MinGuests != null && config.MaxGuests != null, "Guest limits are required for publication.");
         }
     }
@@ -267,7 +268,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
             var current = JsonSerializer.Deserialize<TourConfiguration>(tour.ConfigurationData, Json);
             if (current is not null) {
                 var provinces = ExtractProvinces(tour);
-                return EnsureOwnership(current with { ProvinceCodes = provinces.Length > 0 ? provinces : current.ProvinceCodes }, tour.AgencyId);
+                return EnsureOwnership(current with { ProvinceCodes = provinces.Length > 0 ? provinces : current.ProvinceCodes, TravelStyle = tour.TravelStyle ?? current.TravelStyle }, tour.AgencyId);
             }
         }
         var relationalProvinces = ExtractProvinces(tour);
@@ -281,7 +282,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
                 {
                     var snapshotProvinces = VietnamProvinceCatalog.NormalizeDistinct(snapshot.Configuration.ProvinceCodes);
                     var resolvedProvinces = relationalProvinces.Length > 0 ? relationalProvinces : snapshotProvinces;
-                    return EnsureOwnership(snapshot.Configuration with { ProvinceCodes = resolvedProvinces },tour.AgencyId);
+                    return EnsureOwnership(snapshot.Configuration with { ProvinceCodes = resolvedProvinces, TravelStyle = tour.TravelStyle ?? snapshot.Configuration.TravelStyle },tour.AgencyId);
                 }
             }
             catch (JsonException) { /* Legacy rows fall back to their normalized relational data. */ }
@@ -307,7 +308,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
                 d.Meals.OrderBy(m => m.Id).Select(m => new MealInput(m.MealType, m.RestaurantName, m.Description, m.IsDefault == true, m.PriceDifference, m.ServiceId, m.Time.HasValue ? m.Time.Value.TimeOfDay : null, m.SupplierSource, m.AgencySupplierId, m.SupplierSnapshot is null ? null : JsonSerializer.Deserialize<SupplierSnapshotInput>(m.SupplierSnapshot, Json))).ToArray(),
                 stays.GetValueOrDefault(d.DayNumber, []).Select(a => new AccommodationInput(a.HotelName, a.DestinationName,
                     null, a.NightsCount ?? 0, a.StarRating ?? 3, a.IsDefault == true, a.PriceDifference ?? 0, a.AddressNotes, a.ServiceId, a.SupplierSource, a.AgencySupplierId, a.SupplierSnapshot is null ? null : JsonSerializer.Deserialize<SupplierSnapshotInput>(a.SupplierSnapshot, Json))).ToArray())).ToArray(),
-            tour.DepartureLocation, tour.Code, relationalProvinces);
+            tour.DepartureLocation, tour.Code, relationalProvinces) { TravelStyle = tour.TravelStyle };
     }
 
     private TourDto Dto(Tour t) => new(t.Id, t.AgencyId ?? "", t.Code, State(t.Status), State(t.Visibility),
@@ -323,6 +324,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
             Name = c.Name.Trim(), BasePrice = Money(c.BasePrice),
             DepartureLocation = string.IsNullOrWhiteSpace(c.DepartureLocation) ? null : c.DepartureLocation.Trim(),
             ProvinceCodes = normalizedProvinces,
+            TravelStyle = TravelStyles.Normalize(c.TravelStyle),
             PricingTiers = (c.PricingTiers ?? []).Select(p => p with { PricePerGuest = Money(p.PricePerGuest) }).ToArray(),
             Timelines = (c.Timelines ?? []).Select(d => d with {
                 Meals = (d.Meals ?? []).Select(m => m with { PriceDifference = Money(m.PriceDifference) }).ToArray(),
@@ -335,7 +337,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
         pending.Add(tour, c);
         tour.ConfigurationData = JsonSerializer.Serialize(c, Json);
         repository.RemoveConfiguration(tour);
-        tour.Name = c.Name.Trim(); tour.Destination = c.Destination;
+        tour.Name = c.Name.Trim(); tour.Destination = c.Destination; tour.TravelStyle = c.TravelStyle;
         tour.DepartureLocation = string.IsNullOrWhiteSpace(c.DepartureLocation) ? null : c.DepartureLocation.Trim();
         tour.DurationDays = c.DurationDays; tour.DurationNights = c.DurationNights; tour.BasePrice = Money(c.BasePrice);
         tour.DurationTour = $"{c.DurationDays} ngày {c.DurationNights} đêm";
@@ -449,7 +451,11 @@ public sealed partial class TourService(TourRepository repository, AccountServic
         config = SingleAgencyConfiguration(config,actor);
         await Validate(config, false, ct, actor);
         if(!string.IsNullOrWhiteSpace(config.Code) && await repository.CodeExists(config.Code.Trim().ToUpperInvariant(),0,ct))throw new TourException(409,"Mã tour đã được sử dụng.");
-        var tour = new Tour { AgencyId = actor, Code = $"TOUR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}", IsAiGenerated = aiGenerated };
+        // Không nhập mã: tự tạo mã dễ đọc theo điểm đến + thời lượng (VD: Đà Lạt 4N3Đ → DL4N3D), trùng thì thêm "-2", "-3"...
+        var code = string.IsNullOrWhiteSpace(config.Code)
+            ? await TourCodes.Unique(TourCodes.Suggest(config.Destination, config.DurationDays, config.DurationNights), c => repository.CodeExists(c, 0, ct))
+            : config.Code.Trim().ToUpperInvariant();
+        var tour = new Tour { AgencyId = actor, Code = code, IsAiGenerated = aiGenerated };
         Apply(tour, config); repository.Add(tour);
         return await Save(tour, actor, "Created draft", ct);
     }
@@ -470,9 +476,15 @@ public sealed partial class TourService(TourRepository repository, AccountServic
     }
     public async Task<TourDto> Get(string actor, int id, bool admin, CancellationToken ct)
     {
-        if (!admin) return Dto(await Owned(actor, id, ct));
-        await Admin(actor, ct);
-        return Dto(await repository.Find(id, null, false, ct) ?? throw new TourException(404, "Tour not found."));
+        Tour tour;
+        if (!admin) tour = await Owned(actor, id, ct);
+        else
+        {
+            await Admin(actor, ct);
+            tour = await repository.Find(id, null, false, ct) ?? throw new TourException(404, "Tour not found.");
+        }
+        var agency = string.IsNullOrWhiteSpace(tour.AgencyId) ? null : await AgencyContact(tour.AgencyId, ct);
+        return Dto(tour) with { Agency = agency };
     }
     public async Task<PublicTourDto> PublicGet(int id, CancellationToken ct)
     {
@@ -595,14 +607,29 @@ public sealed partial class TourService(TourRepository repository, AccountServic
     public async Task<TourDto> AiCreate(string actor, AiDraftRequest request, CancellationToken ct)
         => await CreateDraft(actor, await AiPreview(actor, request, ct), true, ct);
 
+    /// <summary>
+    /// Điểm đến AI được soạn: phải nhận ra được tỉnh/thành, địa danh hoặc vùng miền ở Việt Nam (danh mục <see cref="Ai.VietnamRegions"/>),
+    /// tránh để AI tự bịa một tour ở nơi khác khi Agency gõ nhầm hoặc gõ chữ vô nghĩa.
+    /// </summary>
+    public static bool IsKnownDestination(string? destination)
+    {
+        var folded = Ai.GuestAssistantKnowledge.Fold(destination ?? "");
+        return Ai.VietnamRegions.DetectPlaces(folded) is not null || Ai.VietnamRegions.Detect(folded) is not null
+            || folded.Contains("xuyen viet") || folded.Contains("viet nam");
+    }
+
     /// <summary>UC-038: AI soạn khung tour để Agency xem trước. Chưa lưu gì; kết quả đã qua kiểm tra như bản nháp tạo tay.</summary>
     public async Task<TourConfiguration> AiPreview(string actor, AiDraftRequest request, CancellationToken ct)
     {
+        await accounts.RequireAgencyAi(actor, ct);
         await Agency(actor, ct); ValidateObject(request);
         Require(request.DurationDays <= Ai.OpenAiItineraryDraftGenerator.MaxDays,
             $"AI chỉ soạn được tour tối đa {Ai.OpenAiItineraryDraftGenerator.MaxDays} ngày. Tour dài hơn vui lòng tạo thủ công.");
+        Require(IsKnownDestination(request.Destination),
+            $"Không nhận ra điểm đến \"{request.Destination.Trim()}\". Vui lòng nhập tên tỉnh/thành hoặc địa danh du lịch ở Việt Nam, ví dụ: Đà Lạt, Hội An, Phú Quốc.");
         var outline = await generator.Generate(request, ct);
         if (request.GroupSize is { } size) outline = outline with { MaxGuests = size };
+        outline = outline with { MinGuests = outline.MinGuests is > 0 ? outline.MinGuests : 1 };
         // Bước 2: chọn chỗ ở, ăn uống. Lỗi ở bước này không làm mất khung tour: Agency vẫn nhận lịch trình và tự chọn dịch vụ.
         var candidates = await AiServiceCandidates(actor, outline, request.GroupSize, ct);
         var plan = AiServicePlan.Empty;
@@ -615,7 +642,10 @@ public sealed partial class TourService(TourRepository repository, AccountServic
 
     /// <summary>UC-038: Agency chọn "Mở để chỉnh sửa" → lưu bản xem trước thành tour nháp, ẩn, đánh dấu do AI soạn.</summary>
     public async Task<TourDto> AiSave(string actor, TourConfiguration config, CancellationToken ct)
-        => await CreateDraft(actor, config with { Code = null }, true, ct);
+    {
+        await accounts.RequireAgencyAi(actor, ct);
+        return await CreateDraft(actor, config with { Code = null }, true, ct);
+    }
 
     private static TourServiceReference Reference(Data.Entities.Service service) => new(service.Id, service.ProviderId,
         State(service.Category), service.Name, service.Price,

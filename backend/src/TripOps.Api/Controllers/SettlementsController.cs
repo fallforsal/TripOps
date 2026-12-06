@@ -90,6 +90,26 @@ public sealed class AdminPlatformAccountController(AgencySettlementService settl
         Ok(await settlements.SavePlatformAccount(Actor, request, ct));
 }
 
+/// <summary>Admin xem và đổi phí sàn (%) ở trang Quyết toán Agency.</summary>
+[ApiController, Authorize(Roles = "admin"), Route("api/v1/admin/platform-fee")]
+[Tags("Settlements")]
+public sealed class AdminPlatformFeeController(AgencySettlementService settlements) : ControllerBase
+{
+    private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+
+    [HttpGet]
+    [EndpointSummary("Get the current platform fee percent and any scheduled change")]
+    [ProducesResponseType<PlatformFeeDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Get(CancellationToken ct) => Ok(await settlements.GetPlatformFee(ct));
+
+    [HttpPut]
+    [EndpointSummary("Schedule a platform fee change effective in 3 days for newly approved bookings; notifies agencies")]
+    [ProducesResponseType<PlatformFeeDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> Save(PlatformFeeInput request, CancellationToken ct) =>
+        Ok(await settlements.SavePlatformFee(Actor, request, ct));
+}
+
 /// <summary>Agency nhập tài khoản nhận tiền và theo dõi các khoản quyết toán của mình.</summary>
 [ApiController, Authorize(Roles = "agency"), Route("api/v1/agency")]
 [Tags("Settlements")]
@@ -115,4 +135,9 @@ public sealed class AgencySettlementsController(AgencySettlementService settleme
     [EndpointSummary("List this agency's settlements of completed tours")]
     [ProducesResponseType<IReadOnlyList<SettlementDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct) => Ok(await settlements.AgencySettlements(Actor, ct));
+
+    [HttpGet("platform-fee")]
+    [EndpointSummary("Get the current platform fee percent and any scheduled change")]
+    [ProducesResponseType<PlatformFeeDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> PlatformFee(CancellationToken ct) => Ok(await settlements.GetPlatformFee(ct));
 }

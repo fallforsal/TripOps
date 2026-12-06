@@ -4,13 +4,11 @@ import {
   Booking,
   Service,
   User,
-  GuideSchedule,
   TourCompany,
   SystemBankAccount,
 } from "@/app/types";
 import { AdminLayout } from "./AdminLayout";
 import { AdminDashboardOverview } from "./AdminDashboardOverview";
-import { AdminFinancialManagement } from "./AdminFinancialManagement";
 import { ServicePostApproval } from "./ServicePostApproval";
 import { UserManagement } from "./UserManagement";
 import { PartnerApprovalManagement } from "./PartnerApprovalManagement";
@@ -29,12 +27,10 @@ interface AdminDashboardProps {
   guides: User[];
   providers: User[];
   users: User[];
-  guideSchedules: GuideSchedule[];
   companies: TourCompany[];
   onApproveTour?: (tourId: string) => void;
   onRejectTour?: (tourId: string, reason: string) => void;
   onToggleHideTour?: (tourId: string, reason?: string) => void;
-  onDeleteTour?: (tourId: string) => void;
   onApproveBooking?: (bookingId: string) => void;
   onRejectBooking?: (bookingId: string, reason?: string) => void;
   onAssignGuide?: (bookingId: string, guideId: string) => void;
@@ -78,12 +74,10 @@ export function AdminDashboard({
   guides,
   providers,
   users,
-  guideSchedules,
   companies,
   onApproveTour,
   onRejectTour,
   onToggleHideTour,
-  onDeleteTour,
   onApproveBooking,
   onRejectBooking,
   onAssignGuide,
@@ -164,7 +158,6 @@ export function AdminDashboard({
             tours={tours}
             services={services}
             onToggleHideTour={onToggleHideTour}
-            onDeleteTour={onDeleteTour}
             onApproveTour={onApproveTour || (() => { })}
             onRejectTour={onRejectTour || (() => { })}
           />
@@ -187,16 +180,6 @@ export function AdminDashboard({
 
       case "complaints":
         return <AdminComplaintManagement />;
-
-      case "finance":
-        return (
-          <AdminFinancialManagement
-            systemBank={systemBank}
-            onUpdateSystemBank={onUpdateSystemBank}
-            bookings={bookings}
-            onSettleBooking={onSettleBooking}
-          />
-        );
 
       case "service-approvals":
       case "services":

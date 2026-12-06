@@ -7,6 +7,25 @@ namespace TripOps.Service.Accounts;
 public sealed class AccountService(TripOpsDbContext db, CloudinaryStorage storage)
 {
     private readonly PasswordHasher<User> hasher = new();
+    public async Task<bool> SetAgencySubscription(string actor, bool active, CancellationToken ct)
+    {
+        var user = await Current(actor, ct);
+        if (user.Role != UserRole.TravelAgency) throw new AccountException(403, "Gói AI chỉ dành cho Agency.");
+        user.AgencyAiSubscribed = active;
+        await db.SaveChangesAsync(ct);
+        return active;
+    }
+
+    /// <summary>
+    /// Tính năng AI (soạn khung tour, trợ lý Agency) mở cho mọi Agency; gói AI trả phí để ở hướng phát triển,
+    /// nên không còn kiểm tra cờ AgencyAiSubscribed.
+    /// </summary>
+    public async Task RequireAgencyAi(string actor, CancellationToken ct)
+    {
+        var user = await Current(actor, ct);
+        if (user.Role != UserRole.TravelAgency)
+            throw new AccountException(403, "Tính năng AI soạn tour chỉ dành cho Agency.");
+    }
     public static string RoleName(UserRole role) => role switch {
         UserRole.Admin => "admin", UserRole.TravelAgency => "agency", UserRole.Provider => "provider",
         UserRole.TourGuide => "guide", _ => "user" };
@@ -61,7 +80,8 @@ public sealed class AccountService(TripOpsDbContext db, CloudinaryStorage storag
         }
     }
     public AccountDto Dto(User u) => new(u.Id, u.Name, u.Email, u.Phone, RoleName(u.Role),
-        u.BusinessProfile is null ? null : Profile(u.BusinessProfile), u.Avatar);
+        u.BusinessProfile is null ? null : Profile(u.BusinessProfile), u.Avatar,
+        u.Role == UserRole.TourGuide && u.MustChangePassword);
     public async Task<User> Register(RegisterRequest request, CancellationToken ct)
     {
         if (!request.AcceptedTerms) throw new AccountException(400, "Vui lòng đồng ý điều khoản.");
@@ -105,9 +125,7 @@ public sealed class AccountService(TripOpsDbContext db, CloudinaryStorage storag
             u.Role == UserRole.TourGuide && u.AgencyId == agencyId, ct)
             ?? throw new AccountException(404, "Không tìm thấy tài khoản HDV thuộc Agency của bạn. Hồ sơ mẫu chưa có trong database không thể đổi mật khẩu.");
         guide.PasswordHash = hasher.HashPassword(guide, request.NewPassword);
-        guide.UpdatedAt = DateTime.UtcNow;
-        // HDV đang đăng nhập bằng mật khẩu cũ sẽ bị đăng xuất.
-        guide.PasswordChangedAt = new DateTime(guide.UpdatedAt.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        PasswordService.RecordPasswordChange(guide, DateTime.UtcNow, mustChangePassword: true);
         await db.SaveChangesAsync(ct);
     }
     public async Task<ProfileDto> Submit(string id, ProfileRequest request, byte[]? image, string? mime, CancellationToken ct)

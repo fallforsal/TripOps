@@ -383,7 +383,7 @@ public sealed partial class BookingFlowTests
         using (app)
         {
             var booking = await Approved(app);
-            Assert.Equal((409, "Vui lòng tải hợp đồng, ký và tải bản đã ký lên trước khi thanh toán."), await Rejects(() => StartPay(app, booking.Id)));
+            Assert.Equal((409, "Vui lòng ký hợp đồng trực tuyến trước khi thanh toán."), await Rejects(() => StartPay(app, booking.Id)));
         }
     }
 
@@ -637,22 +637,44 @@ public sealed partial class BookingFlowTests
         using (app) Assert.Equal((404, "Không tìm thấy đơn đặt tour."), await Rejects(() => Attend(app, 9999, participantId)));
     }
 
-    // ============================================================ F-35 BookingService.Complete
+    // ============================================================ F-35 automatic completion
 
-    private static async Task<BookingDto> CompleteTour(App app, int id, string agency = "agency1")
+    private static async Task<bool> TryCompleteTour(App app, int id)
     {
         using var scope = app.Services.CreateScope();
         var services = scope.ServiceProvider;
-        return await services.GetRequiredService<BookingService>().Complete(agency, id, services.GetRequiredService<AgencySettlementService>(), default);
+        var repo = services.GetRequiredService<TripOps.Data.Repositories.BookingRepository>();
+        await using var tx = await repo.BeginPaymentChange(id, default);
+        var booking = await repo.Find(id, default) ?? throw new BookingException(404, "Không tìm thấy đơn đặt tour.");
+        var completed = await services.GetRequiredService<BookingService>()
+            .TryAutoCompleteAsync(booking, DateTime.UtcNow, default);
+        await repo.SaveChangesAsync(default);
+        await tx.CommitAsync();
+        return completed;
+    }
+
+    private static async Task ResolveAllAssignments(App app, int id)
+    {
+        await MoveBookingToFinalDay(app, id);
+        await InDb(app, async db =>
+        {
+            var rows = await db.BookingAttractionCheckins
+                .Where(c => c.BookingTimelineAttraction.BookingTimeline.BookingId == id).ToListAsync();
+            foreach (var row in rows)
+            {
+                row.AttendanceStatus = AttractionCheckinStatus.CheckedOut;
+                row.CheckoutTime = DateTime.UtcNow;
+            }
+        });
     }
 
     [Fact]
-    public async Task F35_UTCID01_host_agency_completes_tour_in_progress()
+    public async Task F35_UTCID01_all_assignments_complete_tour_in_progress()
     {
         using var app = await UtApp();
-        var booking = await Approved(app);
-        await SetBookingStatus(app, booking.Id, BookingStatus.InProgress);
-        await CompleteTour(app, booking.Id);
+        var booking = await StartedBookingForCompletion(app);
+        await ResolveAllAssignments(app, booking.Id);
+        Assert.True(await TryCompleteTour(app, booking.Id));
         Assert.Equal(BookingStatus.Completed, await BookingState(app, booking.Id));
         Assert.NotNull(await InDb(app, db => db.BookingAgencies.Where(a => a.BookingId == booking.Id).Select(a => a.TourCompletedAt).SingleAsync()));
     }
@@ -661,10 +683,10 @@ public sealed partial class BookingFlowTests
     public async Task F35_UTCID02_completing_twice_keeps_completed()
     {
         using var app = await UtApp();
-        var booking = await Approved(app);
-        await SetBookingStatus(app, booking.Id, BookingStatus.InProgress);
-        await CompleteTour(app, booking.Id);
-        await CompleteTour(app, booking.Id);
+        var booking = await StartedBookingForCompletion(app);
+        await ResolveAllAssignments(app, booking.Id);
+        Assert.True(await TryCompleteTour(app, booking.Id));
+        Assert.False(await TryCompleteTour(app, booking.Id));
         Assert.Equal(BookingStatus.Completed, await BookingState(app, booking.Id));
     }
 
@@ -672,23 +694,26 @@ public sealed partial class BookingFlowTests
     public async Task F35_UTCID03_confirmed_booking_cannot_be_completed()
     {
         using var app = await UtApp();
-        var booking = await Approved(app);
-        Assert.Equal((409, "Chỉ có thể hoàn thành booking đang diễn ra."), await Rejects(() => CompleteTour(app, booking.Id)));
+        var booking = await StartedBookingForCompletion(app);
+        await ResolveAllAssignments(app, booking.Id);
+        await SetBookingStatus(app, booking.Id, BookingStatus.Confirmed);
+        Assert.False(await TryCompleteTour(app, booking.Id));
     }
 
     [Fact]
-    public async Task F35_UTCID04_other_agency_cannot_complete()
+    public async Task F35_UTCID04_pending_assignment_prevents_completion()
     {
         using var app = await UtApp();
-        var booking = await Approved(app);
-        await SetBookingStatus(app, booking.Id, BookingStatus.InProgress);
-        Assert.Equal((403, "Chỉ Agency chủ trì được hoàn thành booking."), await Rejects(() => CompleteTour(app, booking.Id, "agency2")));
+        var booking = await StartedBookingForCompletion(app);
+        await MoveBookingToFinalDay(app, booking.Id);
+        Assert.False(await TryCompleteTour(app, booking.Id));
+        Assert.Equal(BookingStatus.InProgress, await BookingState(app, booking.Id));
     }
 
     [Fact]
     public async Task F35_UTCID05_missing_booking_is_not_found()
     {
         using var app = await UtApp();
-        Assert.Equal((404, "Không tìm thấy đơn đặt tour."), await Rejects(() => CompleteTour(app, 9999)));
+        Assert.Equal((404, "Không tìm thấy đơn đặt tour."), await Rejects(() => TryCompleteTour(app, 9999)));
     }
 }

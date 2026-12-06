@@ -19,6 +19,7 @@ import { PageHeader } from "@/app/components/customer/PageHeader";
 import { StatusBadge } from "@/app/components/customer/StatusBadge";
 import { EmptyState } from "@/app/components/customer/EmptyState";
 import { CancelTourModal } from "./CancelTourModal";
+import { formatDepartureDate } from "@/app/lib/departureDate";
 
 interface MyBookingsProps {
   bookings: Booking[];
@@ -213,7 +214,7 @@ export function MyBookings({
 
                         <span className="flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5 text-[#075985]" />
-                          <span>Khởi hành: <strong>{booking.tourStartDate}</strong></span>
+                          <span>Khởi hành: <strong>{formatDepartureDate(booking.tourStartDate, "Chưa xác định")}</strong></span>
                         </span>
 
                         <span className="flex items-center gap-1">

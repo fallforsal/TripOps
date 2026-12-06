@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using TripOps.Data.Entities;
 using TripOps.Data.Enums;
@@ -117,14 +118,47 @@ public sealed partial class TourService
 
         return outline with
         {
-            Timelines = (outline.Timelines ?? []).Select(day => day with
+            Timelines = (outline.Timelines ?? []).Select(day =>
             {
-                Meals = meals[day.DayNumber].OrderBy(m => m.Time).ToArray(),
-                Accommodations = stays.TryGetValue(day.DayNumber, out var stay) ? [stay] : [],
+                var dayMeals = meals[day.DayNumber].OrderBy(m => m.Time).ToArray();
+                return day with
+                {
+                    Meals = dayMeals,
+                    Activities = WithoutMealActivities(day.Activities ?? [], dayMeals),
+                    Accommodations = stays.TryGetValue(day.DayNumber, out var stay) ? [stay] : [],
+                };
             }).ToArray(),
         };
 
         string Identity(AiServiceChoice c) => c.Key is { } k && byKey.ContainsKey(k) ? k.ToUpperInvariant() : "X:" + Normalize(c.ExternalName ?? "");
+    }
+
+    private static readonly Regex MealActivity = new(@"^\s*(?:ăn|dùng\s+bữa|dùng\s+cơm|bữa)\s+(sáng|trưa|tối|chiều)(?=\s|,|$)\s*(.*)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex Connector = new(@"^(?:và|rồi|sau đó|,|;|-|–)\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Bữa trưa / tối đã có nhà hàng riêng trong ngày thì bỏ hoạt động "Ăn trưa tại …", "Ăn tối …" AI tự viết, tránh trùng mốc.
+    /// Hoạt động ghép ("Ăn tối và tự do dạo chợ đêm") giữ phần sau và dời ra sau bữa ăn 1 giờ.
+    /// </summary>
+    public static ActivityInput[] WithoutMealActivities(IEnumerable<ActivityInput> activities, IReadOnlyCollection<MealInput> meals)
+    {
+        var result = new List<ActivityInput>();
+        foreach (var activity in activities)
+        {
+            var match = MealActivity.Match(activity.Name);
+            var type = match.Success ? match.Groups[1].Value.ToLowerInvariant() switch { "trưa" => "lunch", "tối" or "chiều" => "dinner", _ => null } : null;
+            var meal = type is null ? null : meals.FirstOrDefault(m => m.MealType == type);
+            if (meal is null) { result.Add(activity); continue; }
+            var tail = match.Groups[2].Value.Trim();
+            var rest = Connector.Replace(tail, "").Trim();
+            if (rest.Length == 0 || rest.Length == tail.Length) continue; // chỉ là bữa ăn ("Ăn trưa tại Đà Lạt")
+            var after = (meal.Time ?? activity.EstimatedTime ?? TimeSpan.Zero) + TimeSpan.FromHours(1);
+            if (after >= TimeSpan.FromDays(1)) after = new TimeSpan(23, 0, 0);
+            var time = activity.EstimatedTime is { } own && own > after ? own : after;
+            result.Add(activity with { Name = char.ToUpper(rest[0], CultureInfo.GetCultureInfo("vi-VN")) + rest[1..], EstimatedTime = time });
+        }
+        return result.OrderBy(a => a.EstimatedTime ?? TimeSpan.MaxValue).Select((a, index) => a with { OrderIndex = index }).ToArray();
     }
 
     /// <summary>Từ khóa khu vực: tên tỉnh của tour và các phần của ô điểm đến (VD: "Nha Trang, Khánh Hòa").</summary>

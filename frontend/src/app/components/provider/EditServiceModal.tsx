@@ -333,7 +333,7 @@ export function EditServiceModal({
             <form onSubmit={handleSubmit} className="space-y-6">
               {/* Notice */}
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
-                ⚠️ <strong>Lưu ý:</strong> Sau khi cập nhật, thông tin bài đăng sẽ được chuyển về trạng thái <strong>Chờ kiểm duyệt</strong> để Admin xác nhận trước khi hiển thị cho các đơn vị làm tour.
+                <strong>Lưu ý:</strong> Sau khi cập nhật, thông tin bài đăng sẽ được chuyển về trạng thái <strong>Chờ kiểm duyệt</strong> để Admin xác nhận trước khi hiển thị cho các đơn vị làm tour.
               </div>
 
               {/* 1. Basic Common Fields */}
@@ -373,8 +373,8 @@ export function EditServiceModal({
                       {service.category === "hotel"
                         ? "Giá niêm yết (VNĐ/đêm) *"
                         : service.category === "attraction"
-                        ? "Giá vé người lớn (VNĐ/vé) *"
-                        : "Giá niêm yết (VNĐ) *"}
+                          ? "Giá vé người lớn (VNĐ/vé) *"
+                          : "Giá niêm yết (VNĐ) *"}
                     </label>
                     <input
                       type="number"

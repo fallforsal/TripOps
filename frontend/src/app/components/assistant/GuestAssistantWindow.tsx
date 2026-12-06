@@ -32,8 +32,8 @@ const SUGGESTIONS = [
 
 const DESIGN_TOUR = "Lên thiết kế tour";
 const AGENCY_WELCOME =
-  "Xin chào! Mình là Trợ lý TripOps dành cho Agency. Mình có thể soạn khung tour mới từ điểm đến và số ngày, góp ý chỗ ở, ăn uống, lịch trình cho tour, hoặc giải thích chính sách thanh toán, hủy tour trên TripOps.";
-const AGENCY_SUGGESTIONS = [DESIGN_TOUR, "Cách định giá tour theo độ tuổi?", "Chính sách hủy tour thế nào?"];
+  "Xin chào! Mình là Trợ lý TripOps dành cho Agency. Mình có thể soạn khung tour mới từ điểm đến và số ngày, gợi ý khách sạn, nhà hàng (ưu tiên nhà cung cấp của bạn), góp ý lịch trình, và trả lời về chính sách giá, hủy tour trên TripOps.";
+const AGENCY_SUGGESTIONS = [DESIGN_TOUR, "Gợi ý khách sạn, nhà hàng cho đoàn khách", "Lịch trình mỗi ngày nên sắp xếp thế nào?"];
 /** Agency gõ tay "thiết kế tour", "tạo tour"... cũng mở form thay vì hỏi chatbot. */
 const DESIGN_INTENT = /(thiết kế|tạo|soạn|lên)\s+(1\s+|một\s+)?(khung\s+)?tour/i;
 
@@ -59,7 +59,6 @@ const money = (value: number) => `${Math.round(value).toLocaleString("vi-VN")}đ
 
 function errorText(error: unknown) {
   if (error instanceof ApiError && error.status === 429) return "Bạn hỏi hơi nhanh, vui lòng đợi khoảng một phút rồi thử lại.";
-  if (error instanceof ApiError && error.status === 403) return "Tài khoản Agency cần được duyệt hồ sơ trước khi tạo tour.";
   if (error instanceof ApiError) return error.message;
   if (error instanceof DOMException && error.name === "AbortError") return "Trợ lý phản hồi quá lâu. Vui lòng thử lại.";
   return "Không kết nối được máy chủ. Vui lòng thử lại.";
@@ -201,6 +200,17 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
       }]);
     } catch (e) {
       if (request.current !== controller) return;
+      // Thông tin nhập sai (VD điểm đến không nhận ra): gửi lại y nguyên vẫn lỗi, nên mở lại form với dữ liệu cũ để sửa.
+      if (e instanceof ApiError && e.status === 422) {
+        retry.current = null;
+        setTurns((old) => [...old, {
+          id: ++sequence.current,
+          role: "assistant",
+          content: "Bạn sửa lại thông tin rồi bấm \"Tạo\" nhé:",
+          design: { kind: "form", initial: input },
+          local: true,
+        }]);
+      }
       setError(
         e instanceof DOMException && e.name === "AbortError"
           ? "AI soạn tour quá lâu. Vui lòng thử lại."
@@ -384,7 +394,7 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
             <Send size={17} />
           </button>
         </div>
-        <small>{isAgency ? "AI có thể nhầm, hãy kiểm tra lại lịch trình và dịch vụ trước khi đăng tour." : "AI có thể nhầm, hãy xem kỹ thông tin tour trước khi đặt."} Không nhập số điện thoại, CCCD hay số tài khoản.</small>
+        <small>{isAgency ? "AI có thể nhầm, hãy kiểm tra lại lịch trình và dịch vụ trước khi đăng tour." : "AI có thể nhầm, hãy xem kỹ thông tin tour trước khi đặt."}</small>
       </form>
     </section>
   );

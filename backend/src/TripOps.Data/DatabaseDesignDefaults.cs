@@ -77,7 +77,6 @@ internal static class DatabaseDesignDefaults
         modelBuilder.Entity<BookingAttractionCheckin>().Property(e => e.CreatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");
         modelBuilder.Entity<BookingAttractionCheckin>().Property(e => e.UpdatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");
         modelBuilder.Entity<BookingIncident>().Property(e => e.IncidentType).HasDefaultValue("OTHER");
-        modelBuilder.Entity<BookingIncident>().Property(e => e.Status).HasDefaultValue(IncidentStatus.Reported);
         modelBuilder.Entity<BookingIncident>().Property(e => e.CreatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");
         modelBuilder.Entity<BookingIncident>().Property(e => e.UpdatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");
         modelBuilder.Entity<PaymentRequest>().Property(e => e.Status).HasDefaultValue(PaymentRequestStatus.Pending);
@@ -112,18 +111,6 @@ internal static class DatabaseDesignDefaults
         modelBuilder.Entity<ChatMessage>().Property(e => e.CreatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");
         modelBuilder.Entity<ChatMessage>().Property(e => e.UpdatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");
         modelBuilder.Entity<ChatAttachment>().Property(e => e.CreatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");
-        modelBuilder.Entity<SubscriptionPlan>().Property(e => e.IsPopular).HasDefaultValue(false);
-        modelBuilder.Entity<SubscriptionPlan>().Property(e => e.SortOrder).HasDefaultValue(0);
-        modelBuilder.Entity<SubscriptionPlan>().Property(e => e.Status).HasDefaultValue("active");
-        modelBuilder.Entity<SubscriptionPlan>().Property(e => e.CreatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");
-        modelBuilder.Entity<SubscriptionPlan>().Property(e => e.UpdatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");
-        modelBuilder.Entity<AgencySubscription>().Property(e => e.BillingCycle).HasDefaultValue("monthly");
-        modelBuilder.Entity<AgencySubscription>().Property(e => e.Status).HasDefaultValue(SubscriptionStatus.Active);
-        modelBuilder.Entity<AgencySubscription>().Property(e => e.AutoRenew).HasDefaultValue(true);
-        modelBuilder.Entity<AgencySubscription>().Property(e => e.CreatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");
-        modelBuilder.Entity<AgencySubscription>().Property(e => e.UpdatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");
-        modelBuilder.Entity<SubscriptionPaymentHistory>().Property(e => e.Status).HasDefaultValue("PENDING");
-        modelBuilder.Entity<SubscriptionPaymentHistory>().Property(e => e.CreatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");
         modelBuilder.Entity<RefundRequest>().Property(e => e.RefundFee).HasDefaultValue(0m);
         modelBuilder.Entity<RefundRequest>().Property(e => e.Status).HasDefaultValue(RefundStatus.Pending);
         modelBuilder.Entity<RefundRequest>().Property(e => e.CreatedAt).HasDefaultValueSql(sqlServer ? "SYSUTCDATETIME()" : "CURRENT_TIMESTAMP");

@@ -9,14 +9,29 @@ public sealed partial class TourService
     public async Task<TourDto> CloneForRequest(string actor, int requestId, DesignCloneInput input, CancellationToken ct)
     {
         var source = await Owned(actor, input.TourId, ct);
-        Require(source.IsRequest != true, "Hãy chọn tour có sẵn của Agency làm mẫu.");
+        if (source.IsRequest == true)
+        {
+            // Chỉ cho dùng lại tour riêng đã thiết kế cho chính khách hàng của yêu cầu này.
+            var targetCustomer = await db.TourDesignRequests.Where(r => r.Id == requestId && r.AgencyId == actor).Select(r => r.CustomerId).SingleOrDefaultAsync(ct);
+            var sourceCustomer = source.DesignRequestId is int sourceRequestId
+                ? await db.TourDesignRequests.Where(r => r.Id == sourceRequestId && r.AgencyId == actor).Select(r => r.CustomerId).SingleOrDefaultAsync(ct)
+                : null;
+            Require(source.DesignRequestId != requestId && targetCustomer is not null && sourceCustomer == targetCustomer,
+                "Chỉ dùng được tour có sẵn của Agency hoặc tour đã thiết kế cho chính khách hàng này.");
+        }
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockDesignRequest(actor, requestId, ct);
-        var created = await CreateForRequest(actor, requestId, DefaultServicesOnly(Configuration(source)) with { Code = null, Name = "Tour riêng: " + (source.Name ?? "Tour") }, ct);
+        var created = await CreateForRequest(actor, requestId, DefaultServicesOnly(Configuration(source)) with { Code = null, Name = "Tour riêng: " + StripPrivatePrefix(source.Name) }, ct);
         var tour = await db.Tours.SingleAsync(t => t.Id == created.Id, ct);
         tour.ClonedFromTourId = source.Id;
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return Dto(tour);
+    }
+    private static string StripPrivatePrefix(string? name)
+    {
+        var value = (name ?? "Tour").Trim();
+        while (value.StartsWith("Tour riêng:", StringComparison.OrdinalIgnoreCase)) value = value["Tour riêng:".Length..].Trim();
+        return value.Length == 0 ? "Tour" : value;
     }
     private static TourConfiguration DefaultServicesOnly(TourConfiguration configuration) => configuration with {
         Timelines = configuration.Timelines?.Select(day => day with {
@@ -53,13 +68,10 @@ public sealed partial class TourService
             tour = new Tour { AgencyId = actor, Code = $"TC-{Guid.NewGuid():N}", IsRequest = true, DesignRequestId = requestId, Version = 1 };
             repository.Add(tour);
         }
-        // Child content and age-price tables belong to the Agency that created them.
+        // Child content, age-price tables, and invited partners belong to the copied design;
+        // the lead can explicitly remove any partner from the new version afterwards if needed.
         var original=previousConfiguration??input.Configuration with {Timelines=[],PricingTiers=[],AgencyPricing=[]};
         configuration=await CollaborationConfiguration(request,MergeDesign(original,input.Configuration,actor,actor),ct,sourceVersion);
-        // A copied design keeps contributed content, but grants no new version access.
-        // The lead must explicitly invite partners into this version.
-        if(input.CreateNewVersion && sourceVersion.HasValue)
-            configuration=configuration with {CoHosts=configuration.CoHosts?.Select(h=>h.Role=="lead"?h:h with {Status="uninvited",InvitedAt=null,RespondedAt=null}).ToArray()};
         await Validate(configuration,input.Complete,ct,actor,requestId);
         Apply(tour, configuration);
         tour.Status = input.Complete ? TourStatus.Completed : TourStatus.Draft;
@@ -166,7 +178,7 @@ public sealed partial class TourService
             ConfigurationData = JsonSerializer.Serialize(c,Json), Version = version.VersionNumber, SharedVersion = identity.SharedVersion, Status = TourStatus.Completed,
             Visibility = TourVisibility.Hidden };
         var normalizedProvinces = VietnamProvinceCatalog.NormalizeDistinct(c.ProvinceCodes);
-        tour.Name = c.Name.Trim(); tour.Destination = c.Destination;
+        tour.Name = c.Name.Trim(); tour.Destination = c.Destination; tour.TravelStyle = TravelStyles.Normalize(c.TravelStyle);
         tour.DepartureLocation = string.IsNullOrWhiteSpace(c.DepartureLocation) ? null : c.DepartureLocation.Trim();
         tour.DurationDays = c.DurationDays; tour.DurationNights = c.DurationNights; tour.BasePrice = Money(c.BasePrice);
         tour.DurationTour = $"{c.DurationDays} ngày {c.DurationNights} đêm";

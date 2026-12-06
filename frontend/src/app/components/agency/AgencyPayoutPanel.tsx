@@ -10,13 +10,15 @@ import { formatVietnamDateTime } from "@/app/services/payos";
 import {
   formatVND,
   getAgencyPayoutAccount,
+  getAgencyPlatformFee,
   listAgencySettlements,
   saveAgencyPayoutAccount,
   SETTLEMENT_STATUS_LABEL,
   SETTLEMENT_STATUS_STYLE,
   type AgencyPayoutAccountDto,
+  type PlatformFeeDto,
   type SettlementDto,
-  settlementSharePercent,
+  settlementAmountNote,
 } from "@/app/services/settlements";
 
 /**
@@ -36,6 +38,11 @@ export function AgencyPayoutPanel() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [platformFee, setPlatformFee] = useState<PlatformFeeDto | null>(null);
+
+  useEffect(() => {
+    getAgencyPlatformFee().then(setPlatformFee).catch(() => setPlatformFee(null));
+  }, []);
 
   useEffect(() => {
     Promise.all([getAgencyPayoutAccount(), listAgencySettlements().catch(() => [] as SettlementDto[])])
@@ -106,7 +113,7 @@ export function AgencyPayoutPanel() {
           </div>
         </div>
         <p className="text-[11px] text-slate-500">
-          Tên chủ tài khoản phải trùng với ngân hàng (in hoa, không dấu). Sau khi đổi tài khoản, khoản tiền đến hạn trong 24 giờ đầu sẽ chờ đủ 24 giờ rồi mới tự chuyển vào tài khoản mới.
+          Sau khi đổi tài khoản, khoản tiền đến hạn trong 24 giờ đầu sẽ chờ đủ 24 giờ rồi mới tự chuyển vào tài khoản mới.
         </p>
         {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
         {saved && !changed && (
@@ -129,6 +136,15 @@ export function AgencyPayoutPanel() {
         <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
           <Banknote className="w-5 h-5 text-emerald-600" /> Tiền nhận từ tour
         </h2>
+        {platformFee !== null && (
+          <p className="text-xs text-slate-600 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+            Phí sàn hiện hành: <strong>{platformFee.commissionPercent.toLocaleString("vi-VN")}%</strong>, chốt cho mỗi đơn tại lúc bạn duyệt đơn.
+            {platformFee.upcomingPercent != null && platformFee.upcomingFrom && (
+              <> Từ <strong>{formatVietnamDateTime(platformFee.upcomingFrom)}</strong> đổi thành{" "}
+                <strong className="text-amber-700">{platformFee.upcomingPercent.toLocaleString("vi-VN")}%</strong> cho đơn duyệt sau thời điểm đó.</>
+            )}
+          </p>
+        )}
         <div role="tablist" aria-label="Trạng thái tiền quyết toán" className="flex flex-wrap gap-1">
           {settlementTabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={statusFilter === tab.id} onClick={() => setStatusFilter(tab.id)} className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${statusFilter === tab.id ? "bg-[#075985] text-white" : "text-slate-600 hover:bg-slate-50"}`}>
             {tab.label} <span className="ml-1 opacity-80">({items.filter(item => tab.id === "all" || item.status === tab.id).length})</span>
@@ -152,16 +168,20 @@ export function AgencyPayoutPanel() {
                 {filteredItems.map((s) => (
                   <tr key={s.id} className="align-top">
                     <td className="py-2.5 px-3">
-                      <p className="font-semibold text-slate-900">{s.bookingCode}</p>
-                      <p className="text-[11px] text-slate-500 max-w-[220px] truncate">{s.tourName}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-semibold text-slate-900">{s.bookingCode}</p>
+                        {s.fromCancellation && (
+                          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-px text-[10px] font-semibold leading-4 text-amber-800"
+                            title="Khách hủy đơn: khoản này là phần phí hủy của công ty">
+                            Đơn hủy
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 max-w-[420px] truncate">{s.tourName}</p>
                     </td>
                     <td className="py-2.5 px-3 text-right">
                       <p>{formatVND(s.grossAmount)}</p>
-                      <p className="text-[11px] text-slate-400">
-                        {settlementSharePercent(s) !== null
-                          ? `Phần chia ${settlementSharePercent(s)}% · khách trả ${formatVND(s.customerPaid)}`
-                          : `Khách đã trả ${formatVND(s.customerPaid)}`}
-                      </p>
+                      <p className="text-[11px] text-slate-400">{settlementAmountNote(s, formatVND)}</p>
                     </td>
                     <td className="py-2.5 px-3 text-right">
                       {formatVND(s.platformFee)} <span className="text-slate-400">({s.feePercent}%)</span>

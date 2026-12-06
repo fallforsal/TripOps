@@ -144,11 +144,7 @@ export function DestinationCombobox({
                     <p className="truncate text-slate-800">
                       <HighlightedName name={item.name} query={value} />
                     </p>
-                    {item.popularDestinations.length > 0 && (
-                      <p className="truncate text-[11px] text-slate-500">{item.popularDestinations.slice(0, 3).join(", ")}</p>
-                    )}
                   </div>
-                  <span className="shrink-0 text-[10px] text-slate-400">{item.region}</span>
                 </li>
               ))}
             </ul>

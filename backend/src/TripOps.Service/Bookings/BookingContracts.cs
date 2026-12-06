@@ -93,7 +93,8 @@ public sealed record BookingDto(
     decimal? BaseTourAmount = null, decimal SurchargeAmount = 0, bool HasBeenApproved = false,
     IReadOnlyList<BookingAgencyDto>? BookingAgencies = null,IReadOnlyList<BookingCheckinDto>? AttractionCheckins=null,bool IsPartnerView=false,IReadOnlyList<BookingAgencyIdentityDto>? AgencyDirectory=null,
     bool CanRecordAttendance = false, DateTime? AttendanceDate = null,
-    bool CanCheckInLocations = false, int? NextLocationCheckInId = null);
+    bool CanCheckInLocations = false, int? NextLocationCheckInId = null,
+    bool CanStartTour = false);
 public sealed record BookingAgencyIdentityDto(string AgencyId,string AgencyName);
 public sealed record BookingCheckinDto(int Id,int LocationId,string AgencyId,string GuideId,string GuideName,string Status,DateTime? CheckedAt,string? Note,
     IReadOnlyList<string>? PhotoUrls = null, string? GuideAvatar = null,
@@ -235,7 +236,10 @@ public sealed record BookingLocationDto(int Id,string Name,DateTime? Time,string
     string? OriginalName = null, string? ChangeReason = null,string? AgencyId=null,
     IReadOnlyList<string>? PhotoUrls = null, string? CheckinNote = null,
     IReadOnlyList<string>? CheckoutPhotoUrls = null, string? CheckoutNote = null,
-    DateTime? CheckoutAt = null);
+    DateTime? CheckoutAt = null,
+    DateOnly? ScheduledDate = null, bool? IsDateAllowed = null,
+    bool? CanCheckIn = null, bool? CanCheckOut = null, bool? CanSkip = null,
+    string? ActionBlockedReason = null);
 public sealed record BookingSupplierDto(
     string? Address,
     string? ContactPhone,
@@ -246,7 +250,9 @@ public sealed record BookingSupplierDto(
     string? ContactEmail = null,
     string? Notes = null);
 public sealed record BookingMealDto(int Id,string MealType,string Name,DateTime? DateService,DateTime? Time,int? ServiceId,decimal PriceDifference, BookingSupplierDto? Supplier = null, string? OriginalName = null,string? AgencyId=null);
-public sealed record BookingDayDto(int Id,int DayNumber,string Title,string? Description,IReadOnlyList<BookingLocationDto> Locations,IReadOnlyList<BookingMealDto> Meals);
+public sealed record BookingScheduleEventDto(string Id, string Time, string Text);
+public sealed record BookingDayDto(int Id,int DayNumber,string Title,string? Description,IReadOnlyList<BookingLocationDto> Locations,IReadOnlyList<BookingMealDto> Meals,
+    IReadOnlyList<BookingScheduleEventDto>? ScheduleEvents = null);
 public sealed record BookingHotelDto(int Id,string Destination,string Name,int? Stars,int? Nights,int? ServiceId,decimal PriceDifference, BookingSupplierDto? Supplier = null, string? OriginalName = null,string? AgencyId=null,DateTime? DateFrom=null,DateTime? DateTo=null);
 
 public sealed record AvailableGuideDto(string Id, string Name, string? Phone, string? Avatar = null, bool IsAvailable = true, string? UnavailableReason = null);
@@ -264,7 +270,8 @@ public sealed record BookingListItem(
     string Status,
     string PaymentStatus,
     DateTime CreatedAt,
-    string? ThumbnailUrl = null);
+    string? ThumbnailUrl = null,
+    DateTime? EndDate = null);
 
 public sealed record ParticipantDto(
     int Id,
@@ -301,7 +308,6 @@ public sealed record IncidentDto(
     string Title,
     string Description,
     string? ResolutionNotes,
-    string Status,
     DateTime CreatedAt,
     IReadOnlyList<string>? EvidenceUrls = null,
     string? ReportedById = null,

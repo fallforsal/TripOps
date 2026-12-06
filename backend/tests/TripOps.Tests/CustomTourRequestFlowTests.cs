@@ -21,6 +21,29 @@ public sealed partial class TourFlowTests
         [new ParticipantInput("One",null,null,null,null,null),new ParticipantInput("Two",null,null,null,null,null)],TourVersion:plan.Version,TourRevision:plan.Revision);
 
     [Fact]
+    public async Task Design_customer_can_book_an_unshared_version_when_all_versions_are_shared_after_reopen()
+    {
+        await using var app = new App(); await app.Initialize();
+        using var customer = await app.Login("customer"); using var agency = await app.Login("agency");
+        var (request, first) = await SharedDesign(customer, agency);
+        var root = $"/api/v1/agency/tour-design-requests/{request.Id}";
+        var second = await Read<TourDto>(await agency.PutAsJsonAsync(root + "/tour",
+            new SaveDesignTourInput(first.Revision, first.Configuration with { Name = "Second option" }, CreateNewVersion: true, Version: first.Version)));
+        await Read<TourDto>(await agency.PostAsJsonAsync(root + "/share", new ShareDesignVersionInput(second.Revision, first.Version, ShareAll: true)));
+        var plans = await Read<TourDto[]>(await customer.GetAsync($"/api/v1/tour-design-requests/{request.Id}/plans"));
+        var selected = Assert.Single(plans, p => p.Version == second.Version);
+        var booking = await Read<BookingDto>(await customer.PostAsJsonAsync("/api/v1/bookings", DesignBooking(selected)), HttpStatusCode.Created);
+        await Read<BookingDto>(await customer.PostAsJsonAsync($"/api/v1/bookings/{booking.Id}/cancel", new BookingCancellationRequest("Đổi kế hoạch")));
+        Assert.Equal(HttpStatusCode.Conflict, (await customer.PostAsJsonAsync("/api/v1/bookings", DesignBooking(selected))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await agency.PostAsJsonAsync(root + "/lifecycle", new DesignLifecycleInput("reopen"))).StatusCode);
+        plans = await Read<TourDto[]>(await customer.GetAsync($"/api/v1/tour-design-requests/{request.Id}/plans"));
+        selected = Assert.Single(plans, p => p.Version == second.Version);
+        var replacement = await Read<BookingDto>(await customer.PostAsJsonAsync("/api/v1/bookings", DesignBooking(selected)), HttpStatusCode.Created);
+        Assert.NotEqual(booking.Id, replacement.Id);
+        await app.Inspect(async db => Assert.Equal(second.Version, (await db.Bookings.SingleAsync(b => b.Id == replacement.Id)).TourVersion));
+    }
+
+    [Fact]
     public async Task Design_decision_requires_reason_and_only_target_agency_can_receive()
     {
         await using var app=new App();await app.Initialize();using var customer=await app.Login("customer");using var agency=await app.Login("agency");using var other=await app.Login("other");

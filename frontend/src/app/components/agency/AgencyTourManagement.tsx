@@ -1,4 +1,7 @@
 import { customerTourPreview } from "@/app/lib/tourEditorPreview";
+import { TRAVEL_STYLES } from "@/app/data/travelStyles";
+import { supplierKind, supplierLabel, supplierTag } from "@/app/lib/supplierLabel";
+import { suggestTourCode } from "@/app/lib/tourCode";
 import { normalizeDesignHosts, hasDesignPartners } from "@/app/lib/designAlliance";
 import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
 import { toast } from "@/app/lib/notifications";
@@ -136,10 +139,14 @@ const normalizeLegacyService = <T extends {
   address?: string; description?: string;
 }>(item: T, referencePrice?: number, area?: string): T =>
   item.serviceId && !/^\d+$/.test(item.serviceId)
-    ? { ...item, serviceId: undefined, supplierSource: "AGENCY_SUPPLIER",
-        supplier: item.supplier || { address: item.address || area, area,
-          referencePrice: referencePrice || 0, conditions: item.description },
-        providerName: "Nhà cung cấp của agency", isCustom: true }
+    ? {
+      ...item, serviceId: undefined, supplierSource: "AGENCY_SUPPLIER",
+      supplier: item.supplier || {
+        address: item.address || area, area,
+        referencePrice: referencePrice || 0, conditions: item.description
+      },
+      providerName: "Nhà cung cấp của agency", isCustom: true
+    }
     : item;
 
 export interface AgencyTourManagementProps {
@@ -354,10 +361,6 @@ export function AgencyTourManagement({
           services={services}
           currentUser={company as any}
           onBack={() => setViewingTour(null)}
-          onDeleteTour={(id) => {
-            onDeleteTour(id);
-            setViewingTour(null);
-          }}
         />
       </div>
     );
@@ -478,8 +481,8 @@ export function AgencyTourManagement({
                 onClick={() => setViewMode("grid")}
                 title="Chế độ Lưới (Grid View)"
                 className={`p-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${viewMode === "grid"
-                    ? "bg-white text-[#075985] shadow-xs"
-                    : "text-gray-500 hover:text-gray-800"
+                  ? "bg-white text-[#075985] shadow-xs"
+                  : "text-gray-500 hover:text-gray-800"
                   }`}
               >
                 <LayoutGrid className="w-4 h-4" />
@@ -490,8 +493,8 @@ export function AgencyTourManagement({
                 onClick={() => setViewMode("table")}
                 title="Chế độ Bảng (Table View)"
                 className={`p-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${viewMode === "table"
-                    ? "bg-white text-[#075985] shadow-xs"
-                    : "text-gray-500 hover:text-gray-800"
+                  ? "bg-white text-[#075985] shadow-xs"
+                  : "text-gray-500 hover:text-gray-800"
                   }`}
               >
                 <List className="w-4 h-4" />
@@ -507,8 +510,8 @@ export function AgencyTourManagement({
             <button
               onClick={() => setStatusFilter("all")}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${statusFilter === "all"
-                  ? "bg-[#075985] text-white shadow-xs"
-                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                ? "bg-[#075985] text-white shadow-xs"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                 }`}
             >
               Tất cả ({publicTours.length})
@@ -516,8 +519,8 @@ export function AgencyTourManagement({
             <button
               onClick={() => setStatusFilter("published")}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${statusFilter === "published"
-                  ? "bg-[#075985] text-white shadow-xs"
-                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                ? "bg-[#075985] text-white shadow-xs"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                 }`}
             >
               Đang đăng ({publishedCount})
@@ -525,8 +528,8 @@ export function AgencyTourManagement({
             <button
               onClick={() => setStatusFilter("hidden")}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${statusFilter === "hidden"
-                  ? "bg-slate-700 text-white shadow-xs"
-                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                ? "bg-slate-700 text-white shadow-xs"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                 }`}
             >
               Chưa đăng ({hiddenCount})
@@ -601,8 +604,8 @@ export function AgencyTourManagement({
               <div
                 key={tour.id}
                 className={`bg-white rounded-2xl border overflow-hidden hover:shadow-md transition-shadow flex flex-col justify-between group ${isSelected
-                    ? "border-[#075985] ring-2 ring-[#075985]/20"
-                    : "border-[#CBD5E1]"
+                  ? "border-[#075985] ring-2 ring-[#075985]/20"
+                  : "border-[#CBD5E1]"
                   }`}
               >
                 <div>
@@ -747,8 +750,8 @@ export function AgencyTourManagement({
                           setPendingAction({ type: actionType, tour });
                         }}
                         className={`p-1.5 rounded-lg transition-colors ${!isTourPublished(tour)
-                            ? "text-slate-400 hover:text-emerald-700 hover:bg-emerald-50"
-                            : "text-emerald-600 hover:text-slate-600 hover:bg-slate-100"
+                          ? "text-slate-400 hover:text-emerald-700 hover:bg-emerald-50"
+                          : "text-emerald-600 hover:text-slate-600 hover:bg-slate-100"
                           }`}
                       >
                         {!isTourPublished(tour) ? (
@@ -1018,11 +1021,10 @@ export function AgencyTourManagement({
                 key={page}
                 type="button"
                 onClick={() => setCurrentPage(page)}
-                className={`w-8 h-8 rounded-lg font-semibold border transition-colors ${
-                  page === safePage
-                    ? "bg-[#075985] text-white border-[#075985]"
-                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                }`}
+                className={`w-8 h-8 rounded-lg font-semibold border transition-colors ${page === safePage
+                  ? "bg-[#075985] text-white border-[#075985]"
+                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  }`}
               >
                 {page}
               </button>
@@ -1167,12 +1169,12 @@ export function AgencyTourManagement({
             <AlertDialogAction
               onClick={handleExecuteConfirmedAction}
               className={`text-xs font-bold text-white px-4 h-9 transition-colors ${pendingAction?.type === "delete"
-                  ? "bg-rose-600 hover:bg-rose-700"
-                  : pendingAction?.type === "hide"
-                    ? "bg-amber-600 hover:bg-amber-700"
-                    : pendingAction?.type === "publish"
-                      ? "bg-emerald-600 hover:bg-emerald-700"
-                      : "bg-[#075985] hover:bg-[#F97316]"
+                ? "bg-rose-600 hover:bg-rose-700"
+                : pendingAction?.type === "hide"
+                  ? "bg-amber-600 hover:bg-amber-700"
+                  : pendingAction?.type === "publish"
+                    ? "bg-emerald-600 hover:bg-emerald-700"
+                    : "bg-[#075985] hover:bg-[#F97316]"
                 }`}
             >
               {pendingAction?.type === "delete" && "Xóa vĩnh viễn"}
@@ -1243,13 +1245,15 @@ export function TourFormPage(props: TourFormPageProps) {
     createdAt: "",
   };
   if (ownershipCollaboration && tour?.agencyPricing) {
-    const own= tour.agencyPricing.find(p=>p.agencyId===company.id)?.tiers || [];
-    const leadId=tour.coHosts?.find(h=>h.role==="lead")?.companyId || tour.companyId;
-    const frames=tour.agencyPricing.find(p=>p.agencyId===leadId)?.tiers || [];
-    const rows=frames.map((t,i)=>({tierKey:t.key || `tier-${i}`,ageGroup:(t.maxAge??150)>=100?"adult":(t.maxAge??150)<=4?"child_under_2":`tier-${i}`,
-      ageGroupLabel:t.name,minAge:t.minAge??undefined,maxAge:t.maxAge??undefined,
-      price:own.find(p=>(p.key && p.key===t.key) || (!p.key && p.minAge===t.minAge && p.maxAge===t.maxAge))?.pricePerGuest || 0}));
-    tour={...tour,priceTable:rows,price:rows.find(t=>t.ageGroup==="adult")?.price || 0};
+    const own = tour.agencyPricing.find(p => p.agencyId === company.id)?.tiers || [];
+    const leadId = tour.coHosts?.find(h => h.role === "lead")?.companyId || tour.companyId;
+    const frames = tour.agencyPricing.find(p => p.agencyId === leadId)?.tiers || [];
+    const rows = frames.map((t, i) => ({
+      tierKey: t.key || `tier-${i}`, ageGroup: (t.maxAge ?? 150) >= 100 ? "adult" : (t.maxAge ?? 150) <= 4 ? "child_under_2" : `tier-${i}`,
+      ageGroupLabel: t.name, minAge: t.minAge ?? undefined, maxAge: t.maxAge ?? undefined,
+      price: own.find(p => (p.key && p.key === t.key) || (!p.key && p.minAge === t.minAge && p.maxAge === t.maxAge))?.pricePerGuest || 0
+    }));
+    tour = { ...tour, priceTable: rows, price: rows.find(t => t.ageGroup === "adult")?.price || 0 };
   }
   const onBack = props.onBack ?? props.onCancel ?? (() => { });
   const onSubmit = props.onSubmit ?? props.onSave ?? (() => { });
@@ -1276,11 +1280,10 @@ export function TourFormPage(props: TourFormPageProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Tab 1: General Info
+  // Tour thường: để trống thì máy chủ tự tạo mã theo điểm đến + thời lượng (VD: DL4N3D).
   const [tourCode, setTourCode] = useState(
     tour?.tourCode ??
-    (isCustom
-      ? `TC-${Date.now().toString().slice(-4)}`
-      : `T${Date.now().toString().slice(-4)}`),
+    (isCustom ? `TC-${Date.now().toString().slice(-4)}` : ""),
   );
   const [name, setName] = useState(
     tour?.name ??
@@ -1296,6 +1299,7 @@ export function TourFormPage(props: TourFormPageProps) {
       ? [...tour.provinceCodes]
       : [],
   );
+  const [travelStyle, setTravelStyle] = useState<string>(tour?.travelStyle ?? "");
   const [provinceSearchQuery, setProvinceSearchQuery] = useState("");
   const [showProvinceDropdown, setShowProvinceDropdown] = useState(false);
   const [provinceFieldError, setProvinceFieldError] = useState("");
@@ -1330,7 +1334,7 @@ export function TourFormPage(props: TourFormPageProps) {
     (customRequest?.budgetPerPerson || customRequest?.estimatedBudget
       ? Math.round(Number(customRequest.budgetPerPerson) ||
         Number(customRequest.estimatedBudget) / customGuests)
-      : 3500000),
+      : 0),
   );
 
   // Photos & Thumbnail
@@ -1355,10 +1359,10 @@ export function TourFormPage(props: TourFormPageProps) {
     }
     return map;
   });
-  const [stagedImages] = useState(()=>new DeferredImageUploads());
-  useEffect(()=>()=>stagedImages.dispose(),[stagedImages]);
-  useEffect(()=>{stagedImages.retain(images);},[images,stagedImages]);
-  const [timelineOrders,setTimelineOrders]=useState<Record<string,string[]>>({});
+  const [stagedImages] = useState(() => new DeferredImageUploads());
+  useEffect(() => () => stagedImages.dispose(), [stagedImages]);
+  useEffect(() => { stagedImages.retain(images); }, [images, stagedImages]);
+  const [timelineOrders, setTimelineOrders] = useState<Record<string, string[]>>({});
   const [thumbnailIndex, setThumbnailIndex] = useState<number>(0);
 
   // Operation period & Departure location
@@ -1368,8 +1372,9 @@ export function TourFormPage(props: TourFormPageProps) {
   const [departureLocation, setDepartureLocation] = useState(
     tour?.departureLocation ?? tour?.departureCity ?? "TP. Hồ Chí Minh",
   );
+  // Tour tối thiểu 1 khách; tour thiết kế theo yêu cầu thì lấy số khách của yêu cầu.
   const [minGuests, setMinGuests] = useState(
-    tour?.minGuests ?? customGuests,
+    tour?.minGuests || (customRequest ? customGuests : 1),
   );
   const [maxGuests, setMaxGuests] = useState(
     tour?.maxGuests ?? (customRequest ? customGuests : 20),
@@ -1730,15 +1735,19 @@ export function TourFormPage(props: TourFormPageProps) {
     if (tour?.hotels && tour.hotels.length > 0) {
       return JSON.parse(JSON.stringify(tour.hotels));
     }
-    if (!tour) return [{ id: "hotel-1", name: "", destination: destination || "",
+    if (!tour) return [{
+      id: "hotel-1", name: "", destination: destination || "",
       nights: Math.max(1, numberOfNights), stars: 4, pricePerNight: 0,
       address: "", description: "", alternativeHotels: [],
-      createdByCompanyId: company.id, createdByCompanyName: company.name }];
+      createdByCompanyId: company.id, createdByCompanyName: company.name
+    }];
     const found = tour?.itinerary?.find((d) => d.hotel)?.hotel;
-    return found ? [{ ...found, id: "hotel-1", destination: tour.destination || "",
+    return found ? [{
+      ...found, id: "hotel-1", destination: tour.destination || "",
       nights: tour.numberOfNights || 1, stars: found.stars || 0,
       pricePerNight: found.pricePerNight || 0, description: found.description || "",
-      address: found.address || "", alternativeHotels: [] }] : [];
+      address: found.address || "", alternativeHotels: []
+    }] : [];
   });
   const [expandedHotelId, setExpandedHotelId] = useState<string | null>(
     tour?.hotels?.[0]?.id || "hotel-1",
@@ -1835,7 +1844,7 @@ export function TourFormPage(props: TourFormPageProps) {
 
     const avgRoom = (minP + maxP) / 2;
     // Chia 2 cái nữa: ra giá tham khảo / đêm / người (mỗi phòng 2 người)
-    return Math.round(avgRoom);
+    return Math.round(avgRoom / 2);
   };
 
   // Helper tìm hoặc tạo đối tượng Service để hiển thị bài viết & bản đồ
@@ -1900,14 +1909,14 @@ export function TourFormPage(props: TourFormPageProps) {
       image: isCustom
         ? ""
         : image ||
-          "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800",
+        "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800",
       images: isCustom
         ? []
         : [
-            image ||
-              "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800",
-            "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800",
-          ],
+          image ||
+          "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800",
+          "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800",
+        ],
       thumbnailIndex: 0,
       rating: 4.8,
       status: "approved",
@@ -1930,8 +1939,8 @@ export function TourFormPage(props: TourFormPageProps) {
       const standardValid =
         targetHotel.supplierSource === "AGENCY_SUPPLIER" || targetHotel.isCustom
           ? !targetHotel.serviceId &&
-            !!(targetHotel.supplier?.address || targetHotel.supplier?.area) &&
-            Number(targetHotel.supplier?.referencePrice) > 0
+          !!(targetHotel.supplier?.address || targetHotel.supplier?.area) &&
+          Number(targetHotel.supplier?.referencePrice) > 0
           : !!targetHotel.serviceId && /^\d+$/.test(targetHotel.serviceId);
       const isStandardMatching =
         (targetHotel.serviceId && targetHotel.serviceId === serv.id) ||
@@ -1960,8 +1969,8 @@ export function TourFormPage(props: TourFormPageProps) {
           const standardValid =
             h.supplierSource === "AGENCY_SUPPLIER" || h.isCustom
               ? !h.serviceId &&
-                !!(h.supplier?.address || h.supplier?.area) &&
-                Number(h.supplier?.referencePrice) > 0
+              !!(h.supplier?.address || h.supplier?.area) &&
+              Number(h.supplier?.referencePrice) > 0
               : !!h.serviceId && /^\d+$/.test(h.serviceId);
 
           const isCustomServ = isDirectoryOrCustomItem(serv);
@@ -1987,10 +1996,10 @@ export function TourFormPage(props: TourFormPageProps) {
                 (serv as any).supplier ||
                 (isCustomServ
                   ? {
-                      address: serv.location,
-                      referencePrice: serv.price,
-                      conditions: serv.description,
-                    }
+                    address: serv.location,
+                    referencePrice: serv.price,
+                    conditions: serv.description,
+                  }
                   : undefined),
               destination: h.destination || serv.province || destination,
               isCustom: isCustomServ,
@@ -2017,10 +2026,10 @@ export function TourFormPage(props: TourFormPageProps) {
               (serv as any).supplier ||
               (isCustomServ
                 ? {
-                    address: serv.location,
-                    referencePrice: serv.price,
-                    conditions: serv.description,
-                  }
+                  address: serv.location,
+                  referencePrice: serv.price,
+                  conditions: serv.description,
+                }
                 : undefined),
             providerName: serv.providerName,
             isCustom: isCustomServ,
@@ -2300,13 +2309,13 @@ export function TourFormPage(props: TourFormPageProps) {
       image: isCustom
         ? ""
         : image ||
-          "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=800",
+        "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=800",
       images: isCustom
         ? []
         : [
-            image ||
-              "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=800",
-          ],
+          image ||
+          "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=800",
+        ],
       rating: 4.8,
       status: "approved",
     };
@@ -2328,7 +2337,7 @@ export function TourFormPage(props: TourFormPageProps) {
       meal.serviceName === "Nhà hàng theo tour" ||
       (meal.supplierSource === "AGENCY_SUPPLIER" || meal.isCustom
         ? !!meal.serviceId || !meal.supplier ||
-          !(meal.supplier.address || meal.supplier.area) || Number(meal.supplier.referencePrice) <= 0
+        !(meal.supplier.address || meal.supplier.area) || Number(meal.supplier.referencePrice) <= 0
         : !meal.serviceId || !/^\d+$/.test(meal.serviceId));
 
     const refPrice = isCustomServ
@@ -2816,14 +2825,19 @@ export function TourFormPage(props: TourFormPageProps) {
   useEffect(() => {
     setHotels((rows) => rows.map((h) => {
       const normalized = normalizeLegacyService(h, h.pricePerNight, h.destination || destination);
-      return { ...normalized, alternativeHotels: normalized.alternativeHotels?.map((a) =>
-        normalizeLegacyService(a, a.price ?? a.pricePerNight, h.destination || destination)) };
+      return {
+        ...normalized, alternativeHotels: normalized.alternativeHotels?.map((a) =>
+          normalizeLegacyService(a, a.price ?? a.pricePerNight, h.destination || destination))
+      };
     }));
-    setItinerary((days) => days.map((day) => ({ ...day,
+    setItinerary((days) => days.map((day) => ({
+      ...day,
       meals: day.meals?.map((m) => {
         const normalized = normalizeLegacyService(m, m.pricePerPerson, day.destinationCity || destination);
-        return { ...normalized, alternativeMeals: normalized.alternativeMeals?.map((a) =>
-          normalizeLegacyService(a, a.price, day.destinationCity || destination)) };
+        return {
+          ...normalized, alternativeMeals: normalized.alternativeMeals?.map((a) =>
+            normalizeLegacyService(a, a.price, day.destinationCity || destination))
+        };
       })
     })));
   }, []);
@@ -2832,21 +2846,22 @@ export function TourFormPage(props: TourFormPageProps) {
     tour?.priceTable && tour.priceTable.length > 0
       ? JSON.parse(JSON.stringify(tour.priceTable))
       : [
+        // Giá để trống (0) cho Agency tự nhập; backend chặn hoàn tất / mở bán khi chưa có giá.
         {
           ageGroup: "adult",
-          ageGroupLabel: "Người lớn",
-          ageRange: "Từ 11 tuổi trở lên",
-          minAge: 11,
+          ageGroupLabel: "Người lớn (từ 12 tuổi)",
+          ageRange: "Từ 12 tuổi trở lên",
+          minAge: 12,
           maxAge: 120,
-          price: 3500000,
+          price: 0,
         },
         {
           ageGroup: "child_2_11",
           ageGroupLabel: "Trẻ em (2–11 tuổi)",
-          ageRange: "Từ 2 đến dưới 11 tuổi",
+          ageRange: "Từ 2 đến 11 tuổi",
           minAge: 2,
-          maxAge: 10,
-          price: 2450000,
+          maxAge: 11,
+          price: 0,
         },
         {
           ageGroup: "child_under_2",
@@ -2897,24 +2912,30 @@ export function TourFormPage(props: TourFormPageProps) {
       );
       return;
     }
-    const base = price || 3500000;
+    const base = price || 0;
     setPriceTable([
       {
         ageGroup: "adult",
-        ageGroupLabel: "Người lớn",
-        ageRange: "Từ 11 tuổi trở lên",
+        ageGroupLabel: "Người lớn (từ 12 tuổi)",
+        ageRange: "Từ 12 tuổi trở lên",
+        minAge: 12,
+        maxAge: 120,
         price: base,
       },
       {
         ageGroup: "child_2_11",
         ageGroupLabel: "Trẻ em (2–11 tuổi)",
-        ageRange: "Từ 2 đến dưới 11 tuổi",
+        ageRange: "Từ 2 đến 11 tuổi",
+        minAge: 2,
+        maxAge: 11,
         price: Math.round(base * 0.7),
       },
       {
         ageGroup: "child_under_2",
         ageGroupLabel: "Em bé (dưới 2 tuổi)",
         ageRange: "Dưới 2 tuổi",
+        minAge: 0,
+        maxAge: 1,
         price: 0,
       },
     ]);
@@ -3026,19 +3047,19 @@ export function TourFormPage(props: TourFormPageProps) {
     const files = Array.from(e.target.files || []);
     setSaveError("");
     try {
-      const urls=stagedImages.stage(files);
+      const urls = stagedImages.stage(files);
       setImageOwners((prev) => ({
         ...prev,
         ...Object.fromEntries(urls.map((u, i) => [u, { id: `img-${Date.now()}-${i}`, agencyId: company.id }])),
       }));
-      setImages(prev=>[...prev,...urls]);
-    } catch(error) { setSaveError(error instanceof Error ? error.message : "Không thể chọn ảnh"); }
-    finally { e.target.value=""; }
+      setImages(prev => [...prev, ...urls]);
+    } catch (error) { setSaveError(error instanceof Error ? error.message : "Không thể chọn ảnh"); }
+    finally { e.target.value = ""; }
   };
 
   const removeImage = (idx: number) => {
-    setImages(previous=>previous.filter((_,i)=>i!==idx));
-    setThumbnailIndex(current=>current===idx ? 0 : current>idx ? current-1 : current);
+    setImages(previous => previous.filter((_, i) => i !== idx));
+    setThumbnailIndex(current => current === idx ? 0 : current > idx ? current - 1 : current);
   };
 
   // Drag and drop state & swap for attraction points
@@ -3064,13 +3085,16 @@ export function TourFormPage(props: TourFormPageProps) {
   const dayTimelineEntries = (day: DailyItinerary) => [
     ...(day.locations || []).map((loc, index) => ({ key: `location:${loc.id || index}`, minutes: parseTimeToMinutes(loc.time) })),
     ...(day.meals || []).map((meal, index) => ({ key: `meal:${meal.id || index}`, minutes: parseTimeToMinutes(meal.time) })),
+    ...(day.scheduleEvents || []).map((event, index) => ({ key: `schedule:${event.id || index}`, minutes: parseTimeToMinutes(event.time) })),
   ];
 
   const preserveDayOrder = (day: DailyItinerary, addedKey?: string) => {
     const entries = dayTimelineEntries(day);
-    setTimelineOrders(previous => ({ ...previous, [day.id]: addedKey
-      ? appendTimeline(entries, previous[day.id], addedKey)
-      : orderTimeline(entries, previous[day.id]).map(entry => entry.key) }));
+    setTimelineOrders(previous => ({
+      ...previous, [day.id]: addedKey
+        ? appendTimeline(entries, previous[day.id], addedKey)
+        : orderTimeline(entries, previous[day.id]).map(entry => entry.key)
+    }));
   };
 
   const updateLocationTime = (
@@ -3096,24 +3120,25 @@ export function TourFormPage(props: TourFormPageProps) {
   };
 
   const handleSortDayByTime = (dayIdx: number) => {
-    const id=itinerary[dayIdx]?.id;
-    if(id)setTimelineOrders(previous=>{const next={...previous};delete next[id];return next;});
+    const id = itinerary[dayIdx]?.id;
+    if (id) setTimelineOrders(previous => { const next = { ...previous }; delete next[id]; return next; });
   };
 
-  const moveTimelineItem = (dayIdx:number,from:number,to:number,items:Array<{key:string;minutes:number}>) => {
-    const id=itinerary[dayIdx]?.id;
-    if(id)setTimelineOrders(previous=>({...previous,[id]:moveTimeline(items,from,to)}));
+  const moveTimelineItem = (dayIdx: number, from: number, to: number, items: Array<{ key: string; minutes: number }>) => {
+    const id = itinerary[dayIdx]?.id;
+    if (id) setTimelineOrders(previous => ({ ...previous, [id]: moveTimeline(items, from, to) }));
   };
 
-  const moveLocation = (dayIdx:number,fromIdx:number,toIdx:number) => {
-    const day=itinerary[dayIdx];if(!day)return;
-    const entries=orderTimeline([
-      ...day.locations.map((loc,index)=>({key:`location:${loc.id || index}`,minutes:parseTimeToMinutes(loc.time)})),
-      ...(day.meals || []).map((meal,index)=>({key:`meal:${meal.id || index}`,minutes:parseTimeToMinutes(meal.time)}))
-    ],timelineOrders[day.id]);
-    const from=entries.findIndex(entry=>entry.key===`location:${day.locations[fromIdx]?.id || fromIdx}`);
-    const to=entries.findIndex(entry=>entry.key===`location:${day.locations[toIdx]?.id || toIdx}`);
-    moveTimelineItem(dayIdx,from,to,entries);
+  const moveLocation = (dayIdx: number, fromIdx: number, toIdx: number) => {
+    const day = itinerary[dayIdx]; if (!day) return;
+    const entries = orderTimeline([
+      ...day.locations.map((loc, index) => ({ key: `location:${loc.id || index}`, minutes: parseTimeToMinutes(loc.time) })),
+      ...(day.meals || []).map((meal, index) => ({ key: `meal:${meal.id || index}`, minutes: parseTimeToMinutes(meal.time) })),
+      ...(day.scheduleEvents || []).map((event, index) => ({ key: `schedule:${event.id || index}`, minutes: parseTimeToMinutes(event.time) })),
+    ], timelineOrders[day.id]);
+    const from = entries.findIndex(entry => entry.key === `location:${day.locations[fromIdx]?.id || fromIdx}`);
+    const to = entries.findIndex(entry => entry.key === `location:${day.locations[toIdx]?.id || toIdx}`);
+    moveTimelineItem(dayIdx, from, to, entries);
   };
 
   // Helpers for Days
@@ -3189,6 +3214,21 @@ export function TourFormPage(props: TourFormPageProps) {
     }
   };
 
+  const addScheduleEventToDay = (dayIdx: number) => {
+    const updated = [...itinerary];
+    const day = updated[dayIdx];
+    const event = {
+      id: `schedule-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      time: "08:00",
+      text: "Mốc lịch trình mới",
+      createdByCompanyId: company.id,
+      createdByCompanyName: company.name,
+    };
+    preserveDayOrder(day, `schedule:${event.id}`);
+    updated[dayIdx] = { ...day, scheduleEvents: [...(day.scheduleEvents || []), event] };
+    setItinerary(updated);
+  };
+
   const handleSubmit = async (
     mode: "save" | "draft" | "complete_hidden" | "complete_public" = "save",
     createNewVersion = false,
@@ -3209,25 +3249,33 @@ export function TourFormPage(props: TourFormPageProps) {
       const saved = (type === "HOTEL" ? savedHotels : savedRestaurants)
         .find((supplier) => supplier.id === normalized.agencySupplierId);
       if (!saved) return normalized;
-      return { ...normalized, serviceId: undefined, supplierSource: "AGENCY_SUPPLIER",
+      return {
+        ...normalized, serviceId: undefined, supplierSource: "AGENCY_SUPPLIER",
         isCustom: true, providerName: "Nhà cung cấp của agency",
-        supplier: { address: normalized.supplier?.address || saved.address || undefined,
+        supplier: {
+          address: normalized.supplier?.address || saved.address || undefined,
           area: normalized.supplier?.area || saved.area || area,
           contactName: normalized.supplier?.contactName || saved.contactName || undefined,
           contactPhone: normalized.supplier?.contactPhone || saved.contactPhone || undefined,
           referencePrice: normalized.supplier?.referencePrice || saved.referencePrice || referencePrice,
-          conditions: normalized.supplier?.conditions || saved.conditions || undefined } } as T;
+          conditions: normalized.supplier?.conditions || saved.conditions || undefined
+        }
+      } as T;
     };
     const preparedHotels = hotels.filter(h => !isDraft || h.name.trim() || h.serviceId || h.agencySupplierId).map((h) => ({
       ...prepareSupplier(h, "HOTEL", h.pricePerNight, h.destination || destination),
       alternativeHotels: h.alternativeHotels?.map((a) => prepareSupplier(a, "HOTEL", a.price || a.pricePerNight || 0, h.destination || destination)),
     }));
-    const preparedItinerary = itinerary.map((day) => ({ ...day, meals: day.meals?.filter(m => !isDraft || m.serviceName?.trim() || m.serviceId || m.agencySupplierId).map((m) => ({
-      ...prepareSupplier(m, "RESTAURANT", m.pricePerPerson || 0, day.destinationCity || destination),
-      alternativeMeals: m.alternativeMeals?.map((a) => prepareSupplier(a, "RESTAURANT", a.price || 0, day.destinationCity || destination)),
-    })) }));
-    const validSource = (item: { serviceId?: string; isCustom?: boolean; supplierSource?: string;
-      agencySupplierId?: number; supplier?: TourHotel["supplier"] }) => {
+    const preparedItinerary = itinerary.map((day) => ({
+      ...day, meals: day.meals?.filter(m => !isDraft || m.serviceName?.trim() || m.serviceId || m.agencySupplierId).map((m) => ({
+        ...prepareSupplier(m, "RESTAURANT", m.pricePerPerson || 0, day.destinationCity || destination),
+        alternativeMeals: m.alternativeMeals?.map((a) => prepareSupplier(a, "RESTAURANT", a.price || 0, day.destinationCity || destination)),
+      }))
+    }));
+    const validSource = (item: {
+      serviceId?: string; isCustom?: boolean; supplierSource?: string;
+      agencySupplierId?: number; supplier?: TourHotel["supplier"]
+    }) => {
       if (item.supplierSource === "AGENCY_SUPPLIER" || item.isCustom || item.agencySupplierId)
         return !item.serviceId && !!item.supplier &&
           !!(item.supplier.address?.trim() || item.supplier.area?.trim()) &&
@@ -3243,9 +3291,7 @@ export function TourFormPage(props: TourFormPageProps) {
     const finalTourCode =
       tourCode.trim() ||
       tour?.tourCode ||
-      (isCustom
-        ? `TC-${Date.now().toString().slice(-4)}`
-        : `T${Date.now().toString().slice(-4)}`);
+      (isCustom ? `TC-${Date.now().toString().slice(-4)}` : "");
     const chosenThumbnail = images[thumbnailIndex] || images[0] || "";
 
     // Handle co-hosting quotes and dynamic revenue split calculation
@@ -3311,6 +3357,28 @@ export function TourFormPage(props: TourFormPageProps) {
       ? calculatedFinalPrice
       : highestTierPrice;
 
+    const withPendingOwnedText = (
+      items: OwnedTextItem[],
+      pending: string,
+      prefix: string,
+    ): OwnedTextItem[] => {
+      const cleaned = items.filter((item) => item.text.trim().length > 0);
+      const draft = pending.trim();
+      if (!draft) return cleaned;
+      return [
+        ...cleaned,
+        {
+          id: `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          text: draft,
+          agencyId: company.id,
+        },
+      ];
+    };
+    const resolvedHighlights = withPendingOwnedText(highlightItems, newHighlight, "hl");
+    const resolvedInclusions = withPendingOwnedText(inclusionItems, newInclusion, "inc");
+    const resolvedExclusions = withPendingOwnedText(exclusionItems, newExclusion, "exc");
+    const resolvedRegulations = withPendingOwnedText(regulationItems, newRegulation, "pol");
+
     const tourData: Partial<Tour> = {
       planGuestCount: isCustom ? planGuestCount : undefined,
       tourCode: finalTourCode,
@@ -3319,6 +3387,7 @@ export function TourFormPage(props: TourFormPageProps) {
       departureLocation,
       departureCity: departureLocation,
       provinceCodes,
+      travelStyle: isCustom ? tour?.travelStyle ?? null : travelStyle || null,
       duration,
       numberOfDays,
       numberOfNights,
@@ -3337,17 +3406,17 @@ export function TourFormPage(props: TourFormPageProps) {
       minGuests,
       maxGuests,
       description,
-      highlights: highlights.filter((h) => h.trim().length > 0),
-      ownedHighlights: highlightItems.filter((h) => h.text.trim().length > 0),
+      highlights: resolvedHighlights.map((h) => h.text.trim()).filter(Boolean),
+      ownedHighlights: resolvedHighlights,
       hotels: preparedHotels,
       itinerary: preparedItinerary,
       priceTable: priceTable,
-      inclusions: inclusions.filter((i) => i.trim().length > 0),
-      exclusions: exclusions.filter((e) => e.trim().length > 0),
-      regulations: regulations.filter((r) => r.trim().length > 0),
-      ownedInclusions: inclusionItems.filter((i) => i.text.trim().length > 0),
-      ownedExclusions: exclusionItems.filter((e) => e.text.trim().length > 0),
-      ownedRegulations: regulationItems.filter((r) => r.text.trim().length > 0),
+      inclusions: resolvedInclusions.map((i) => i.text.trim()).filter(Boolean),
+      exclusions: resolvedExclusions.map((e) => e.text.trim()).filter(Boolean),
+      regulations: resolvedRegulations.map((r) => r.text.trim()).filter(Boolean),
+      ownedInclusions: resolvedInclusions,
+      ownedExclusions: resolvedExclusions,
+      ownedRegulations: resolvedRegulations,
       companyNote,
       rating: tour?.rating ?? 4.8,
       companyId: tour?.companyId || company.id,
@@ -3381,10 +3450,14 @@ export function TourFormPage(props: TourFormPageProps) {
     };
 
     const issues = validateTourForm(tourData, !isDraft);
-    if (!isDraft && invalidHotel) issues.push({ tab: "itinerary", message:
-      `Khách sạn “${invalidHotel.name || "chưa có tên"}” chưa có dịch vụ hợp lệ. Chọn khách sạn trên sàn hoặc bổ sung địa chỉ/khu vực và giá tham khảo của nhà cung cấp riêng.` });
-    if (!isDraft && invalidMeal) issues.push({ tab: "itinerary", message:
-      `Ngày ${invalidMeal.day}, nhà hàng “${invalidMeal.name || "chưa có tên"}” chưa có dịch vụ hợp lệ. Chọn nhà hàng trên sàn hoặc bổ sung địa chỉ/khu vực và giá tham khảo của nhà cung cấp riêng.` });
+    if (!isDraft && invalidHotel) issues.push({
+      tab: "itinerary", message:
+        `Khách sạn “${invalidHotel.name || "chưa có tên"}” chưa có dịch vụ hợp lệ. Chọn khách sạn trên sàn hoặc bổ sung địa chỉ/khu vực và giá tham khảo của nhà cung cấp riêng.`
+    });
+    if (!isDraft && invalidMeal) issues.push({
+      tab: "itinerary", message:
+        `Ngày ${invalidMeal.day}, nhà hàng “${invalidMeal.name || "chưa có tên"}” chưa có dịch vụ hợp lệ. Chọn nhà hàng trên sàn hoặc bổ sung địa chỉ/khu vực và giá tham khảo của nhà cung cấp riêng.`
+    });
     setProvinceFieldError(!isDraft && !provinceCodes.length ? "Vui lòng chọn ít nhất một tỉnh/thành tour đi qua." : "");
     setSaveIssues(issues);
     if (issues.length) {
@@ -3407,7 +3480,7 @@ export function TourFormPage(props: TourFormPageProps) {
   const previewTour = customerTourPreview({
     ...tour,
     id: tour?.id || "preview-tour",
-    tourCode: tourCode || "Chưa có mã",
+    tourCode: tourCode || suggestTourCode(destination, numberOfDays),
     name: name || "Chưa nhập tên tour",
     destination, provinceCodes, departureLocation, departureCity: departureLocation,
     duration, numberOfDays, numberOfNights, operationPeriod,
@@ -3465,138 +3538,94 @@ export function TourFormPage(props: TourFormPageProps) {
         <h2 className="font-bold text-[#075985]">Tùy chỉnh chỗ ở, chỗ ăn và lịch trình</h2>
         <p className="text-sm text-slate-600">Thay đổi trên bản sao của bạn. Agency sẽ xem yêu cầu, thiết kế lại và báo giá.</p>
       </div> : <>
-      {/* Sticky Top Header Bar */}
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#CBD5E1] px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
-        <div className="flex min-w-0 flex-1 basis-96 items-center gap-4">
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-gray-600 hover:text-gray-900 font-medium px-3 py-1.5 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Quay lại danh sách</span>
-          </button>
-          <div className="h-5 w-px bg-gray-200" />
-          <div>
-            <h1 className="text-base sm:text-lg font-bold text-gray-900 leading-tight flex items-center gap-2">
-              <Package
-                className={`w-5 h-5 ${isCustom ? "text-[#F97316]" : "text-[#075985]"}`}
-              />
-              {isCustom
-                ? tour
-                  ? `Chỉnh sửa Tour Theo Yêu Cầu: ${tour.name} (v${tour.version || 1})`
-                  : "Thiết Kế Tour Riêng Theo Yêu Cầu Của Khách"
-                : tour
-                  ? `Chỉnh sửa Tour: ${tour.name}`
-                  : "Thiết kế & Tạo Tour Du lịch Mới"}
-            </h1>
-            <p className="text-xs text-gray-500">
-              {isCustom
-                ? `Mã tour: ${tour?.tourCode || "TC-NEW"} · Khách hàng: ${customRequest?.customerName || customRequest?.contactName || tour?.targetCustomerName || "Khách đặt riêng"}`
-                : tour
-                  ? `Mã tour: ${tourCode || "T-NEW"} · Cập nhật thông tin chi tiết`
-                  : "Cấu hình đầy đủ thông tin, hình ảnh, chỗ ở, chỗ ăn, lộ trình chi tiết và bảng giá"}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {isCustom && (
-            <label className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-700">
-              Phiên bản đang thiết kế
-              <select aria-label="Phiên bản đang thiết kế" value={tour?.version || 1}
-                disabled={saving || switchingVersion || !props.onDesignVersionChange}
-                className="h-9 min-w-28 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 disabled:opacity-70"
-                onChange={async e => {
-                  const version = Number(e.target.value);
-                  if (!props.onDesignVersionChange || version === (tour?.version || 1)) return;
-                  setSwitchingVersion(true);
-                  try {
-                    if (await confirmAction("Các thay đổi chưa lưu sẽ không được giữ lại. Bạn muốn mở phiên bản đã chọn?", {title: "Chuyển phiên bản thiết kế", confirmLabel: "Chuyển phiên bản"}))
-                      await props.onDesignVersionChange(version);
-                  } finally { setSwitchingVersion(false); }
-                }}>
-                {[...new Set([...(props.designVersions || []), tour?.version || 1])].sort((a, b) => b - a).map(version => <option key={version} value={version}>Phiên bản v{version}</option>)}
-              </select>
-            </label>
-          )}
-          {switchingVersion && <span role="status" className="text-xs text-sky-700">Đang mở phiên bản…</span>}
-          {isCustom && customRequest && (
-            <Button
+        {/* Sticky Top Header Bar */}
+        <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#CBD5E1] px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+          <div className="flex min-w-0 flex-1 basis-96 items-center gap-4">
+            <button
               type="button"
-              variant="outline"
-              onClick={() => setShowCustomerRequestModal(true)}
-              className="border-sky-200 text-sky-800 hover:bg-sky-50 gap-1.5"
+              onClick={onBack}
+              className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-gray-600 hover:text-gray-900 font-medium px-3 py-1.5 rounded-lg hover:bg-gray-100 transition-colors"
             >
-              <Eye className="w-4 h-4" />
-              Xem yêu cầu khách hàng
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onBack}
-            className="text-gray-600"
-          >
-            Hủy bỏ
-          </Button>
-          <Button type="button" disabled={saving || switchingVersion} onClick={() => handleSubmit(isCustom ? "draft" : "save")}
-            className="bg-[#075985] hover:bg-sky-800 text-white font-semibold">
-            {saving ? "Đang lưu…" : "Lưu"}
-          </Button>
-          {isCustom && isLeadCompany && tour && tour.id !== "0" && (
-            <Button type="button" variant="outline" disabled={saving || switchingVersion || !name.trim() || !destination.trim()}
-              onClick={() => handleSubmit("draft", true)}>
-              <Plus className="w-4 h-4 mr-1.5" />Lưu với phiên bản mới
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Co-Hosting Collaboration Header & Multi-Company Alliance Bar */}
-      {isCoHostedTour && (
-        <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-blue-950 text-white px-6 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs border-b border-purple-600 shadow-md">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-amber-400 text-purple-950 flex items-center justify-center font-bold shadow-xs flex-shrink-0">
-              <Handshake className="w-4 h-4" />
-            </div>
+              <ArrowLeft className="w-4 h-4" />
+              <span>Quay lại danh sách</span>
+            </button>
+            <div className="h-5 w-px bg-gray-200" />
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-extrabold uppercase tracking-wider text-amber-300">
-                  LIÊN MINH ĐA CÔNG TY ({coHostsList.length} ĐƠN VỊ PHỐI HỢP)
-                </span>
-                <span className="text-[10px] bg-purple-800 text-purple-200 px-2 py-0.5 rounded font-medium border border-purple-600">
-                  {isLeadCompany
-                    ? "Bạn là Đơn vị Chủ trì (Lead)"
-                    : "Bạn là Đối tác Liên minh (Partner)"}
-                </span>
-              </div>
-              <p className="text-purple-200 text-[11px] mt-0.5">
-                Mỗi công ty tự thiết lập chặng mình phụ trách và{" "}
-                <strong>bị vô hiệu hóa</strong> không được chỉnh sửa phần của
-                đối tác khác.
+              <h1 className="text-base sm:text-lg font-bold text-gray-900 leading-tight flex items-center gap-2">
+                <Package
+                  className={`w-5 h-5 ${isCustom ? "text-[#F97316]" : "text-[#075985]"}`}
+                />
+                {isCustom
+                  ? tour
+                    ? `Chỉnh sửa Tour Theo Yêu Cầu: ${tour.name} (v${tour.version || 1})`
+                    : "Thiết Kế Tour Riêng Theo Yêu Cầu Của Khách"
+                  : tour
+                    ? `Chỉnh sửa Tour: ${tour.name}`
+                    : "Thiết kế & Tạo Tour Du lịch Mới"}
+              </h1>
+              <p className="text-xs text-gray-500">
+                {isCustom
+                  ? `Mã tour: ${tour?.tourCode || "TC-NEW"} · Khách hàng: ${customRequest?.customerName || customRequest?.contactName || tour?.targetCustomerName || "Khách đặt riêng"}`
+                  : tour
+                    ? `Mã tour: ${tourCode || suggestTourCode(destination, numberOfDays)} · Cập nhật thông tin chi tiết`
+                    : "Cấu hình đầy đủ thông tin, hình ảnh, chỗ ở, chỗ ăn, lộ trình chi tiết và bảng giá"}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            {coHostsList.map((ch) => (
-              <span
-                key={ch.id || ch.companyId}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 shadow-2xs ${ch.companyId === company.id
-                    ? "bg-emerald-500 text-white border border-emerald-400"
-                    : "bg-white/15 text-purple-100 border border-white/20"
-                  }`}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {isCustom && (
+              <label className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-700">
+                Phiên bản đang thiết kế
+                <select aria-label="Phiên bản đang thiết kế" value={tour?.version || 1}
+                  disabled={saving || switchingVersion || !props.onDesignVersionChange}
+                  className="h-9 min-w-28 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 disabled:opacity-70"
+                  onChange={async e => {
+                    const version = Number(e.target.value);
+                    if (!props.onDesignVersionChange || version === (tour?.version || 1)) return;
+                    setSwitchingVersion(true);
+                    try {
+                      if (await confirmAction("Các thay đổi chưa lưu sẽ không được giữ lại. Bạn muốn mở phiên bản đã chọn?", { title: "Chuyển phiên bản thiết kế", confirmLabel: "Chuyển phiên bản" }))
+                        await props.onDesignVersionChange(version);
+                    } finally { setSwitchingVersion(false); }
+                  }}>
+                  {[...new Set([...(props.designVersions || []), tour?.version || 1])].sort((a, b) => b - a).map(version => <option key={version} value={version}>Phiên bản v{version}</option>)}
+                </select>
+              </label>
+            )}
+            {switchingVersion && <span role="status" className="text-xs text-sky-700">Đang mở phiên bản…</span>}
+            {isCustom && customRequest && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowCustomerRequestModal(true)}
+                className="border-sky-200 text-sky-800 hover:bg-sky-50 gap-1.5"
               >
-                <span>{ch.companyName}</span>
-                <span className="text-[10px] opacity-80">
-                  ({ch.role === "lead" ? "Chủ trì" : "Đối tác"})
-                </span>
-              </span>
-            ))}
+                <Eye className="w-4 h-4" />
+                Xem yêu cầu khách hàng
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onBack}
+              className="text-gray-600"
+            >
+              Hủy bỏ
+            </Button>
+            <Button type="button" disabled={saving || switchingVersion} onClick={() => handleSubmit(isCustom ? "draft" : "save")}
+              className="bg-[#075985] hover:bg-sky-800 text-white font-semibold">
+              {saving ? "Đang lưu…" : "Lưu"}
+            </Button>
+            {isCustom && isLeadCompany && tour && tour.id !== "0" && (
+              <Button type="button" variant="outline" disabled={saving || switchingVersion || !name.trim() || !destination.trim()}
+                onClick={() => handleSubmit("draft", true)}>
+                <Plus className="w-4 h-4 mr-1.5" />Lưu với phiên bản mới
+              </Button>
+            )}
           </div>
         </div>
-      )}
+
 
       </>}
       {/* Sticky Tabs Bar */}
@@ -3617,8 +3646,8 @@ export function TourFormPage(props: TourFormPageProps) {
               type="button"
               onClick={() => setActiveTab(tab.id as TabType)}
               className={`py-3.5 px-4 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap transition-colors flex items-center gap-1.5 ${activeTab === tab.id
-                  ? "border-[#075985] text-[#075985] bg-[#F0F9FF]/50"
-                  : "border-transparent text-gray-600 hover:text-gray-900 hover:bg-[#F0F9FF]"
+                ? "border-[#075985] text-[#075985] bg-[#F0F9FF]/50"
+                : "border-transparent text-gray-600 hover:text-gray-900 hover:bg-[#F0F9FF]"
                 }`}
             >
               {tab.id === "preview" && (
@@ -3631,7 +3660,7 @@ export function TourFormPage(props: TourFormPageProps) {
       </div>
 
       {/* Main Page Content */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
+      <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         {/* TAB 1: THÔNG TIN CHUNG, HÌNH ẢNH & ĐIỂM NHẤN */}
         {activeTab === "general" && (
           <div className="space-y-6">
@@ -3703,8 +3732,8 @@ export function TourFormPage(props: TourFormPageProps) {
                       key={idx}
                       onClick={() => !isGeneralLocked && setThumbnailIndex(idx)}
                       className={`relative rounded-2xl overflow-hidden border-2 ${isGeneralLocked ? "cursor-default" : "cursor-pointer"} transition-all aspect-video group shadow-xs ${isThumb
-                          ? "border-[#075985] ring-2 ring-blue-500/50"
-                          : isGeneralLocked ? "border-[#CBD5E1]" : "border-[#CBD5E1] hover:border-blue-400"
+                        ? "border-[#075985] ring-2 ring-blue-500/50"
+                        : isGeneralLocked ? "border-[#CBD5E1]" : "border-[#CBD5E1] hover:border-blue-400"
                         }`}
                     >
                       <img
@@ -3752,17 +3781,17 @@ export function TourFormPage(props: TourFormPageProps) {
               <div className="sm:col-span-1">
                 <Label className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
                   <Tag className="w-3.5 h-3.5 text-[#075985]" />
-                  Mã Tour (tour_code) <span className="text-red-500">*</span>
+                  Mã tour
                 </Label>
                 <Input
                   value={tourCode}
                   onChange={(e) => setTourCode(e.target.value)}
                   disabled={isGeneralLocked}
-                  placeholder="VD: ĐL3N2Đ-A hoặc T001"
+                  placeholder={suggestTourCode(destination, numberOfDays)}
                   className="mt-1 font-bold text-[#075985] uppercase"
                 />
                 <p className="text-[11px] text-gray-400 mt-1">
-                  Mã định danh duy nhất (VD: ĐL3N2Đ-A, PQ4N3Đ...)
+                  Để trống thì hệ thống tự tạo theo điểm đến và số ngày (VD: Đà Lạt 4 ngày 3 đêm → DL4N3D).
                 </p>
               </div>
 
@@ -3800,8 +3829,8 @@ export function TourFormPage(props: TourFormPageProps) {
                   {/* Các tỉnh/thành đã chọn hiển thị dạng tag */}
                   <div
                     className={`min-h-[38px] p-1.5 rounded-xl border ${isGeneralLocked ? "bg-slate-50" : "bg-white"} flex flex-wrap items-center gap-1.5 ${provinceFieldError
-                        ? "border-red-500 ring-1 ring-red-500/30"
-                        : "border-[#CBD5E1] focus-within:border-[#075985]"
+                      ? "border-red-500 ring-1 ring-red-500/30"
+                      : "border-[#CBD5E1] focus-within:border-[#075985]"
                       }`}
                   >
                     {provinceCodes.map((code) => (
@@ -3886,8 +3915,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                   setProvinceSearchQuery("");
                                 }}
                                 className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-left transition-colors ${selected
-                                    ? "bg-[#E0F2FE] text-[#075985] font-bold"
-                                    : "hover:bg-slate-50 text-slate-700"
+                                  ? "bg-[#E0F2FE] text-[#075985] font-bold"
+                                  : "hover:bg-slate-50 text-slate-700"
                                   }`}
                               >
                                 <div className="flex items-center gap-2">
@@ -3986,7 +4015,7 @@ export function TourFormPage(props: TourFormPageProps) {
                   value={departureLocation}
                   onChange={(e) => setDepartureLocation(e.target.value)}
                   disabled={isGeneralLocked}
-                  placeholder="VD: TP. Hồ Chí Minh / Hà Nội"
+                  placeholder="Nhập địa chỉ"
                   className="mt-1"
                 />
               </div>
@@ -4032,7 +4061,7 @@ export function TourFormPage(props: TourFormPageProps) {
                 <VietnameseMoneyInput
                   value={String(priceTable.length > 0 ? Math.max(...priceTable.map((row) => row.price || 0)) : price)}
                   disabled={true}
-                  onValueChange={() => {}}
+                  onValueChange={() => { }}
                   className="mt-1 h-9 w-full rounded-md border border-[#CBD5E1] bg-slate-50 px-3 font-bold text-[#075985] cursor-not-allowed"
                 />
                 <p className="mt-1 text-xs text-slate-500">
@@ -4053,7 +4082,7 @@ export function TourFormPage(props: TourFormPageProps) {
                     value={minGuests}
                     disabled={isGeneralLocked}
                     onChange={(e) =>
-                      setMinGuests(parseInt(e.target.value) || 2)
+                      setMinGuests(Math.max(1, parseInt(e.target.value) || 1))
                     }
                     placeholder="Min"
                   />
@@ -4162,7 +4191,7 @@ export function TourFormPage(props: TourFormPageProps) {
                 <button
                   type="button"
                   onClick={addHotel}
-                  className="flex items-center gap-1 px-2.5 py-1 text-xs rounded-lg border border-blue-300 bg-[#F0F9FF] text-[#075985] hover:bg-[#E0F2FE] font-medium transition-colors"
+                  className="flex items-center gap-1 px-2.5 py-1 text-xs rounded-lg border border-sky-300 bg-[#F0F9FF] text-[#075985] hover:bg-[#E0F2FE] font-medium transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Thêm khách sạn
@@ -4208,8 +4237,8 @@ export function TourFormPage(props: TourFormPageProps) {
                           )
                         }
                         className={`w-full flex items-center justify-between px-4 py-3 transition-colors text-left ${isHotelLocked
-                            ? "bg-amber-50/70 hover:bg-amber-100/60"
-                            : "bg-[#F0F9FF]/80 hover:bg-[#E0F2FE]/70"
+                          ? "bg-amber-50/70 hover:bg-amber-100/60"
+                          : "bg-[#F0F9FF]/80 hover:bg-[#E0F2FE]/70"
                           }`}
                       >
                         <div className="flex items-center gap-3">
@@ -4362,7 +4391,11 @@ export function TourFormPage(props: TourFormPageProps) {
                                 placeholder="-- Click chọn khách sạn đối tác để thêm vào danh sách thẻ bên dưới --"
                                 selectClass="border-sky-300 focus:ring-[#075985]"
                                 formatLabel={(serv) =>
-                                  `🏨 ${serv.name} — ${serv.stars || 4}★ (${serv.location || serv.province || "Khác"}) — ${formatVND(serv.pricePerPerson || serv.price)}/đêm`
+                                  `${serv.name} — ${serv.stars || 4} sao — ${
+                                    serv.priceFrom && serv.priceTo
+                                      ? `${formatVND(serv.priceFrom)} - ${formatVND(serv.priceTo)}/đêm (${formatVND(getHotelRefPricePerPerson(serv))}/đêm/người)`
+                                      : `${formatVND(serv.pricePerPerson || serv.price)}/đêm (${formatVND(getHotelRefPricePerPerson(serv))}/đêm/người)`
+                                  }`
                                 }
                                 onSelect={(foundServ) =>
                                   handleAddHotelFromService(hotel.id || "", foundServ)
@@ -4371,17 +4404,23 @@ export function TourFormPage(props: TourFormPageProps) {
 
                               {/* Form thêm khách sạn ngoài sàn */}
                               {showCustomHotelForm && (
-                                <div className="p-3 bg-purple-50/60 rounded-xl border-2 border-purple-300 space-y-2.5 animate-in fade-in">
+                                <div className="p-3 bg-sky-50/60 rounded-xl border-2 border-sky-300 space-y-2.5 animate-in fade-in">
                                   {!props.customerMode && <select aria-label="Chọn khách sạn từ danh bạ agency" className="w-full rounded border p-2 text-xs" defaultValue=""
                                     onChange={(e) => { const supplier = savedHotels.find((s) => s.id === Number(e.target.value)); setSelectedHotelSupplierId(supplier?.id); if (supplier) setCustomHotelInputs({ name: supplier.name, address: supplier.address || "", stars: supplier.starRating || 3, price: supplier.referencePrice || 0, contactPhone: supplier.contactPhone || "", conditions: supplier.conditions || "" }); }}>
                                     <option value="">Chọn khách sạn đã lưu trong danh bạ...</option>
-                                    {savedHotels.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.area || s.address}</option>)}
+                                    {savedHotels.map((s) => (
+                                      <option key={s.id} value={s.id}>
+                                        {s.name} · {s.area || s.address}
+                                        {s.starRating ? ` · ${s.starRating} sao` : ""}
+                                        {s.referencePrice != null && s.referencePrice > 0 ? ` — ${formatVND(s.referencePrice)}/đêm` : ""}
+                                      </option>
+                                    ))}
                                   </select>}
                                   <div className="flex items-center gap-2">
-                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-200 text-purple-900 border border-purple-400">
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-200 text-sky-900 border border-sky-400">
                                       Nhà cung cấp của agency
                                     </span>
-                                    <p className="text-[11px] font-bold text-purple-950">
+                                    <p className="text-[11px] font-bold text-sky-950">
                                       Nhập thông tin khách sạn ngoài hệ thống
                                       TripOps:
                                     </p>
@@ -4397,7 +4436,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                             name: e.target.value,
                                           })
                                         }
-                                        className="text-xs h-8 bg-white border-purple-300"
+                                        className="text-xs h-8 bg-white border-sky-300"
                                       />
                                     </div>
                                     <div className="sm:col-span-4">
@@ -4410,7 +4449,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                             address: e.target.value,
                                           })
                                         }
-                                        className="text-xs h-8 bg-white border-purple-300"
+                                        className="text-xs h-8 bg-white border-sky-300"
                                       />
                                     </div>
                                     <div className="sm:col-span-3">
@@ -4423,23 +4462,23 @@ export function TourFormPage(props: TourFormPageProps) {
                                               parseInt(e.target.value) || 4,
                                           })
                                         }
-                                        className="w-full h-8 px-2 rounded-lg border border-purple-300 bg-white text-xs font-medium text-gray-700"
+                                        className="w-full h-8 px-2 rounded-lg border border-sky-300 bg-white text-xs font-medium text-gray-700"
                                       >
-                                        <option value={3}>3 sao ★★★</option>
-                                        <option value={4}>4 sao ★★★★</option>
-                                        <option value={5}>5 sao ★★★★★</option>
+                                        <option value={3}>3 sao</option>
+                                        <option value={4}>4 sao</option>
+                                        <option value={5}>5 sao</option>
                                       </select>
                                     </div>
                                   </div>
                                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                    {!props.customerMode && <VietnameseMoneyInput placeholder="Giá tham khảo/đêm" value={String(customHotelInputs.price || 0)} onValueChange={(raw) => setCustomHotelInputs({ ...customHotelInputs, price: Number(raw) || 0 })} className="h-9 w-full rounded-md border border-input bg-white px-3 py-1 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-400" />}
+                                    {!props.customerMode && <VietnameseMoneyInput placeholder="Giá tham khảo/đêm" value={String(customHotelInputs.price || 0)} onValueChange={(raw) => setCustomHotelInputs({ ...customHotelInputs, price: Number(raw) || 0 })} className="h-9 w-full rounded-md border border-input bg-white px-3 py-1 text-xs font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-sky-400" />}
                                     <Input placeholder="Điện thoại liên hệ" value={customHotelInputs.contactPhone} onChange={(e) => setCustomHotelInputs({ ...customHotelInputs, contactPhone: e.target.value })} />
                                     <Input placeholder="Điều kiện tham khảo" value={customHotelInputs.conditions} onChange={(e) => setCustomHotelInputs({ ...customHotelInputs, conditions: e.target.value })} />
                                   </div>
-                                  <p className="text-[11px] text-purple-900">Giá chỉ để tham khảo; agency cần tự xác nhận phòng và điều kiện với nhà cung cấp.</p>
+                                  <p className="text-[11px] text-sky-900">Giá chỉ để tham khảo; agency cần tự xác nhận phòng và điều kiện với nhà cung cấp.</p>
                                   <div className="flex justify-end gap-2">
                                     {!props.customerMode && <label className="text-xs flex items-center gap-1"><input type="checkbox" checked={saveHotelToDirectory} onChange={(e) => setSaveHotelToDirectory(e.target.checked)} /> Lưu vào danh bạ để dùng lại</label>}
-                                    {!props.customerMode && selectedHotelSupplierId && <button type="button" className="text-xs text-purple-800 underline" onClick={async () => {
+                                    {!props.customerMode && selectedHotelSupplierId && <button type="button" className="text-xs text-sky-800 underline" onClick={async () => {
                                       try { const updated = await updateAgencySupplier(selectedHotelSupplierId, { type: "HOTEL", name: customHotelInputs.name.trim(), address: customHotelInputs.address.trim(), area: hotel.destination || destination, starRating: customHotelInputs.stars, referencePrice: customHotelInputs.price, contactPhone: customHotelInputs.contactPhone, conditions: customHotelInputs.conditions }); setSavedHotels((prev) => prev.map((s) => s.id === updated.id ? updated : s)); }
                                       catch (error) { setSaveError(error instanceof Error ? error.message : "Không thể cập nhật danh bạ"); }
                                     }}>Cập nhật danh bạ</button>}
@@ -4504,7 +4543,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                         setSaveHotelToDirectory(false);
                                         setSelectedHotelSupplierId(undefined);
                                       }}
-                                      className="text-[11px] font-bold px-3 py-1 bg-purple-700 text-white rounded-lg hover:bg-purple-800 cursor-pointer shadow-2xs"
+                                      className="text-[11px] font-bold px-3 py-1 bg-sky-700 text-white rounded-lg hover:bg-sky-800 cursor-pointer shadow-2xs"
                                     >
                                       Thêm vào danh sách thẻ
                                     </button>
@@ -4598,7 +4637,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                     </p>
                                   </div>
                                 ) : (
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                  <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 items-stretch">
                                     <style>{`
                                       @keyframes tripops-card-flash {
                                         0% {
@@ -4664,17 +4703,15 @@ export function TourFormPage(props: TourFormPageProps) {
 
                                         return (
                                           <div
-                                            className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${
-                                              isJustAdded
-                                                ? "tripops-card-flash-anim "
-                                                : ""
-                                            }${
-                                              isCardSelected
+                                            className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${isJustAdded
+                                              ? "tripops-card-flash-anim "
+                                              : ""
+                                              }${isCardSelected
                                                 ? "border-[#075985] bg-sky-50/50 ring-2 ring-[#075985]/30 shadow-md"
                                                 : isCustomHotel
-                                                  ? "border-2 border-purple-400 bg-gradient-to-br from-purple-50/70 via-white to-purple-50/30 hover:border-purple-500 shadow-sm ring-1 ring-purple-200"
-                                                  : "border-emerald-300 bg-white hover:border-emerald-400 shadow-2xs"
-                                            }`}
+                                                  ? "border-2 border-sky-400 bg-gradient-to-br from-sky-50/70 via-white to-sky-50/30 hover:border-sky-500 shadow-sm ring-1 ring-sky-200"
+                                                  : "border-[#075985]/40 bg-white hover:border-[#075985] shadow-2xs"
+                                              }`}
                                           >
                                             {/* Header thẻ: Checkbox & Badge tiêu chuẩn */}
                                             <div className="flex items-center justify-between gap-2">
@@ -4688,26 +4725,25 @@ export function TourFormPage(props: TourFormPageProps) {
                                                       (prev) =>
                                                         isCardSelected
                                                           ? prev.filter(
-                                                              (k) =>
-                                                                k !==
-                                                                "standard",
-                                                            )
-                                                          : [
-                                                              ...prev,
+                                                            (k) =>
+                                                              k !==
                                                               "standard",
-                                                            ],
+                                                          )
+                                                          : [
+                                                            ...prev,
+                                                            "standard",
+                                                          ],
                                                     );
                                                   }}
                                                   className="w-4 h-4 rounded text-[#075985] border-gray-300 cursor-pointer"
                                                 />
                                                 {isCustomHotel ? (
-                                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 border border-purple-300 flex items-center gap-1 shadow-2xs">
-                                                    ⭐ Khách sạn Tiêu chuẩn (Tự
-                                                    nhập ngoài sàn)
+                                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 flex items-center gap-1 shadow-2xs">
+                                                    Khách sạn Tiêu chuẩn ({supplierTag(hotel)})
                                                   </span>
                                                 ) : (
-                                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1 shadow-2xs">
-                                                    ⭐ Khách sạn Tiêu chuẩn (Mặc
+                                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F0F9FF] text-[#075985] border border-[#075985]/30 flex items-center gap-1 shadow-2xs">
+                                                    Khách sạn Tiêu chuẩn (Mặc
                                                     định)
                                                   </span>
                                                 )}
@@ -4720,14 +4756,14 @@ export function TourFormPage(props: TourFormPageProps) {
 
                                             {/* Body thẻ */}
                                             <div className="flex gap-3">
-                                              <div className="relative w-24 h-22 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
+                                              <div className="relative w-24 h-24 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
                                                 {isCustomHotel || !thumbUrl ? (
-                                                  <div className="w-full h-full bg-gradient-to-br from-purple-100 via-indigo-50 to-purple-200/80 flex flex-col items-center justify-center p-1.5 text-center select-none">
-                                                    <div className="w-9 h-9 rounded-xl bg-white/90 border border-purple-200/80 shadow-2xs flex items-center justify-center text-purple-700 mb-1">
+                                                  <div className="w-full h-full bg-gradient-to-br from-sky-100 via-sky-50 to-sky-200/80 flex flex-col items-center justify-center p-1.5 text-center select-none">
+                                                    <div className="w-9 h-9 rounded-xl bg-white/90 border border-sky-200/80 shadow-2xs flex items-center justify-center text-sky-700 mb-1">
                                                       <Building2 className="w-5 h-5" />
                                                     </div>
-                                                    <span className="text-[9px] font-bold text-purple-800 leading-none tracking-tight">
-                                                      Danh bạ
+                                                    <span className="text-[9px] font-bold text-sky-800 leading-none tracking-tight">
+                                                      {supplierTag(hotel)}
                                                     </span>
                                                   </div>
                                                 ) : (
@@ -4738,24 +4774,23 @@ export function TourFormPage(props: TourFormPageProps) {
                                                   />
                                                 )}
                                                 {hotel.stars && (
-                                                  <span className="absolute bottom-1 right-1 bg-black/70 backdrop-blur-xs text-amber-400 font-bold text-[10px] px-1.5 py-0.5 rounded flex items-center gap-0.5">
-                                                    {hotel.stars}★
+                                                  <span className="absolute top-1 right-1 bg-black/70 backdrop-blur-xs text-amber-400 font-bold text-[10px] px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                                                    {hotel.stars} sao
                                                   </span>
                                                 )}
                                               </div>
                                               <div className="flex-1 min-w-0">
                                                 <span
-                                                  className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${
-                                                    isCustomHotel
-                                                      ? "text-purple-700 bg-purple-100"
-                                                      : "text-indigo-700 bg-indigo-100"
-                                                  }`}
+                                                  className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${isCustomHotel
+                                                    ? "text-sky-700 bg-sky-100"
+                                                    : "text-sky-700 bg-sky-100"
+                                                    }`}
                                                 >
                                                   {isCustomHotel
-                                                    ? "Nhà cung cấp của agency"
+                                                    ? supplierLabel(hotel)
                                                     : hotel.providerName ||
-                                                      servObj.providerName ||
-                                                      "Tổ hợp Dịch vụ Du lịch Đối tác"}
+                                                    servObj.providerName ||
+                                                    "Tổ hợp Dịch vụ Du lịch Đối tác"}
                                                 </span>
                                                 <h5
                                                   className="font-bold text-gray-900 text-xs sm:text-sm line-clamp-1 leading-tight"
@@ -4776,11 +4811,11 @@ export function TourFormPage(props: TourFormPageProps) {
                                                     "Đà Lạt, Lâm Đồng"}
                                                 </p>
                                                 <p className="text-xs font-bold text-[#075985] mt-1">
-                                                  {formatVND(
+                                                  {supplierKind(hotel) === "ai" && !(customRefPrice || hotel.pricePerNight) ? "Chưa có giá, cần nhập" : formatVND(
                                                     getHotelRefPricePerPerson(
                                                       servObj,
                                                       customRefPrice ||
-                                                        hotel.pricePerNight,
+                                                      hotel.pricePerNight,
                                                     ),
                                                   )}
                                                   <span className="text-[10px] font-normal text-gray-400">
@@ -4801,9 +4836,9 @@ export function TourFormPage(props: TourFormPageProps) {
                                                     servObj,
                                                   )
                                                 }
-                                                className="flex-1 py-1.5 px-2.5 rounded-lg border border-gray-200 hover:border-indigo-300 bg-white hover:bg-indigo-50 text-[11px] font-semibold text-gray-700 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                                                className="flex-1 py-1.5 px-2.5 rounded-lg border border-gray-200 hover:border-sky-300 bg-white hover:bg-sky-50 text-[11px] font-semibold text-gray-700 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
                                               >
-                                                <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                                                <FileText className="w-3.5 h-3.5 text-sky-600" />
                                                 Xem bài viết &amp; Bản đồ
                                               </button>
                                               {!isHotelLocked && (
@@ -4857,17 +4892,15 @@ export function TourFormPage(props: TourFormPageProps) {
                                       return (
                                         <div
                                           key={alt.id || aIdx}
-                                          className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${
-                                            isJustAdded
-                                              ? "tripops-card-flash-anim "
-                                              : ""
-                                          }${
-                                            isCardSelected
+                                          className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${isJustAdded
+                                            ? "tripops-card-flash-anim "
+                                            : ""
+                                            }${isCardSelected
                                               ? "border-[#075985] bg-sky-50/50 ring-2 ring-[#075985]/30 shadow-md"
                                               : isCustomHotel
-                                                ? "border-2 border-purple-400 bg-gradient-to-br from-purple-50/70 via-white to-purple-50/30 hover:border-purple-500 shadow-sm ring-1 ring-purple-200"
-                                                : "border-amber-200 bg-white hover:border-amber-300 shadow-2xs"
-                                          }`}
+                                                ? "border-2 border-sky-400 bg-gradient-to-br from-sky-50/70 via-white to-sky-50/30 hover:border-sky-500 shadow-sm ring-1 ring-sky-200"
+                                                : "border-slate-200 bg-white hover:border-[#075985]/50 shadow-2xs"
+                                            }`}
                                         >
                                           {/* Header thẻ: Checkbox, Badge Option & Nút Đặt làm mặc định */}
                                           <div className="flex items-center justify-between gap-2">
@@ -4881,21 +4914,20 @@ export function TourFormPage(props: TourFormPageProps) {
                                                     (prev) =>
                                                       isCardSelected
                                                         ? prev.filter(
-                                                            (k) => k !== alt.id,
-                                                          )
+                                                          (k) => k !== alt.id,
+                                                        )
                                                         : [...prev, alt.id],
                                                   );
                                                 }}
                                                 className="w-4 h-4 rounded text-[#075985] border-gray-300 cursor-pointer"
                                               />
                                               <span
-                                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 shadow-2xs ${
-                                                  isCustomHotel
-                                                    ? "bg-purple-100 text-purple-900 border-purple-300"
-                                                    : "bg-amber-100 text-amber-900 border-amber-300"
-                                                }`}
+                                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 shadow-2xs ${isCustomHotel
+                                                  ? "bg-sky-100 text-sky-900 border-sky-300"
+                                                  : "bg-slate-100 text-slate-700 border-slate-300"
+                                                  }`}
                                               >
-                                                ✨ Phương án thay thế (Option{" "}
+                                                Phương án thay thế (Option{" "}
                                                 {aIdx + 2})
                                               </span>
                                             </div>
@@ -4908,10 +4940,10 @@ export function TourFormPage(props: TourFormPageProps) {
                                                     aIdx,
                                                   )
                                                 }
-                                                className="text-[10px] font-bold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
+                                                className="text-[10px] font-bold text-[#075985] hover:text-[#0C4A6E] bg-white hover:bg-[#F0F9FF] border border-[#075985]/40 px-2 py-0.5 rounded-full transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
                                                 title="Đưa khách sạn này lên làm Mặc định tiêu chuẩn"
                                               >
-                                                <Star className="w-3 h-3 text-amber-500" />
+                                                <Star className="w-3 h-3 text-[#075985]" />
                                                 Đặt làm mặc định
                                               </button>
                                             )}
@@ -4919,14 +4951,14 @@ export function TourFormPage(props: TourFormPageProps) {
 
                                           {/* Body thẻ */}
                                           <div className="flex gap-3">
-                                            <div className="relative w-24 h-22 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
+                                            <div className="relative w-24 h-24 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
                                               {isCustomHotel || !thumbUrl ? (
-                                                <div className="w-full h-full bg-gradient-to-br from-purple-100 via-indigo-50 to-purple-200/80 flex flex-col items-center justify-center p-1.5 text-center select-none">
-                                                  <div className="w-9 h-9 rounded-xl bg-white/90 border border-purple-200/80 shadow-2xs flex items-center justify-center text-purple-700 mb-1">
+                                                <div className="w-full h-full bg-gradient-to-br from-sky-100 via-sky-50 to-sky-200/80 flex flex-col items-center justify-center p-1.5 text-center select-none">
+                                                  <div className="w-9 h-9 rounded-xl bg-white/90 border border-sky-200/80 shadow-2xs flex items-center justify-center text-sky-700 mb-1">
                                                     <Building2 className="w-5 h-5" />
                                                   </div>
-                                                  <span className="text-[9px] font-bold text-purple-800 leading-none tracking-tight">
-                                                    Danh bạ
+                                                  <span className="text-[9px] font-bold text-sky-800 leading-none tracking-tight">
+                                                    {supplierTag(alt)}
                                                   </span>
                                                 </div>
                                               ) : (
@@ -4937,24 +4969,23 @@ export function TourFormPage(props: TourFormPageProps) {
                                                 />
                                               )}
                                               {alt.stars && (
-                                                <span className="absolute bottom-1 right-1 bg-black/70 backdrop-blur-xs text-amber-400 font-bold text-[10px] px-1.5 py-0.5 rounded flex items-center gap-0.5">
-                                                  {alt.stars}★
+                                                <span className="absolute top-1 right-1 bg-black/70 backdrop-blur-xs text-amber-400 font-bold text-[10px] px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                                                  {alt.stars} sao
                                                 </span>
                                               )}
                                             </div>
                                             <div className="flex-1 min-w-0">
                                               <span
-                                                className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${
-                                                  isCustomHotel
-                                                    ? "text-purple-700 bg-purple-100"
-                                                    : "text-indigo-700 bg-indigo-100"
-                                                }`}
+                                                className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${isCustomHotel
+                                                  ? "text-sky-700 bg-sky-100"
+                                                  : "text-sky-700 bg-sky-100"
+                                                  }`}
                                               >
                                                 {isCustomHotel
-                                                  ? "Nhà cung cấp của agency"
+                                                  ? supplierLabel(alt)
                                                   : alt.providerName ||
-                                                    servObj.providerName ||
-                                                    "Tổ hợp Dịch vụ Du lịch Đối tác"}
+                                                  servObj.providerName ||
+                                                  "Tổ hợp Dịch vụ Du lịch Đối tác"}
                                               </span>
                                               <h5
                                                 className="font-bold text-gray-900 text-xs sm:text-sm line-clamp-1 leading-tight"
@@ -4975,12 +5006,12 @@ export function TourFormPage(props: TourFormPageProps) {
                                                   "Đà Lạt, Lâm Đồng"}
                                               </p>
                                               <p className="text-xs font-bold text-[#075985] mt-1">
-                                                {formatVND(
+                                                {supplierKind(alt) === "ai" && !(customAltPrice || alt.pricePerNight || (alt as any).price) ? "Chưa có giá, cần nhập" : formatVND(
                                                   getHotelRefPricePerPerson(
                                                     servObj,
                                                     customAltPrice ||
-                                                      alt.pricePerNight ||
-                                                      (alt as any).price,
+                                                    alt.pricePerNight ||
+                                                    (alt as any).price,
                                                   ),
                                                 )}
                                                 <span className="text-[10px] font-normal text-gray-400">
@@ -4990,7 +5021,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                               </p>
                                               {/* Ô nhập giá chênh lệch cho phép agency chỉnh sửa trực tiếp */}
                                               <div className="mt-2 pt-2 border-t border-dashed border-gray-200">
-                                                <div className="flex items-center gap-1.5 flex-nowrap whitespace-nowrap overflow-x-auto sm:overflow-visible">
+                                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                                                   <span className="text-[11px] font-semibold text-gray-700 flex-shrink-0">
                                                     Chênh lệch:
                                                   </span>
@@ -5019,12 +5050,12 @@ export function TourFormPage(props: TourFormPageProps) {
                                                   </span>
                                                   <span
                                                     className={`text-[10px] font-bold px-1.5 py-0.5 rounded flex-shrink-0 ${(alt.priceDifference ||
-                                                        0) > 0
-                                                        ? "text-amber-800 bg-amber-100 border border-amber-300"
-                                                        : (alt.priceDifference ||
-                                                          0) < 0
-                                                          ? "text-emerald-800 bg-emerald-100 border border-emerald-300"
-                                                          : "text-gray-600 bg-gray-100"
+                                                      0) > 0
+                                                      ? "text-slate-700 bg-slate-100 border border-slate-300"
+                                                      : (alt.priceDifference ||
+                                                        0) < 0
+                                                        ? "text-emerald-800 bg-emerald-100 border border-emerald-300"
+                                                        : "text-gray-600 bg-gray-100"
                                                       }`}
                                                   >
                                                     {(alt.priceDifference ||
@@ -5047,9 +5078,9 @@ export function TourFormPage(props: TourFormPageProps) {
                                               onClick={() =>
                                                 setViewingServiceModal(servObj)
                                               }
-                                              className="flex-1 py-1.5 px-2.5 rounded-lg border border-gray-200 hover:border-indigo-300 bg-white hover:bg-indigo-50 text-[11px] font-semibold text-gray-700 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                                              className="flex-1 py-1.5 px-2.5 rounded-lg border border-gray-200 hover:border-sky-300 bg-white hover:bg-sky-50 text-[11px] font-semibold text-gray-700 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
                                             >
-                                              <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                                              <FileText className="w-3.5 h-3.5 text-sky-600" />
                                               Xem bài viết &amp; Bản đồ
                                             </button>
                                             {!isHotelLocked && (
@@ -5199,7 +5230,9 @@ export function TourFormPage(props: TourFormPageProps) {
 
                         {/* GỢI Ý ĐIỂM THAM QUAN / CHECK-IN NỔI BẬT THEO ĐIỂM ĐẾN */}
                         {(() => {
-                          if (isCustom) return null;
+                          // Ẩn khối "Gợi ý điểm check-in nổi bật" (đặt true để bật lại)
+                          const SHOW_CHECKIN_SUGGESTIONS = false;
+                          if (isCustom || !SHOW_CHECKIN_SUGGESTIONS) return null;
                           const destPreset = getSuggestionsByDestination(
                             destination || "Đà Lạt",
                           );
@@ -5245,8 +5278,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                         addLocationToDay(dIdx, attr)
                                       }
                                       className={`px-2.5 py-1 text-xs rounded-full border transition-all flex items-center gap-1 ${isAdded
-                                          ? "bg-emerald-50 border-emerald-300 text-emerald-700 font-medium cursor-default opacity-80"
-                                          : "bg-white border-amber-300 text-amber-900 hover:bg-amber-100 hover:border-amber-400 cursor-pointer shadow-2xs font-medium"
+                                        ? "bg-emerald-50 border-emerald-300 text-emerald-700 font-medium cursor-default opacity-80"
+                                        : "bg-white border-amber-300 text-amber-900 hover:bg-amber-100 hover:border-amber-400 cursor-pointer shadow-2xs font-medium"
                                         }`}
                                       title={
                                         isAdded
@@ -5290,7 +5323,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                     {day.day}
                                   </Label>
                                   <p className="text-[11px] text-gray-500">
-                                    Sắp xếp các điểm tham quan và các bữa ăn
+                                    Sắp xếp các mốc lịch trình, điểm tham quan và bữa ăn
                                     theo thứ tự khung giờ trong ngày
                                   </p>
                                 </div>
@@ -5299,19 +5332,19 @@ export function TourFormPage(props: TourFormPageProps) {
                                   <button
                                     type="button"
                                     onClick={() => handleSortDayByTime(dIdx)}
-                                    className="px-2.5 py-1 text-xs rounded-lg border border-purple-300 bg-[#F0F9FF] text-[#EA580C] hover:bg-[#F97316]/15 font-semibold transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
+                                    className="px-2.5 py-1 text-xs rounded-lg border border-[#F97316]/40 bg-white text-[#EA580C] hover:bg-[#F97316]/10 font-semibold transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
                                     title="Tự động sắp xếp các điểm tham quan và bữa ăn theo thứ tự thời gian tăng dần"
                                   >
                                     <Sparkles className="w-3.5 h-3.5 text-[#F97316]" />
-                                    ⚡ Sắp xếp theo giờ
+                                    Sắp xếp theo giờ
                                   </button>
 
                                   <button
                                     type="button"
                                     onClick={() => addLocationToDay(dIdx)}
-                                    className="px-2.5 py-1 text-xs rounded-lg border border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100 font-medium transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
+                                    className="px-2.5 py-1 text-xs rounded-lg border border-[#075985]/30 bg-[#F0F9FF] text-[#075985] hover:bg-[#E0F2FE] font-medium transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
                                   >
-                                    <Plus className="w-3 h-3" />+ Điểm tham quan
+                                    <Plus className="w-3 h-3" />Điểm tham quan
                                   </button>
 
                                   {/* + Bữa sáng (Disable nếu đã có) */}
@@ -5322,8 +5355,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                       addMealToDay(dIdx, "breakfast")
                                     }
                                     className={`px-2 py-1 text-xs rounded-lg border font-medium transition-colors flex items-center gap-1 shadow-2xs ${hasBreakfast
-                                        ? "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed opacity-60"
-                                        : "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer"
+                                      ? "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed opacity-60"
+                                      : "border-[#075985]/30 bg-[#F0F9FF] text-[#075985] hover:bg-[#E0F2FE] cursor-pointer"
                                       }`}
                                     title={
                                       hasBreakfast
@@ -5338,7 +5371,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                     )}
                                     {hasBreakfast
                                       ? "Đã có bữa sáng"
-                                      : "+ Bữa sáng"}
+                                      : "Bữa sáng"}
                                   </button>
 
                                   {/* + Bữa trưa (Disable nếu đã có) */}
@@ -5347,8 +5380,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                     disabled={hasLunch}
                                     onClick={() => addMealToDay(dIdx, "lunch")}
                                     className={`px-2 py-1 text-xs rounded-lg border font-medium transition-colors flex items-center gap-1 shadow-2xs ${hasLunch
-                                        ? "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed opacity-60"
-                                        : "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                                      ? "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed opacity-60"
+                                      : "border-[#075985]/30 bg-[#F0F9FF] text-[#075985] hover:bg-[#E0F2FE] cursor-pointer"
                                       }`}
                                     title={
                                       hasLunch
@@ -5361,7 +5394,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                     ) : (
                                       <Plus className="w-3 h-3" />
                                     )}
-                                    {hasLunch ? "Đã có bữa trưa" : "+ Bữa trưa"}
+                                    {hasLunch ? "Đã có bữa trưa" : "Bữa trưa"}
                                   </button>
 
                                   {/* + Bữa tối (Disable nếu đã có) */}
@@ -5370,8 +5403,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                     disabled={hasDinner}
                                     onClick={() => addMealToDay(dIdx, "dinner")}
                                     className={`px-2 py-1 text-xs rounded-lg border font-medium transition-colors flex items-center gap-1 shadow-2xs ${hasDinner
-                                        ? "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed opacity-60"
-                                        : "border-purple-300 bg-[#F0F9FF] text-[#EA580C] hover:bg-[#F97316]/15 cursor-pointer"
+                                      ? "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed opacity-60"
+                                      : "border-[#075985]/30 bg-[#F0F9FF] text-[#075985] hover:bg-[#E0F2FE] cursor-pointer"
                                       }`}
                                     title={
                                       hasDinner
@@ -5384,7 +5417,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                     ) : (
                                       <Plus className="w-3 h-3" />
                                     )}
-                                    {hasDinner ? "Đã có bữa tối" : "+ Bữa tối"}
+                                    {hasDinner ? "Đã có bữa tối" : "Bữa tối"}
                                   </button>
                                 </div>
                               </div>
@@ -5413,6 +5446,14 @@ export function TourFormPage(props: TourFormPageProps) {
                                     key: string;
                                     arrayOrder: number;
                                     minutes: number;
+                                  }
+                                  | {
+                                    kind: "schedule";
+                                    event: NonNullable<typeof day.scheduleEvents>[0];
+                                    eIdx: number;
+                                    key: string;
+                                    arrayOrder: number;
+                                    minutes: number;
                                   };
 
                                 const items: UnifiedItem[] = [
@@ -5432,10 +5473,18 @@ export function TourFormPage(props: TourFormPageProps) {
                                     arrayOrder: mIdx,
                                     minutes: parseTimeToMinutes(meal.time),
                                   })),
+                                  ...(day.scheduleEvents || []).map((event, eIdx) => ({
+                                    kind: "schedule" as const,
+                                    key: `schedule:${event.id || eIdx}`,
+                                    event,
+                                    eIdx,
+                                    arrayOrder: eIdx,
+                                    minutes: parseTimeToMinutes(event.time),
+                                  })),
                                 ];
 
-                                const ordered=orderTimeline(items,timelineOrders[day.id]);
-                                items.splice(0,items.length,...ordered);
+                                const ordered = orderTimeline(items, timelineOrders[day.id]);
+                                items.splice(0, items.length, ...ordered);
 
                                 if (items.length === 0) {
                                   return (
@@ -5448,6 +5497,70 @@ export function TourFormPage(props: TourFormPageProps) {
                                 }
 
                                 return items.map((tItem, itemIdx) => {
+                                  if (tItem.kind === "schedule") {
+                                    const { event, eIdx } = tItem;
+                                    const isLocked = isDayLocked || Boolean(isCoHostedTour && event.createdByCompanyId && event.createdByCompanyId !== company.id);
+                                    return (
+                                      <div key={tItem.key} className="relative flex items-center gap-2.5">
+                                        <div className="w-[72px] flex-shrink-0">
+                                          <TourTimeInput
+                                            value={event.time}
+                                            disabled={isLocked}
+                                            onValueChange={value => {
+                                              const updated = [...itinerary];
+                                              updated[dIdx].scheduleEvents![eIdx] = { ...event, time: value };
+                                              setItinerary(updated);
+                                            }}
+                                            onValueCommit={value => {
+                                              const updated = [...itinerary];
+                                              updated[dIdx].scheduleEvents![eIdx] = { ...event, time: value };
+                                              setItinerary(updated);
+                                              handleSortDayByTime(dIdx);
+                                            }}
+                                            placeholder="--:--"
+                                            className="w-full h-8 text-xs font-bold text-center border-[#CBD5E1] rounded-xl px-1 bg-white text-gray-800"
+                                            title="Giờ của mốc lịch trình"
+                                          />
+                                        </div>
+                                        <div className="relative z-10 w-7 h-7 rounded-full bg-white border-2 border-slate-300 text-slate-500 flex items-center justify-center flex-shrink-0">
+                                          <Clock className="w-3.5 h-3.5" />
+                                        </div>
+                                        <div className="flex-1 flex items-center gap-2 p-2.5 rounded-2xl border border-[#CBD5E1] bg-slate-50">
+                                          <Input
+                                            value={event.text}
+                                            maxLength={500}
+                                            disabled={isLocked}
+                                            onChange={e => {
+                                              const updated = [...itinerary];
+                                              updated[dIdx].scheduleEvents![eIdx] = { ...event, text: e.target.value };
+                                              setItinerary(updated);
+                                            }}
+                                            className="flex-1 min-w-0 text-xs border-none shadow-none bg-transparent p-0 h-auto"
+                                            placeholder="Ví dụ: Tập trung tại điểm đón và lên xe"
+                                          />
+                                          <button type="button" disabled={isLocked || itemIdx === 0}
+                                            onClick={() => moveTimelineItem(dIdx, itemIdx, itemIdx - 1, items)}
+                                            className="p-1 text-gray-400 hover:text-[#F97316] disabled:opacity-20" title="Đổi thứ tự lên trên">
+                                            <ArrowUp className="w-3.5 h-3.5" />
+                                          </button>
+                                          <button type="button" disabled={isLocked || itemIdx === items.length - 1}
+                                            onClick={() => moveTimelineItem(dIdx, itemIdx, itemIdx + 1, items)}
+                                            className="p-1 text-gray-400 hover:text-[#F97316] disabled:opacity-20" title="Đổi thứ tự xuống dưới">
+                                            <ArrowDown className="w-3.5 h-3.5" />
+                                          </button>
+                                          <button type="button" disabled={isLocked}
+                                            onClick={() => {
+                                              const updated = [...itinerary];
+                                              updated[dIdx].scheduleEvents = (day.scheduleEvents || []).filter((_, index) => index !== eIdx);
+                                              setItinerary(updated);
+                                            }}
+                                            className="p-1 text-gray-400 hover:text-red-600 disabled:opacity-20" title="Xóa mốc lịch trình">
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
+                                      </div>
+                                    );
+                                  }
                                   if (tItem.kind === "location") {
                                     const { loc, lIdx } = tItem;
                                     const isBeingDragged =
@@ -5538,19 +5651,19 @@ export function TourFormPage(props: TourFormPageProps) {
                                         </div>
 
                                         {/* Dot icon */}
-                                        <div className="relative z-10 w-7 h-7 rounded-full bg-white border-2 border-blue-400 flex items-center justify-center flex-shrink-0 shadow-2xs">
-                                          <MapPin className="w-3.5 h-3.5 text-blue-500" />
+                                        <div className="relative z-10 w-7 h-7 rounded-full bg-white border-2 border-sky-400 flex items-center justify-center flex-shrink-0 shadow-2xs">
+                                          <MapPin className="w-3.5 h-3.5 text-sky-500" />
                                         </div>
 
                                         {/* Location Card with Drag Handle & Swap Controls */}
                                         <div
                                           className={`flex-1 flex items-center justify-between p-2.5 rounded-2xl border bg-white transition-all ${isBeingDragged
-                                              ? "border-dashed border-purple-400 bg-[#F0F9FF]/50 opacity-60"
-                                              : isDropTarget
-                                                ? "border-purple-500 bg-[#F0F9FF] ring-2 ring-purple-300"
-                                                : isLocLocked
-                                                  ? "border-[#CBD5E1] bg-[#F0F9FF]/60 shadow-2xs"
-                                                  : "border-[#CBD5E1] hover:border-gray-300 shadow-2xs"
+                                            ? "border-dashed border-sky-400 bg-[#F0F9FF]/50 opacity-60"
+                                            : isDropTarget
+                                              ? "border-sky-500 bg-[#F0F9FF] ring-2 ring-sky-300"
+                                              : isLocLocked
+                                                ? "border-[#CBD5E1] bg-[#F0F9FF]/60 shadow-2xs"
+                                                : "border-[#CBD5E1] hover:border-gray-300 shadow-2xs"
                                             }`}
                                         >
                                           {/* Drag Handle */}
@@ -5596,17 +5709,17 @@ export function TourFormPage(props: TourFormPageProps) {
                                             {(loc.createdByCompanyName ||
                                               (isCoHostedTour &&
                                                 locOwnerName)) && (
-                                              <p
-                                                title={isLocLocked ? locOwnerName : `${loc.createdByCompanyName || company.name} (Bạn)`}
-                                                className="flex items-center gap-1.5 text-xs text-slate-500"
-                                              >
-                                                <span>Phụ trách dẫn chặng:</span>
-                                                {isLocLocked && (
-                                                  <Lock className="w-3 h-3 text-amber-600" />
-                                                )}
-                                                {renderOwnerLogo(loc.createdByCompanyId, isLocLocked ? locOwnerName : loc.createdByCompanyName)}
-                                              </p>
-                                            )}
+                                                <p
+                                                  title={isLocLocked ? locOwnerName : `${loc.createdByCompanyName || company.name} (Bạn)`}
+                                                  className="flex items-center gap-1.5 text-xs text-slate-500"
+                                                >
+                                                  <span>Phụ trách dẫn chặng:</span>
+                                                  {isLocLocked && (
+                                                    <Lock className="w-3 h-3 text-amber-600" />
+                                                  )}
+                                                  {renderOwnerLogo(loc.createdByCompanyId, isLocLocked ? locOwnerName : loc.createdByCompanyName)}
+                                                </p>
+                                              )}
                                           </div>
 
                                           {/* Actions: Move Up, Move Down, Delete */}
@@ -5728,10 +5841,10 @@ export function TourFormPage(props: TourFormPageProps) {
                                         {/* Dot icon */}
                                         <div
                                           className={`relative z-10 w-7 h-7 mt-2 rounded-full bg-white border-2 flex items-center justify-center flex-shrink-0 shadow-2xs ${mealType === "breakfast"
-                                              ? "border-amber-400 text-amber-600"
-                                              : mealType === "lunch"
-                                                ? "border-emerald-500 text-emerald-600"
-                                                : "border-[#F97316] text-[#EA580C]"
+                                            ? "border-amber-400 text-amber-600"
+                                            : mealType === "lunch"
+                                              ? "border-emerald-500 text-emerald-600"
+                                              : "border-[#F97316] text-[#EA580C]"
                                             }`}
                                         >
                                           {mealType === "breakfast" ? (
@@ -5768,12 +5881,12 @@ export function TourFormPage(props: TourFormPageProps) {
                                               )
                                             }
                                             className={`w-full flex items-center justify-between px-3.5 py-2.5 transition-colors text-left ${isMealLocked
-                                                ? "bg-amber-50/60 hover:bg-amber-100/50"
-                                                : mealType === "breakfast"
-                                                  ? "bg-amber-50/50 hover:bg-amber-100/50"
-                                                  : mealType === "lunch"
-                                                    ? "bg-emerald-50/50 hover:bg-emerald-100/50"
-                                                    : "bg-[#F0F9FF]/50 hover:bg-[#F97316]/15/50"
+                                              ? "bg-amber-50/60 hover:bg-amber-100/50"
+                                              : mealType === "breakfast"
+                                                ? "bg-amber-50/50 hover:bg-amber-100/50"
+                                                : mealType === "lunch"
+                                                  ? "bg-emerald-50/50 hover:bg-emerald-100/50"
+                                                  : "bg-[#F0F9FF]/50 hover:bg-[#F97316]/15/50"
                                               }`}
                                           >
                                             <div className="flex items-center gap-2.5 min-w-0">
@@ -5781,10 +5894,10 @@ export function TourFormPage(props: TourFormPageProps) {
                                                 <div className="flex items-center gap-2 flex-wrap">
                                                   <span
                                                     className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wide border ${mealType === "breakfast"
-                                                        ? "bg-amber-100 text-amber-800 border-amber-300"
-                                                        : mealType === "lunch"
-                                                          ? "bg-emerald-100 text-emerald-800 border-emerald-300"
-                                                          : "bg-[#F97316]/15 text-[#EA580C] border-purple-300"
+                                                      ? "bg-amber-100 text-amber-800 border-amber-300"
+                                                      : mealType === "lunch"
+                                                        ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                                                        : "bg-[#F97316]/15 text-[#EA580C] border-sky-300"
                                                       }`}
                                                   >
                                                     {mealLabel}
@@ -5801,17 +5914,17 @@ export function TourFormPage(props: TourFormPageProps) {
                                                 {(meal.createdByCompanyName ||
                                                   (isCoHostedTour &&
                                                     mealOwnerName)) && (
-                                                  <p
-                                                    title={isMealLocked ? mealOwnerName : `${meal.createdByCompanyName || company.name} (Bạn)`}
-                                                    className="mt-1 flex items-center gap-1.5 text-xs text-slate-500"
-                                                  >
-                                                    <span>Phụ trách dẫn chặng:</span>
-                                                    {isMealLocked && (
-                                                      <Lock className="w-3 h-3 text-amber-700" />
-                                                    )}
-                                                    {renderOwnerLogo(meal.createdByCompanyId, isMealLocked ? mealOwnerName : meal.createdByCompanyName)}
-                                                  </p>
-                                                )}
+                                                    <p
+                                                      title={isMealLocked ? mealOwnerName : `${meal.createdByCompanyName || company.name} (Bạn)`}
+                                                      className="mt-1 flex items-center gap-1.5 text-xs text-slate-500"
+                                                    >
+                                                      <span>Phụ trách dẫn chặng:</span>
+                                                      {isMealLocked && (
+                                                        <Lock className="w-3 h-3 text-amber-700" />
+                                                      )}
+                                                      {renderOwnerLogo(meal.createdByCompanyId, isMealLocked ? mealOwnerName : meal.createdByCompanyName)}
+                                                    </p>
+                                                  )}
                                               </div>
                                             </div>
 
@@ -5953,12 +6066,11 @@ export function TourFormPage(props: TourFormPageProps) {
                                                     )}
                                                     initialDest={day.destinationCity || destination || ""}
                                                     placeholder="-- Click chọn quán ăn / nhà hàng để thêm vào danh sách thẻ bên dưới --"
-                                                    selectClass="border-emerald-300 focus:ring-emerald-600"
+                                                    selectClass="border-emerald-300 focus:ring-[#075985]"
                                                     formatLabel={(serv) =>
-                                                      `🍴 ${serv.name} (${serv.location || serv.province || "Khác"}) — ${
-                                                        serv.priceFrom && serv.priceTo
-                                                          ? `${formatVND(serv.priceFrom)} - ${formatVND(serv.priceTo)}/suất (${formatVND(getMealRefPricePerPerson(serv))}/người)`
-                                                          : `${formatVND(serv.pricePerPerson || serv.price)}/người`
+                                                      `${serv.name} — ${serv.priceFrom && serv.priceTo
+                                                        ? `${formatVND(serv.priceFrom)} - ${formatVND(serv.priceTo)}/suất (${formatVND(getMealRefPricePerPerson(serv))}/người)`
+                                                        : `${formatVND(serv.pricePerPerson || serv.price)}/người`
                                                       }`
                                                     }
                                                     onSelect={(foundServ) =>
@@ -5970,17 +6082,22 @@ export function TourFormPage(props: TourFormPageProps) {
                                                   {showCustomMealForm[
                                                     mealKey
                                                   ] && (
-                                                      <div className="p-3 bg-purple-50/60 rounded-xl border-2 border-purple-300 space-y-2.5 animate-in fade-in">
+                                                      <div className="p-3 bg-sky-50/60 rounded-xl border-2 border-sky-300 space-y-2.5 animate-in fade-in">
                                                         {!props.customerMode && <select aria-label="Chọn nhà hàng từ danh bạ agency" className="w-full rounded border p-2 text-xs" defaultValue=""
                                                           onChange={(e) => { const supplier = savedRestaurants.find((s) => s.id === Number(e.target.value)); setSelectedMealSupplierIds((prev) => ({ ...prev, [mealKey]: supplier?.id || 0 })); if (supplier) setCustomMealInputs((prev) => ({ ...prev, [mealKey]: { restaurantName: supplier.name, description: supplier.conditions || "", price: supplier.referencePrice || 0, address: supplier.address || "", contactPhone: supplier.contactPhone || "" } })); }}>
                                                           <option value="">Chọn nhà hàng đã lưu trong danh bạ...</option>
-                                                          {savedRestaurants.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.area || s.address}</option>)}
+                                                          {savedRestaurants.map((s) => (
+                                                            <option key={s.id} value={s.id}>
+                                                              {s.name} · {s.area || s.address}
+                                                              {s.referencePrice != null && s.referencePrice > 0 ? ` — ${formatVND(s.referencePrice)}/suất` : ""}
+                                                            </option>
+                                                          ))}
                                                         </select>}
                                                         <div className="flex items-center gap-2">
-                                                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-200 text-purple-900 border border-purple-400">
+                                                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-200 text-sky-900 border border-sky-400">
                                                             Nhà cung cấp của agency
                                                           </span>
-                                                          <p className="text-[11px] font-bold text-purple-950">
+                                                          <p className="text-[11px] font-bold text-sky-950">
                                                             Nhập thông tin quán ăn
                                                             ngoài hệ thống
                                                             TripOps:
@@ -6025,7 +6142,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                   }),
                                                                 );
                                                               }}
-                                                              className="text-xs h-8 bg-white border-purple-300"
+                                                              className="text-xs h-8 bg-white border-sky-300"
                                                             />
                                                           </div>
                                                           <div className="sm:col-span-4">
@@ -6065,10 +6182,10 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                   }),
                                                                 );
                                                               }}
-                                                              className="text-xs h-8 bg-white border-purple-300"
+                                                              className="text-xs h-8 bg-white border-sky-300"
                                                             />
                                                           </div>
-{!props.customerMode &&                                                           <div className="sm:col-span-3">
+                                                          {!props.customerMode && <div className="sm:col-span-3">
                                                             <VietnameseMoneyInput
                                                               placeholder="Giá/người (VNĐ)"
                                                               value={String(
@@ -6106,7 +6223,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                   }),
                                                                 );
                                                               }}
-                                                              className="w-full px-3 rounded-md border text-xs h-8 bg-white border-purple-300 font-semibold text-gray-900 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                                                              className="w-full px-3 rounded-md border text-xs h-8 bg-white border-sky-300 font-semibold text-gray-900 focus:outline-none focus:ring-1 focus:ring-sky-500"
                                                             />
                                                           </div>}
                                                         </div>
@@ -6114,10 +6231,10 @@ export function TourFormPage(props: TourFormPageProps) {
                                                           <Input placeholder="Địa chỉ nhà hàng" value={customMealInputs[mealKey]?.address || ""} onChange={(e) => setCustomMealInputs((prev) => ({ ...prev, [mealKey]: { ...prev[mealKey], address: e.target.value } }))} />
                                                           <Input placeholder="Điện thoại liên hệ" value={customMealInputs[mealKey]?.contactPhone || ""} onChange={(e) => setCustomMealInputs((prev) => ({ ...prev, [mealKey]: { ...prev[mealKey], contactPhone: e.target.value } }))} />
                                                         </div>
-                                                        <p className="text-[11px] text-purple-900">Giá chỉ để tham khảo; agency cần tự xác nhận bàn và điều kiện với nhà cung cấp.</p>
+                                                        <p className="text-[11px] text-sky-900">Giá chỉ để tham khảo; agency cần tự xác nhận bàn và điều kiện với nhà cung cấp.</p>
                                                         <div className="flex justify-end gap-2">
                                                           {!props.customerMode && <label className="text-xs flex items-center gap-1"><input type="checkbox" checked={saveMealToDirectory} onChange={(e) => setSaveMealToDirectory(e.target.checked)} /> Lưu vào danh bạ để dùng lại</label>}
-                                                          {!props.customerMode && selectedMealSupplierIds[mealKey] && <button type="button" className="text-xs text-purple-800 underline" onClick={async () => {
+                                                          {!props.customerMode && selectedMealSupplierIds[mealKey] && <button type="button" className="text-xs text-sky-800 underline" onClick={async () => {
                                                             const input = customMealInputs[mealKey]; if (!input) return;
                                                             try { const updated = await updateAgencySupplier(selectedMealSupplierIds[mealKey], { type: "RESTAURANT", name: input.restaurantName.trim(), address: input.address, area: day.destinationCity || destination, referencePrice: input.price, contactPhone: input.contactPhone, conditions: input.description.trim() }); setSavedRestaurants((prev) => prev.map((s) => s.id === updated.id ? updated : s)); }
                                                             catch (error) { setSaveError(error instanceof Error ? error.message : "Không thể cập nhật danh bạ"); }
@@ -6158,33 +6275,33 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                 catch (error) { setSaveError(error instanceof Error ? error.message : "Không thể lưu nhà cung cấp"); return; }
                                                               }
                                                               const fakeServ =
-                                                              {
-                                                                rating: 0,
-                                                                id: saved || selectedMealSupplierIds[mealKey] ? `agency-supplier-${saved?.id || selectedMealSupplierIds[mealKey]}` : `custom-fnb-${Date.now()}`,
-                                                                providerId:
-                                                                  "external-provider",
-                                                                providerName:
-                                                                  "Nhà cung cấp của agency",
-                                                                name: input.restaurantName.trim(),
-                                                                category: "fnb",
-                                                                price:
-                                                                  input.price,
-                                                                pricePerPerson:
-                                                                  input.price,
-                                                                location:
-                                                                  day.destinationCity ||
-                                                                  destination ||
-                                                                  "Trung tâm",
-                                                                status:
-                                                                  "approved",
-                                                                image: "",
-                                                                isCustom: true,
-                                                                description:
-                                                                  input.description.trim() ||
-                                                                  "Thực đơn món ngon tự chọn",
-                                                                agencySupplierId: saved?.id || selectedMealSupplierIds[mealKey] || undefined,
-                                                                supplier: { address: input.address, area: day.destinationCity || destination, referencePrice: input.price, conditions: input.description.trim(), contactPhone: input.contactPhone },
-                                                              } as Service;
+                                                                {
+                                                                  rating: 0,
+                                                                  id: saved || selectedMealSupplierIds[mealKey] ? `agency-supplier-${saved?.id || selectedMealSupplierIds[mealKey]}` : `custom-fnb-${Date.now()}`,
+                                                                  providerId:
+                                                                    "external-provider",
+                                                                  providerName:
+                                                                    "Nhà cung cấp của agency",
+                                                                  name: input.restaurantName.trim(),
+                                                                  category: "fnb",
+                                                                  price:
+                                                                    input.price,
+                                                                  pricePerPerson:
+                                                                    input.price,
+                                                                  location:
+                                                                    day.destinationCity ||
+                                                                    destination ||
+                                                                    "Trung tâm",
+                                                                  status:
+                                                                    "approved",
+                                                                  image: "",
+                                                                  isCustom: true,
+                                                                  description:
+                                                                    input.description.trim() ||
+                                                                    "Thực đơn món ngon tự chọn",
+                                                                  agencySupplierId: saved?.id || selectedMealSupplierIds[mealKey] || undefined,
+                                                                  supplier: { address: input.address, area: day.destinationCity || destination, referencePrice: input.price, conditions: input.description.trim(), contactPhone: input.contactPhone },
+                                                                } as Service;
                                                               handleAddMealFromService(
                                                                 dIdx,
                                                                 mIdx,
@@ -6199,7 +6316,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                               setSaveMealToDirectory(false);
                                                               setSelectedMealSupplierIds((prev) => ({ ...prev, [mealKey]: 0 }));
                                                             }}
-                                                            className="text-[11px] font-bold px-3 py-1 bg-purple-700 text-white rounded-lg hover:bg-purple-800 cursor-pointer shadow-2xs"
+                                                            className="text-[11px] font-bold px-3 py-1 bg-sky-700 text-white rounded-lg hover:bg-sky-800 cursor-pointer shadow-2xs"
                                                           >
                                                             Thêm vào danh sách thẻ
                                                           </button>
@@ -6268,7 +6385,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                               );
                                                             }
                                                           }}
-                                                          className="w-4 h-4 rounded text-emerald-600 border-gray-300 cursor-pointer"
+                                                          className="w-4 h-4 rounded text-[#075985] border-gray-300 cursor-pointer"
                                                         />
                                                         <label
                                                           htmlFor={`select-all-meals-${mealKey}`}
@@ -6332,7 +6449,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                         </p>
                                                       </div>
                                                     ) : (
-                                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                                      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 items-stretch">
                                                         <style>{`
                                                           @keyframes tripops-card-flash {
                                                             0% {
@@ -6399,22 +6516,20 @@ export function TourFormPage(props: TourFormPageProps) {
                                                               isCustomMeal
                                                                 ? ""
                                                                 : servObj.image ||
-                                                                  meal.image ||
-                                                                  "";
+                                                                meal.image ||
+                                                                "";
 
                                                             return (
                                                               <div
-                                                                className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${
-                                                                  isJustAdded
-                                                                    ? "tripops-card-flash-anim "
-                                                                    : ""
-                                                                }${
-                                                                  isCardSelected
+                                                                className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${isJustAdded
+                                                                  ? "tripops-card-flash-anim "
+                                                                  : ""
+                                                                  }${isCardSelected
                                                                     ? "border-[#075985] bg-sky-50/50 ring-2 ring-[#075985]/30 shadow-md"
                                                                     : isCustomMeal
-                                                                      ? "border-2 border-purple-400 bg-gradient-to-br from-purple-50/70 via-white to-purple-50/30 hover:border-purple-500 shadow-sm ring-1 ring-purple-200"
-                                                                      : "border-emerald-300 bg-white hover:border-emerald-400 shadow-2xs"
-                                                                }`}
+                                                                      ? "border-2 border-sky-400 bg-gradient-to-br from-sky-50/70 via-white to-sky-50/30 hover:border-sky-500 shadow-sm ring-1 ring-sky-200"
+                                                                      : "border-[#075985]/40 bg-white hover:border-[#075985] shadow-2xs"
+                                                                  }`}
                                                               >
                                                                 {/* Header thẻ */}
                                                                 <div className="flex items-center justify-between gap-2">
@@ -6434,7 +6549,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                           ) => {
                                                                             const cur =
                                                                               prev[
-                                                                                mealKey
+                                                                              mealKey
                                                                               ] ||
                                                                               [];
                                                                             return {
@@ -6442,34 +6557,29 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                               [mealKey]:
                                                                                 isCardSelected
                                                                                   ? cur.filter(
-                                                                                      (
-                                                                                        k,
-                                                                                      ) =>
-                                                                                        k !==
-                                                                                        "standard",
-                                                                                    )
-                                                                                  : [
-                                                                                      ...cur,
+                                                                                    (
+                                                                                      k,
+                                                                                    ) =>
+                                                                                      k !==
                                                                                       "standard",
-                                                                                    ],
+                                                                                  )
+                                                                                  : [
+                                                                                    ...cur,
+                                                                                    "standard",
+                                                                                  ],
                                                                             };
                                                                           },
                                                                         );
                                                                       }}
-                                                                      className="w-4 h-4 rounded text-emerald-600 border-gray-300 cursor-pointer"
+                                                                      className="w-4 h-4 rounded text-[#075985] border-gray-300 cursor-pointer"
                                                                     />
                                                                     {isCustomMeal ? (
-                                                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 border border-purple-300 flex items-center gap-1 shadow-2xs">
-                                                                        🍴 Thực
-                                                                        đơn Tiêu
-                                                                        chuẩn
-                                                                        (Tự nhập
-                                                                        ngoài
-                                                                        sàn)
+                                                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 flex items-center gap-1 shadow-2xs">
+                                                                        Thực đơn Tiêu chuẩn ({supplierTag(meal)})
                                                                       </span>
                                                                     ) : (
-                                                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1 shadow-2xs">
-                                                                        🍴 Thực
+                                                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F0F9FF] text-[#075985] border border-[#075985]/30 flex items-center gap-1 shadow-2xs">
+                                                                        Thực
                                                                         đơn Tiêu
                                                                         chuẩn
                                                                         (Mặc
@@ -6486,15 +6596,15 @@ export function TourFormPage(props: TourFormPageProps) {
 
                                                                 {/* Body thẻ */}
                                                                 <div className="flex gap-3">
-                                                                  <div className="relative w-24 h-22 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
+                                                                  <div className="relative w-24 h-24 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
                                                                     {isCustomMeal ||
-                                                                    !thumbUrl ? (
-                                                                      <div className="w-full h-full bg-gradient-to-br from-purple-100 via-fuchsia-50 to-purple-200/80 flex flex-col items-center justify-center p-1.5 text-center select-none">
-                                                                        <div className="w-9 h-9 rounded-xl bg-white/90 border border-purple-200/80 shadow-2xs flex items-center justify-center text-purple-700 mb-1">
+                                                                      !thumbUrl ? (
+                                                                      <div className="w-full h-full bg-gradient-to-br from-sky-100 via-sky-50 to-sky-200/80 flex flex-col items-center justify-center p-1.5 text-center select-none">
+                                                                        <div className="w-9 h-9 rounded-xl bg-white/90 border border-sky-200/80 shadow-2xs flex items-center justify-center text-sky-700 mb-1">
                                                                           <Utensils className="w-5 h-5" />
                                                                         </div>
-                                                                        <span className="text-[9px] font-bold text-purple-800 leading-none tracking-tight">
-                                                                          Danh bạ
+                                                                        <span className="text-[9px] font-bold text-sky-800 leading-none tracking-tight">
+                                                                          {supplierTag(meal)}
                                                                         </span>
                                                                       </div>
                                                                     ) : (
@@ -6511,17 +6621,16 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                   </div>
                                                                   <div className="flex-1 min-w-0">
                                                                     <span
-                                                                      className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${
-                                                                        isCustomMeal
-                                                                          ? "text-purple-700 bg-purple-100"
-                                                                          : "text-emerald-700 bg-emerald-100"
-                                                                      }`}
+                                                                      className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${isCustomMeal
+                                                                        ? "text-sky-700 bg-sky-100"
+                                                                        : "text-[#075985] bg-[#F0F9FF]"
+                                                                        }`}
                                                                     >
                                                                       {isCustomMeal
-                                                                        ? "Nhà cung cấp của agency"
+                                                                        ? supplierLabel(meal)
                                                                         : meal.providerName ||
-                                                                          servObj.providerName ||
-                                                                          "Tổ hợp Dịch vụ Du lịch Đối tác"}
+                                                                        servObj.providerName ||
+                                                                        "Tổ hợp Dịch vụ Du lịch Đối tác"}
                                                                     </span>
                                                                     <h5
                                                                       className="font-bold text-gray-900 text-xs sm:text-sm line-clamp-1 leading-tight"
@@ -6533,12 +6642,12 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                         meal.serviceName
                                                                       }
                                                                     </h5>
-                                                                    <p className="text-xs font-bold text-emerald-900 mt-1">
-                                                                      {formatVND(
+                                                                    <p className="text-xs font-bold text-[#075985] mt-1">
+                                                                      {supplierKind(meal) === "ai" && !(customMealPrice || meal.pricePerPerson) ? "Chưa có giá, cần nhập" : formatVND(
                                                                         getMealRefPricePerPerson(
                                                                           servObj,
                                                                           customMealPrice ||
-                                                                            meal.pricePerPerson,
+                                                                          meal.pricePerPerson,
                                                                         ),
                                                                       )}
                                                                       <span className="text-[10px] font-normal text-gray-400">
@@ -6561,9 +6670,9 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                         servObj,
                                                                       )
                                                                     }
-                                                                    className="flex-1 py-1.5 px-2.5 rounded-lg border border-gray-200 hover:border-emerald-300 bg-white hover:bg-emerald-50 text-[11px] font-semibold text-gray-700 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                                                                    className="flex-1 py-1.5 px-2.5 rounded-lg border border-gray-200 hover:border-sky-300 bg-white hover:bg-sky-50 text-[11px] font-semibold text-gray-700 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
                                                                   >
-                                                                    <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                                                                    <FileText className="w-3.5 h-3.5 text-[#075985]" />
                                                                     Xem bài viết
                                                                     &amp; Bản đồ
                                                                   </button>
@@ -6623,25 +6732,23 @@ export function TourFormPage(props: TourFormPageProps) {
                                                               isCustomMeal
                                                                 ? ""
                                                                 : servObj.image ||
-                                                                  alt.image ||
-                                                                  "";
+                                                                alt.image ||
+                                                                "";
 
                                                             return (
                                                               <div
                                                                 key={
                                                                   alt.id || aIdx
                                                                 }
-                                                                className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${
-                                                                  isJustAdded
-                                                                    ? "tripops-card-flash-anim "
-                                                                    : ""
-                                                                }${
-                                                                  isCardSelected
+                                                                className={`rounded-xl border-2 transition-all p-3.5 flex flex-col justify-between gap-3 relative ${isJustAdded
+                                                                  ? "tripops-card-flash-anim "
+                                                                  : ""
+                                                                  }${isCardSelected
                                                                     ? "border-[#075985] bg-sky-50/50 ring-2 ring-[#075985]/30 shadow-md"
                                                                     : isCustomMeal
-                                                                      ? "border-2 border-purple-400 bg-gradient-to-br from-purple-50/70 via-white to-purple-50/30 hover:border-purple-500 shadow-sm ring-1 ring-purple-200"
-                                                                      : "border-amber-200 bg-white hover:border-amber-300 shadow-2xs"
-                                                                }`}
+                                                                      ? "border-2 border-sky-400 bg-gradient-to-br from-sky-50/70 via-white to-sky-50/30 hover:border-sky-500 shadow-sm ring-1 ring-sky-200"
+                                                                      : "border-slate-200 bg-white hover:border-[#075985]/50 shadow-2xs"
+                                                                  }`}
                                                               >
                                                                 {/* Header thẻ */}
                                                                 <div className="flex items-center justify-between gap-2">
@@ -6661,7 +6768,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                           ) => {
                                                                             const cur =
                                                                               prev[
-                                                                                mealKey
+                                                                              mealKey
                                                                               ] ||
                                                                               [];
                                                                             return {
@@ -6669,30 +6776,29 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                               [mealKey]:
                                                                                 isCardSelected
                                                                                   ? cur.filter(
-                                                                                      (
-                                                                                        k,
-                                                                                      ) =>
-                                                                                        k !==
-                                                                                        alt.id,
-                                                                                    )
-                                                                                  : [
-                                                                                      ...cur,
+                                                                                    (
+                                                                                      k,
+                                                                                    ) =>
+                                                                                      k !==
                                                                                       alt.id,
-                                                                                    ],
+                                                                                  )
+                                                                                  : [
+                                                                                    ...cur,
+                                                                                    alt.id,
+                                                                                  ],
                                                                             };
                                                                           },
                                                                         );
                                                                       }}
-                                                                      className="w-4 h-4 rounded text-emerald-600 border-gray-300 cursor-pointer"
+                                                                      className="w-4 h-4 rounded text-[#075985] border-gray-300 cursor-pointer"
                                                                     />
                                                                     <span
-                                                                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 shadow-2xs ${
-                                                                        isCustomMeal
-                                                                          ? "bg-purple-100 text-purple-900 border-purple-300"
-                                                                          : "bg-amber-100 text-amber-900 border-amber-300"
-                                                                      }`}
+                                                                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 shadow-2xs ${isCustomMeal
+                                                                        ? "bg-sky-100 text-sky-900 border-sky-300"
+                                                                        : "bg-slate-100 text-slate-700 border-slate-300"
+                                                                        }`}
                                                                     >
-                                                                      ✨ Lựa
+                                                                      Lựa
                                                                       chọn đổi
                                                                       món
                                                                       (Option{" "}
@@ -6710,10 +6816,10 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                           aIdx,
                                                                         )
                                                                       }
-                                                                      className="text-[10px] font-bold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
+                                                                      className="text-[10px] font-bold text-[#075985] hover:text-[#0C4A6E] bg-white hover:bg-[#F0F9FF] border border-[#075985]/40 px-2 py-0.5 rounded-full transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
                                                                       title="Đưa nhà hàng này lên làm Mặc định tiêu chuẩn"
                                                                     >
-                                                                      <Star className="w-3 h-3 text-amber-500" />
+                                                                      <Star className="w-3 h-3 text-[#075985]" />
                                                                       Đặt làm
                                                                       mặc định
                                                                     </button>
@@ -6722,15 +6828,15 @@ export function TourFormPage(props: TourFormPageProps) {
 
                                                                 {/* Body thẻ */}
                                                                 <div className="flex gap-3">
-                                                                  <div className="relative w-24 h-22 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
+                                                                  <div className="relative w-24 h-24 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 border border-gray-200">
                                                                     {isCustomMeal ||
-                                                                    !thumbUrl ? (
-                                                                      <div className="w-full h-full bg-gradient-to-br from-purple-100 via-fuchsia-50 to-purple-200/80 flex flex-col items-center justify-center p-1.5 text-center select-none">
-                                                                        <div className="w-9 h-9 rounded-xl bg-white/90 border border-purple-200/80 shadow-2xs flex items-center justify-center text-purple-700 mb-1">
+                                                                      !thumbUrl ? (
+                                                                      <div className="w-full h-full bg-gradient-to-br from-sky-100 via-sky-50 to-sky-200/80 flex flex-col items-center justify-center p-1.5 text-center select-none">
+                                                                        <div className="w-9 h-9 rounded-xl bg-white/90 border border-sky-200/80 shadow-2xs flex items-center justify-center text-sky-700 mb-1">
                                                                           <Utensils className="w-5 h-5" />
                                                                         </div>
-                                                                        <span className="text-[9px] font-bold text-purple-800 leading-none tracking-tight">
-                                                                          Danh bạ
+                                                                        <span className="text-[9px] font-bold text-sky-800 leading-none tracking-tight">
+                                                                          {supplierTag(alt)}
                                                                         </span>
                                                                       </div>
                                                                     ) : (
@@ -6747,17 +6853,16 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                   </div>
                                                                   <div className="flex-1 min-w-0">
                                                                     <span
-                                                                      className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${
-                                                                        isCustomMeal
-                                                                          ? "text-purple-700 bg-purple-100"
-                                                                          : "text-emerald-700 bg-emerald-100"
-                                                                      }`}
+                                                                      className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded mb-1 truncate max-w-full ${isCustomMeal
+                                                                        ? "text-sky-700 bg-sky-100"
+                                                                        : "text-[#075985] bg-[#F0F9FF]"
+                                                                        }`}
                                                                     >
                                                                       {isCustomMeal
-                                                                        ? "Nhà cung cấp của agency"
+                                                                        ? supplierLabel(alt)
                                                                         : alt.providerName ||
-                                                                          servObj.providerName ||
-                                                                          "Tổ hợp Dịch vụ Du lịch Đối tác"}
+                                                                        servObj.providerName ||
+                                                                        "Tổ hợp Dịch vụ Du lịch Đối tác"}
                                                                     </span>
                                                                     <h5
                                                                       className="font-bold text-gray-900 text-xs sm:text-sm line-clamp-1 leading-tight"
@@ -6769,12 +6874,12 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                         alt.restaurantName
                                                                       }
                                                                     </h5>
-                                                                    <p className="text-xs font-bold text-emerald-900 mt-1">
-                                                                      {formatVND(
+                                                                    <p className="text-xs font-bold text-[#075985] mt-1">
+                                                                      {supplierKind(alt) === "ai" && !(customAltMealPrice || meal.pricePerPerson) ? "Chưa có giá, cần nhập" : formatVND(
                                                                         getMealRefPricePerPerson(
                                                                           servObj,
                                                                           customAltMealPrice ||
-                                                                            meal.pricePerPerson,
+                                                                          meal.pricePerPerson,
                                                                         ),
                                                                       )}
                                                                       <span className="text-[10px] font-normal text-gray-400">
@@ -6787,7 +6892,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                     </p>
                                                                     {/* Ô nhập giá chênh lệch */}
                                                                     <div className="mt-2 pt-2 border-t border-dashed border-gray-200">
-                                                                      <div className="flex items-center gap-1.5 flex-nowrap whitespace-nowrap overflow-x-auto sm:overflow-visible">
+                                                                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                                                                         <span className="text-[11px] font-semibold text-gray-700 flex-shrink-0">
                                                                           Chênh
                                                                           lệch:
@@ -6796,7 +6901,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                           signed
                                                                           value={String(
                                                                             alt.priceDifference ??
-                                                                              0,
+                                                                            0,
                                                                           )}
                                                                           disabled={
                                                                             isMealLocked
@@ -6820,7 +6925,7 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                               },
                                                                             );
                                                                           }}
-                                                                          className="w-24 h-6 px-1.5 text-xs font-bold text-gray-900 border border-gray-300 rounded bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600 flex-shrink-0 tabular-nums"
+                                                                          className="w-24 h-6 px-1.5 text-xs font-bold text-gray-900 border border-gray-300 rounded bg-white focus:outline-none focus:ring-1 focus:ring-[#075985] flex-shrink-0 tabular-nums"
                                                                           placeholder="0"
                                                                         />
                                                                         <span className="text-[10px] text-gray-500 flex-shrink-0">
@@ -6828,14 +6933,14 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                         </span>
                                                                         <span
                                                                           className={`text-[10px] font-bold px-1.5 py-0.5 rounded flex-shrink-0 ${(alt.priceDifference ||
-                                                                              0) >
+                                                                            0) >
+                                                                            0
+                                                                            ? "text-slate-700 bg-slate-100 border border-slate-300"
+                                                                            : (alt.priceDifference ||
+                                                                              0) <
                                                                               0
-                                                                              ? "text-amber-800 bg-amber-100 border border-amber-300"
-                                                                              : (alt.priceDifference ||
-                                                                                0) <
-                                                                                0
-                                                                                ? "text-emerald-800 bg-emerald-100 border border-emerald-300"
-                                                                                : "text-gray-600 bg-gray-100"
+                                                                              ? "text-emerald-800 bg-emerald-100 border border-emerald-300"
+                                                                              : "text-gray-600 bg-gray-100"
                                                                             }`}
                                                                         >
                                                                           {(alt.priceDifference ||
@@ -6862,9 +6967,9 @@ export function TourFormPage(props: TourFormPageProps) {
                                                                         servObj,
                                                                       )
                                                                     }
-                                                                    className="flex-1 py-1.5 px-2.5 rounded-lg border border-gray-200 hover:border-emerald-300 bg-white hover:bg-emerald-50 text-[11px] font-semibold text-gray-700 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                                                                    className="flex-1 py-1.5 px-2.5 rounded-lg border border-gray-200 hover:border-sky-300 bg-white hover:bg-sky-50 text-[11px] font-semibold text-gray-700 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
                                                                   >
-                                                                    <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                                                                    <FileText className="w-3.5 h-3.5 text-[#075985]" />
                                                                     Xem bài viết
                                                                     &amp; Bản đồ
                                                                   </button>
@@ -6917,7 +7022,7 @@ export function TourFormPage(props: TourFormPageProps) {
                 <button
                   type="button"
                   onClick={addDay}
-                  className="w-full py-3.5 border-2 border-dashed border-purple-300 rounded-2xl text-[#EA580C] bg-[#F0F9FF]/50 hover:bg-[#F97316]/15/70 font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs"
+                  className="w-full py-3.5 border-2 border-dashed border-sky-300 rounded-2xl text-[#EA580C] bg-[#F0F9FF]/50 hover:bg-[#F97316]/15/70 font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs"
                 >
                   <Plus className="w-4 h-4" />
                   Thêm ngày mới vào lịch trình tour (Ngày {itinerary.length + 1}
@@ -6935,7 +7040,7 @@ export function TourFormPage(props: TourFormPageProps) {
             {ownershipCollaboration ? (
               <DesignTourPricingTable rows={priceTable} onRowsChange={setPriceTable}
                 company={company} agencies={coHostsList} agencyPricing={tour?.agencyPricing}
-                isLead={isLeadCompany} onAdd={handleAddPriceRow} onRemove={handleRemovePriceRow}/>
+                isLead={isLeadCompany} onAdd={handleAddPriceRow} onRemove={handleRemovePriceRow} />
             ) : isCoHostedTour ? (
               <div className="bg-gradient-to-r from-purple-50 via-indigo-50/40 to-blue-50 border-2 border-[#F97316]/30 rounded-2xl p-5 space-y-4 shadow-sm">
                 {/* Thanh Tiêu đề & Quyền hạn */}
@@ -6959,7 +7064,7 @@ export function TourFormPage(props: TourFormPageProps) {
                           </span>
                         ) : (
                           <span className="text-indigo-900 font-medium">
-                            🤝{" "}
+                            {" "}
                             <strong>Bạn là Đối tác Liên minh (Partner):</strong>{" "}
                             Chỉ Đơn vị chủ trì (
                             {leadHost?.companyName || "Chủ trì"}) mới có quyền
@@ -7034,15 +7139,15 @@ export function TourFormPage(props: TourFormPageProps) {
                               <th
                                 key={ch.id || idx}
                                 className={`p-3 font-bold border-b border-[#CBD5E1] min-w-[220px] transition-colors ${isMe
-                                    ? "bg-[#F97316]/15/90 text-purple-950 border-x-2 border-t-2 border-purple-400 shadow-xs"
-                                    : "bg-gray-100 text-gray-700"
+                                  ? "bg-[#F97316]/15/90 text-purple-950 border-x-2 border-t-2 border-purple-400 shadow-xs"
+                                  : "bg-gray-100 text-gray-700"
                                   }`}
                               >
                                 <div className="flex items-center justify-between gap-1 mb-1">
                                   <span
                                     className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded ${isMe
-                                        ? "bg-[#F97316] text-white shadow-2xs"
-                                        : "bg-gray-200 text-gray-600 border border-gray-300 flex items-center gap-1"
+                                      ? "bg-[#F97316] text-white shadow-2xs"
+                                      : "bg-gray-200 text-gray-600 border border-gray-300 flex items-center gap-1"
                                       }`}
                                   >
                                     {isMe ? (
@@ -7167,8 +7272,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                   <td
                                     key={ch.id || cIdx}
                                     className={`p-3 align-top ${isMe
-                                        ? "bg-[#F0F9FF]/50 border-x-2 border-purple-300"
-                                        : "bg-[#F0F9FF]/30 text-gray-700 cursor-not-allowed select-none"
+                                      ? "bg-[#F0F9FF]/50 border-x-2 border-purple-300"
+                                      : "bg-[#F0F9FF]/30 text-gray-700 cursor-not-allowed select-none"
                                       }`}
                                   >
                                     {isMe ? (
@@ -7269,8 +7374,8 @@ export function TourFormPage(props: TourFormPageProps) {
                               <td
                                 key={ch.id || idx}
                                 className={`p-3 align-top ${isMe
-                                    ? "bg-[#F0F9FF]/50 border-x-2 border-purple-300"
-                                    : "bg-[#F0F9FF]/30 text-gray-700"
+                                  ? "bg-[#F0F9FF]/50 border-x-2 border-purple-300"
+                                  : "bg-[#F0F9FF]/30 text-gray-700"
                                   }`}
                               >
                                 {isMe ? (
@@ -7313,8 +7418,8 @@ export function TourFormPage(props: TourFormPageProps) {
                               <td
                                 key={ch.id || idx}
                                 className={`p-3 align-middle ${isMe
-                                    ? "bg-[#F0F9FF]/50 border-x-2 border-b-2 border-purple-400"
-                                    : "bg-[#F0F9FF]/30 text-center"
+                                  ? "bg-[#F0F9FF]/50 border-x-2 border-b-2 border-purple-400"
+                                  : "bg-[#F0F9FF]/30 text-center"
                                   }`}
                               >
                                 {isMe ? (
@@ -7329,8 +7434,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                       setMyQuoteStatus(newStatus);
                                     }}
                                     className={`w-full text-xs font-bold py-1.5 h-8 shadow-xs cursor-pointer ${myQuoteStatus === "submitted"
-                                        ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                                        : "bg-[#F97316] hover:bg-[#EA580C] text-white"
+                                      ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                      : "bg-[#F97316] hover:bg-[#EA580C] text-white"
                                       }`}
                                   >
                                     {myQuoteStatus === "submitted"
@@ -7340,8 +7445,8 @@ export function TourFormPage(props: TourFormPageProps) {
                                 ) : (
                                   <span
                                     className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full ${ch.quoteStatus === "submitted"
-                                        ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
-                                        : "bg-amber-50 text-amber-700 border border-amber-200"
+                                      ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
+                                      : "bg-amber-50 text-amber-700 border border-amber-200"
                                       }`}
                                   >
                                     {ch.quoteStatus === "submitted"
@@ -7364,8 +7469,8 @@ export function TourFormPage(props: TourFormPageProps) {
                               return (
                                 <span
                                   className={`inline-block text-[11px] font-bold px-2.5 py-1 rounded-full ${allSubmitted
-                                      ? "bg-emerald-200 text-emerald-900 border border-emerald-300"
-                                      : "bg-amber-100 text-amber-800 border border-amber-300"
+                                    ? "bg-emerald-200 text-emerald-900 border border-emerald-300"
+                                    : "bg-amber-100 text-amber-800 border border-amber-300"
                                     }`}
                                 >
                                   {allSubmitted
@@ -7383,7 +7488,7 @@ export function TourFormPage(props: TourFormPageProps) {
                   {/* Hộp giải thích nghiệp vụ */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
                     <div className="bg-emerald-50/80 p-3 rounded-lg border border-emerald-200 text-xs text-emerald-950 flex items-start gap-2">
-                      <span className="text-sm">💡</span>
+                      <span className="text-sm"></span>
                       <p className="leading-relaxed text-[11px]">
                         <strong>
                           Cơ chế tính giá &amp; Đón/trả khách linh hoạt theo
@@ -7619,32 +7724,44 @@ export function TourFormPage(props: TourFormPageProps) {
                         }}
                         className="text-xs"
                       />
-                      {canEditItem && (
+                      {canEditItem ? (
                         <button
                           type="button"
                           onClick={() =>
                             setInclusionItems(inclusionItems.filter((_, i) => i !== idx))
                           }
-                          className="p-1.5 text-gray-400 hover:text-red-600 rounded"
+                          className="w-20 h-9 shrink-0 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors" title="Xóa mục"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
+                      ) : (
+                        <span className="w-20 shrink-0" aria-hidden="true" />
                       )}
                     </div>
                   );
                 })}
               </div>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <Input
                   value={newInclusion}
                   onChange={(e) => setNewInclusion(e.target.value)}
                   placeholder="Thêm mục bao gồm..."
                   className="text-xs"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (newInclusion.trim()) {
+                        setInclusionItems([...inclusionItems, { id: `inc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: newInclusion.trim(), agencyId: company.id }]);
+                        setNewInclusion("");
+                      }
+                    }
+                  }}
                 />
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="w-20 h-9 shrink-0"
                   onClick={() => {
                     if (newInclusion.trim()) {
                       setInclusionItems([...inclusionItems, { id: `inc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: newInclusion.trim(), agencyId: company.id }]);
@@ -7679,32 +7796,44 @@ export function TourFormPage(props: TourFormPageProps) {
                         }}
                         className="text-xs"
                       />
-                      {canEditItem && (
+                      {canEditItem ? (
                         <button
                           type="button"
                           onClick={() =>
                             setExclusionItems(exclusionItems.filter((_, i) => i !== idx))
                           }
-                          className="p-1.5 text-gray-400 hover:text-red-600 rounded"
+                          className="w-20 h-9 shrink-0 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors" title="Xóa mục"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
+                      ) : (
+                        <span className="w-20 shrink-0" aria-hidden="true" />
                       )}
                     </div>
                   );
                 })}
               </div>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <Input
                   value={newExclusion}
                   onChange={(e) => setNewExclusion(e.target.value)}
                   placeholder="Thêm mục không bao gồm..."
                   className="text-xs"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (newExclusion.trim()) {
+                        setExclusionItems([...exclusionItems, { id: `exc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: newExclusion.trim(), agencyId: company.id }]);
+                        setNewExclusion("");
+                      }
+                    }
+                  }}
                 />
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="w-20 h-9 shrink-0"
                   onClick={() => {
                     if (newExclusion.trim()) {
                       setExclusionItems([...exclusionItems, { id: `exc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: newExclusion.trim(), agencyId: company.id }]);
@@ -7739,32 +7868,44 @@ export function TourFormPage(props: TourFormPageProps) {
                         }}
                         className="text-xs"
                       />
-                      {canEditItem && (
+                      {canEditItem ? (
                         <button
                           type="button"
                           onClick={() =>
                             setRegulationItems(regulationItems.filter((_, i) => i !== idx))
                           }
-                          className="p-1.5 text-gray-400 hover:text-red-600 rounded"
+                          className="w-20 h-9 shrink-0 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors" title="Xóa mục"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
+                      ) : (
+                        <span className="w-20 shrink-0" aria-hidden="true" />
                       )}
                     </div>
                   );
                 })}
               </div>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <Input
                   value={newRegulation}
                   onChange={(e) => setNewRegulation(e.target.value)}
                   placeholder="Thêm điều kiện / lưu ý mới..."
                   className="text-xs"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (newRegulation.trim()) {
+                        setRegulationItems([...regulationItems, { id: `pol-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: newRegulation.trim(), agencyId: company.id }]);
+                        setNewRegulation("");
+                      }
+                    }
+                  }}
                 />
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="w-20 h-9 shrink-0"
                   onClick={() => {
                     if (newRegulation.trim()) {
                       setRegulationItems([...regulationItems, { id: `pol-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: newRegulation.trim(), agencyId: company.id }]);
@@ -7800,7 +7941,7 @@ export function TourFormPage(props: TourFormPageProps) {
               <Button type="button" size="sm" variant="outline" onClick={() => setActiveTab("general")}>Quay lại thiết kế</Button>
             </div>
             <TourDetailPage tour={previewTour} services={mockServices} currentUser={company} previewOnly
-              onBack={() => setActiveTab("general")}/>
+              onBack={() => setActiveTab("general")} />
           </section>
         )}
       </div>

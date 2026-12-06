@@ -62,12 +62,19 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                 context.RejectPrincipal();
                 await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             }
+            else if (account.MustChangePassword && context.Principal.IsInRole("guide"))
+            {
+                context.HttpContext.Items[RequireGuidePasswordChangeAttribute.PendingPasswordChange] = true;
+            }
         } catch (AccountException) { context.RejectPrincipal(); }
     };
 });
 builder.Services.AddAuthorization();
 builder.Services.AddSignalR(options => options.MaximumReceiveMessageSize = 16 * 1024);
 builder.Services.AddScoped<TripOps.Service.Chat.IChatEvents, TripOps.Api.Hubs.SignalRChatEvents>();
+builder.Services.AddHttpClient<TripOps.Api.Infrastructure.INotificationPushGateway, TripOps.Api.Infrastructure.FcmPushGateway>(
+    client => client.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHostedService<TripOps.Api.Infrastructure.NotificationDispatchWorker>();
 builder.Services.AddRateLimiter(options => {
     options.RejectionStatusCode = 429;
     options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -145,7 +152,7 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.Use(async (context, next) => {
     // Browser mutations must originate from this app or an explicitly allowed frontend.
-    if (context.Request.Path.StartsWithSegments("/hubs/chat") || HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPut(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method) || HttpMethods.IsDelete(context.Request.Method)) {
+    if ((context.Request.Path.StartsWithSegments("/hubs/chat") || context.Request.Path.StartsWithSegments("/hubs/notifications")) || HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPut(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method) || HttpMethods.IsDelete(context.Request.Method)) {
         var origin = context.Request.Headers.Origin.ToString();
         var allowed = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
         var crossSite = context.Request.Headers["Sec-Fetch-Site"] == "cross-site";
@@ -186,6 +193,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/health");
 app.MapControllers();
 app.MapHub<TripOps.Api.Hubs.ChatHub>("/hubs/chat", options => options.CloseOnAuthenticationExpiration = true);
+app.MapHub<TripOps.Api.Hubs.NotificationHub>("/hubs/notifications", options => options.CloseOnAuthenticationExpiration = true);
 app.Run();
 
 public partial class Program;

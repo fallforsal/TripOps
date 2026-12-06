@@ -12,8 +12,11 @@ namespace TripOps.Service.Bookings;
 public sealed partial class BookingService(BookingRepository repository, AccountService accounts,
     PayOsGateway payOs, PaymentClock clock, PayOsPayoutGateway payouts, IHostEnvironment environment,
     TripOps.Service.Notifications.EmailSender email, BookingQuotationService quotations, TripOps.Service.Tours.TourService tourService,
-    CloudinaryStorage photoStorage, TripOps.Service.Contracts.ContractTemplateService contractTemplates)
+    CloudinaryStorage photoStorage, TripOps.Service.Contracts.ContractTemplateService contractTemplates,
+    TripOps.Service.Settlements.AgencySettlementService settlementService)
 {
+    // Dùng trong BookingCancellations.cs: đơn hủy xong thì phí hủy giữ lại thành khoản quyết toán cho Agency.
+    private TripOps.Service.Settlements.AgencySettlementService CancellationSettlements => settlementService;
     // Dùng trong phần partial BookingPayments.cs (tham số primary constructor chỉ có phạm vi trong file này).
     private BookingQuotationService quotationsForPayment => quotations;
     private BookingRepository Repo => repository;
@@ -289,7 +292,7 @@ public sealed partial class BookingService(BookingRepository repository, Account
         await EnsureMealCheckinStopsAsync(booking, ct);
 
         var snapshots = await quotations.SelectionSnapshots(id, ct);
-        var dto=await quotations.AllianceDetails(booking,ToDto(booking, booking.Tour?.Name, booking.Tour?.AgencyId, booking.Tour?.Agency?.Name, snapshots),isAgency||isAdmin,ct);
+        var dto=await quotations.AllianceDetails(booking,ToDto(booking, booking.Tour?.Name, booking.Tour?.AgencyId, booking.Tour?.Agency?.BusinessProfile?.BusinessName ?? booking.Tour?.Agency?.Name, snapshots),isAgency||isAdmin,ct);
         var proofPhotos = booking.Timelines.SelectMany(d => d.Attractions).SelectMany(a => a.Checkins)
             .ToDictionary(c => c.Id, c => (
                 Checkin: (IReadOnlyList<string>)GuideCheckinPhotoRules.Decode(c.PhotoUrl)
@@ -308,9 +311,66 @@ public sealed partial class BookingService(BookingRepository repository, Account
             return BookingAlliance.PartnerView(booking,dto,actorId);
         if(isGuide && !isAgency && !isAdmin) {
             var ownAgency=booking.AssignedGuides.Single(a=>a.GuideId==actorId).AgencyId;
-            dto=dto with {Participants=dto.Participants.Where(p=>p.AgencyId==ownAgency).ToArray(),TotalGuests=BookingAlliance.GuestCount(booking,ownAgency),
-                CanRecordAttendance=GuideBookingRules.CanRecordAttendance(booking,ownAgency,UtcNow),
-                AttendanceDate=GuideBookingRules.AttendanceDate(booking,ownAgency)};
+            var schedule=GuideBookingRules.Schedule(booking,actorId,ownAgency);
+            var ownedStopIds=GuideLocationCheckinRules.OrderedStopsForGuide(booking,actorId,ownAgency).Select(a=>a.Id).ToHashSet();
+            var guideCheckinsByLocation = booking.Timelines
+                .SelectMany(d => d.Attractions)
+                .Where(a => ownedStopIds.Contains(a.Id))
+                .ToDictionary(a => a.Id, a => a.Checkins.Single(c => c.GuideId == actorId && c.AgencyId == ownAgency));
+            // An empty route must remain empty; never fall back to the full snapshot.
+            var sourceDays = dto.SnapshotDays?.Select(d => d with
+                { Locations = d.Locations.Where(l => ownedStopIds.Contains(l.Id)).ToArray() })
+                .Where(d => d.Locations.Count > 0);
+            var now = UtcNow;
+            var canOperate = GuideLocationCheckinRules.CanCheckIn(booking, actorId, ownAgency, now);
+            var nextStopId = GuideLocationCheckinRules.NextUncheckedStopIdForGuide(booking, actorId, ownAgency);
+            var guideDays = sourceDays?.Select(d => d with
+            {
+                Locations = d.Locations.Select(l =>
+                {
+                    var own = guideCheckinsByLocation[l.Id];
+                    var photos = proofPhotos.GetValueOrDefault(own.Id);
+                    var scheduledDate = GuideLocationCheckinRules.ScheduledDate(booking, d.DayNumber);
+                    var dateAllowed = GuideLocationCheckinRules.IsDateReached(scheduledDate, now);
+                    var status = own.AttendanceStatus?.ToString() ?? "Pending";
+                    var isPending = status is not ("CheckedIn" or "CheckedOut" or "Skipped");
+                    var isTerminal = status is "CheckedOut" or "Skipped";
+                    var canAct = canOperate && dateAllowed && nextStopId == l.Id;
+                    var blockedReason = isTerminal ? null
+                        : !dateAllowed ? "Chưa đến ngày thực hiện của điểm đến này."
+                        : !canOperate ? "Tour không còn cho phép thao tác hoặc chưa khởi hành."
+                        : nextStopId != l.Id ? "Cần check-out hoặc bỏ qua điểm trước đó."
+                        : null;
+                    return l with
+                    {
+                        AttendanceStatus = own.AttendanceStatus?.ToString() ?? "Pending",
+                        PhotoUrls = photos.Checkin ?? [],
+                        CheckinNote = own.Note,
+                        CheckoutPhotoUrls = photos.Checkout ?? [],
+                        CheckoutNote = own.CheckoutNote,
+                        CheckoutAt = own.CheckoutTime,
+                        ScheduledDate = scheduledDate,
+                        IsDateAllowed = dateAllowed,
+                        CanCheckIn = canAct && isPending,
+                        CanCheckOut = canAct && status == "CheckedIn" && !own.CheckoutTime.HasValue,
+                        CanSkip = canAct && isPending,
+                        ActionBlockedReason = blockedReason
+                    };
+                }).ToArray()
+            }).ToArray();
+            var ownAgencyName=booking.BookingAgencies.FirstOrDefault(a=>a.AgencyId==ownAgency)?.Agency?.BusinessProfile?.BusinessName
+                ?? booking.BookingAgencies.FirstOrDefault(a=>a.AgencyId==ownAgency)?.Agency?.Name
+                ?? dto.AgencyName;
+            dto=dto with {
+                StartDate=schedule.StartDate,EndDate=schedule.EndDate,AgencyName=ownAgencyName,SnapshotDays=guideDays,
+                AttractionCheckins=dto.AttractionCheckins?.Where(c=>c.GuideId==actorId && c.AgencyId==ownAgency && ownedStopIds.Contains(c.LocationId)).ToArray(),
+                Participants=dto.Participants.Where(p=>p.AgencyId==ownAgency).ToArray(),TotalGuests=BookingAlliance.GuestCount(booking,ownAgency),
+                CanStartTour=GuideBookingRules.CanStartTour(booking,actorId,ownAgency,now) &&
+                     BookingCompletionRules.HasCompleteGuideCoverage(booking) && BookingCompletionRules.HasClosingStop(booking),
+                CanRecordAttendance=GuideBookingRules.CanRecordAttendance(booking,actorId,ownAgency,now),
+                AttendanceDate=schedule.StartDate,
+                CanCheckInLocations=canOperate,
+                NextLocationCheckInId=nextStopId};
         } else if(isOwner && !isAgency && !isAdmin) {
             dto=dto with {Incidents=dto.Incidents?.Select(i=>i with {EvidenceUrls=[]}).ToArray(),
                 Participants=dto.Participants.GroupBy(p=>p.ParticipantIndex).Select(g=> {
@@ -376,7 +436,13 @@ public sealed partial class BookingService(BookingRepository repository, Account
         if (request.Decision == "approve")
         {
             await quotations.RequireCurrentPlan(booking.Id, ct);
-            foreach(var allocation in booking.BookingAgencies)allocation.OriginalAmount=allocation.FinalAmount;
+            // Chốt phí sàn tại lúc duyệt: Admin đổi phí sau đó chỉ áp dụng cho đơn duyệt sau.
+            var feePercent = await settlementService.FeePercentAt(UtcNow, ct);
+            foreach (var allocation in booking.BookingAgencies)
+            {
+                allocation.OriginalAmount = allocation.FinalAmount;
+                allocation.FeePercent ??= feePercent;
+            }
             booking.Status = BookingStatus.Confirmed;
             // Mở Đợt 1 – đặt cọc 50%, hạn = thời điểm duyệt + 24 giờ; Đợt 2 – phần còn lại, hạn = trước khởi hành 1 tuần.
             // Tour sát ngày (hạn Đợt 2 không sau hạn cọc): chỉ một khoản thu 100%, hạn = duyệt + 24 giờ.
@@ -441,6 +507,7 @@ public sealed partial class BookingService(BookingRepository repository, Account
     {
         await using var transaction = await repository.BeginGuideAssignment(ct);
         await repository.LockGuide(request.GuideId, ct);
+        await repository.LockBooking(id, ct);
         var booking = await repository.Find(id, ct) ?? throw new BookingException(404, "Không tìm thấy đơn đặt tour.");
         if (!BookingAlliance.IsMember(booking,agencyId))
             throw new BookingException(403, "Agency không thuộc booking này.");
@@ -535,11 +602,24 @@ public sealed partial class BookingService(BookingRepository repository, Account
     public async Task<BookingPage<BookingListItem>> ListForGuide(string guideId, int page, int pageSize, CancellationToken ct)
     {
         var (rows, total) = await repository.ListForGuide(guideId, Math.Max(1, page), Math.Clamp(pageSize, 1, 100), ct);
-        var items = rows.Select(b => new BookingListItem(
-            b.Id, b.BookingCode, b.TourName, b.CustomerName, b.ContactPhone,
-            b.StartDate, b.Guests, b.TotalAmount, b.PaidAmount,
-            b.Status.GetValueOrDefault(BookingStatus.Pending).ToString(), b.PaymentStatus.GetValueOrDefault(PaymentStatus.Unpaid).ToString(), b.CreatedAt ?? DateTime.UnixEpoch,
-            TourThumbnailFromJson(b.ThumbnailUrls, b.TourImages))).ToList();
+        var bookingsById = await repository.GuideSchedules(rows.Select(r => r.Id), ct);
+        var items = rows.Select(b => {
+            var startDate = b.StartDate;
+            DateTime? endDate = null;
+            if (bookingsById.TryGetValue(b.Id, out var full) &&
+                full.AssignedGuides.FirstOrDefault(ag => ag.GuideId == guideId) is { } assignment)
+            {
+                var schedule = GuideBookingRules.Schedule(full, guideId, assignment.AgencyId);
+                startDate = schedule.StartDate;
+                endDate = schedule.EndDate;
+            }
+            return new BookingListItem(
+                b.Id, b.BookingCode, b.TourName, b.CustomerName, b.ContactPhone,
+                startDate, b.Guests, b.TotalAmount, b.PaidAmount,
+                b.Status.GetValueOrDefault(BookingStatus.Pending).ToString(), b.PaymentStatus.GetValueOrDefault(PaymentStatus.Unpaid).ToString(), b.CreatedAt ?? DateTime.UnixEpoch,
+                TourThumbnailFromJson(b.ThumbnailUrls, b.TourImages),
+                endDate);
+        }).ToList();
 
         return new BookingPage<BookingListItem>(items, total, page, pageSize);
     }
@@ -572,7 +652,7 @@ public sealed partial class BookingService(BookingRepository repository, Account
             ?? throw new BookingException(404, "Không tìm thấy hành khách trong danh sách đoàn.");
 
         if(participant.AgencyId!=booking.AssignedGuides.Single(g=>g.GuideId==guideId).AgencyId || participant.Status=="INACTIVE")throw new BookingException(403,"HDV chỉ điểm danh hành khách đang tham gia chặng của công ty mình.");
-        if (!GuideBookingRules.CanRecordAttendance(booking, guideAgency, UtcNow))
+        if (!GuideBookingRules.CanRecordAttendance(booking, guideId, guideAgency, UtcNow))
             throw new BookingException(409, "Chỉ được điểm danh vào ngày khởi hành hoặc ngày bắt đầu chặng được phân công.");
         if (Enum.TryParse<AttendanceStatus>(request.Status, true, out var status))
             participant.AttendanceStatus = status;
@@ -609,7 +689,6 @@ public sealed partial class BookingService(BookingRepository repository, Account
                 ? request.Title.Trim()
                 : $"[{normalizedType}] {request.Title.Trim()}",
             Description = IncidentDescription(request.Description, request.Severity),
-            Status = IncidentStatus.Reported,
             ReportedBy = guideId,
             EvidenceUrls = evidenceUrls is { Count: > 0 } ? GuideCheckinPhotoRules.Encode(evidenceUrls) : null,
         };
@@ -627,7 +706,6 @@ public sealed partial class BookingService(BookingRepository repository, Account
     private IncidentDto IncidentToDto(BookingIncident i, string? reporterName) => new(
         i.Id, i.BookingId,
         i.Title, i.Description, Severity(i.Description),
-        i.Status.GetValueOrDefault(IncidentStatus.Reported).ToString(),
         i.CreatedAt ?? DateTime.UnixEpoch,
         GuideCheckinPhotoRules.Decode(i.EvidenceUrls)
             .Select(url => photoStorage.DeliveryUrl(url)!)
@@ -665,7 +743,9 @@ public sealed partial class BookingService(BookingRepository repository, Account
                     a.Checkins.OrderByDescending(c => c.CheckoutTime).Select(c => c.CheckoutNote).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)),
                     a.Checkins.Select(c => c.CheckoutTime).Max())).ToList(),
                 t.Meals.Select(m=>new BookingMealDto(m.Id,m.MealType,m.CurrentRestaurantName??m.OriginalRestaurantName,m.DateService,m.Time,m.ServiceId,m.PriceDifference??0,
-                    SupplierOfMeal(snapshots, bookedConfig, t.DayNumber, m),m.OriginalRestaurantName,m.AgencyId)).ToList())).ToList(),
+                    SupplierOfMeal(snapshots, bookedConfig, t.DayNumber, m),m.OriginalRestaurantName,m.AgencyId)).ToList(),
+                bookedConfig?.Timelines?.FirstOrDefault(d => d.DayNumber == t.DayNumber)?.ScheduleEvents?
+                    .Select(e => new BookingScheduleEventDto(e.Id ?? "", e.Time.ToString(@"hh\:mm"), e.Text)).ToList())).ToList(),
             b.Accommodations.Select(h=>new BookingHotelDto(h.Id,h.Destination,h.CurrentHotelName??h.OriginalHotelName,h.CurrentStars??h.OriginalStars,h.NightsCount,h.ServiceId,h.PriceDifference??0,
                 SupplierOfHotel(snapshots, bookedConfig, h),h.OriginalHotelName,h.AgencyId,h.DateFrom,h.DateTo)).ToList(),
             Schedule(b), Transactions(b), Cancellation(b), ContractOf(b), b.OriginalTotalPrice,

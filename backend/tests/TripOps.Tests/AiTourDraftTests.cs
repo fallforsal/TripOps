@@ -20,6 +20,44 @@ public sealed partial class TourFlowTests
     private const string Preview = "/api/v1/agency/ai/itinerary-drafts/preview";
     private const string SaveAi = "/api/v1/agency/ai/itinerary-drafts/save";
 
+    [Fact]
+    public async Task Agency_ai_needs_no_subscription_and_is_closed_to_other_roles()
+    {
+        await using var app = new App(); await app.Initialize();
+        using var agency = await app.Login("agency");
+        // Agency chưa bật gói AI vẫn dùng được AI; khi chưa cấu hình AI thì nhận 503 chứ không bị 403.
+        var initial = await agency.GetFromJsonAsync<JsonElement>("/api/v1/agency/subscription");
+        Assert.False(initial.GetProperty("active").GetBoolean());
+        var ask = new AgencyChatRequest([new AiChatMessage("user", "Gợi ý tour")]);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await agency.PostAsJsonAsync("/api/v1/agency/ai/chat", ask)).StatusCode);
+        var draft = new AiDraftRequest("Đà Lạt", 3);
+        Assert.NotEqual(HttpStatusCode.Forbidden, (await agency.PostAsJsonAsync(Preview, draft)).StatusCode);
+        using var customer = await app.Login("customer");
+        Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync(Preview, draft)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync("/api/v1/agency/ai/chat", ask)).StatusCode);
+        using var guest = app.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsJsonAsync(Preview, draft)).StatusCode);
+    }
+
+    [Fact]
+    public void Ai_meal_activities_are_dropped_when_a_restaurant_covers_that_meal()
+    {
+        MealInput[] meals = [new("lunch", "Cơm Niêu Việt Nam", Time: new TimeSpan(12, 0, 0)), new("dinner", "Mai Tiệm Lẩu Nướng", Time: new TimeSpan(18, 30, 0))];
+        ActivityInput[] activities =
+        [
+            new("Khởi hành từ TP. Hồ Chí Minh đi Đà Lạt", EstimatedTime: new TimeSpan(6, 0, 0)),
+            new("Ăn trưa tại Đà Lạt", EstimatedTime: new TimeSpan(12, 0, 0)),
+            new("Ăn sáng tại khách sạn", EstimatedTime: new TimeSpan(7, 0, 0)),
+            new("Ăn tối và tự do dạo chợ đêm Đà Lạt", EstimatedTime: new TimeSpan(18, 0, 0)),
+        ];
+        var result = TourService.WithoutMealActivities(activities, meals);
+        Assert.Equal(["Khởi hành từ TP. Hồ Chí Minh đi Đà Lạt", "Ăn sáng tại khách sạn", "Tự do dạo chợ đêm Đà Lạt"], result.Select(a => a.Name));
+        Assert.Equal(new TimeSpan(19, 30, 0), result[2].EstimatedTime);
+        Assert.Equal([0, 1, 2], result.Select(a => a.OrderIndex));
+        // Không có nhà hàng cho bữa đó thì giữ nguyên hoạt động AI viết.
+        Assert.Contains(TourService.WithoutMealActivities(activities, []), a => a.Name == "Ăn trưa tại Đà Lạt");
+    }
+
     /// <summary>Trả lần lượt từng nội dung (lần 1: khung tour, lần 2: chọn chỗ ăn ở); hết thì lặp lại nội dung cuối.</summary>
     private sealed class FakeTourAi(params string[] contents) : HttpMessageHandler
     {
@@ -76,6 +114,7 @@ public sealed partial class TourFlowTests
     {
         var client = factory.CreateClient();
         (await client.PostAsJsonAsync("/api/v1/auth/login", new { email = "agency@example.test", password = "TourTest123!" })).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync("/api/v1/agency/subscription", new { active = true })).EnsureSuccessStatusCode();
         return client;
     }
 
@@ -155,6 +194,22 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
+    public async Task Ai_preview_rejects_an_unknown_destination_without_calling_ai()
+    {
+        await using var app = new App(); await app.Initialize();
+        var ai = new FakeTourAi(DaLatOutline);
+        await using var configured = WithAi(app, ai);
+        using var agency = await AgencyOf(configured);
+        var junk = await agency.PostAsJsonAsync(Preview, new AiDraftRequest("ácvasfvbsafb", 3));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, junk.StatusCode);
+        Assert.Contains("Không nhận ra điểm đến", await junk.Content.ReadAsStringAsync());
+        Assert.Empty(ai.Bodies); // không gọi AI
+        Assert.True(TourService.IsKnownDestination("Sa Pa"));
+        Assert.True(TourService.IsKnownDestination("Miền Tây"));
+        Assert.True(TourService.IsKnownDestination("Da Lat"));
+    }
+
+    [Fact]
     public async Task Agency_follow_up_questions_get_agency_advice_about_the_current_draft()
     {
         await using var app = new App(); await app.Initialize();
@@ -186,6 +241,7 @@ public sealed partial class TourFlowTests
     {
         await using var app = new App(); await app.Initialize();
         using var agency = await app.Login("agency");
+        (await agency.PutAsJsonAsync("/api/v1/agency/subscription", new { active = true })).EnsureSuccessStatusCode();
         var ask = new AgencyChatRequest([new AiChatMessage("user", "Gợi ý ăn uống")]);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await agency.PostAsJsonAsync("/api/v1/agency/ai/chat", ask)).StatusCode);
         using var customer = await app.Login("customer");

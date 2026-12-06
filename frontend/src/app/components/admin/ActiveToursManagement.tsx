@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { GuideSchedule } from "@/app/types";
+import { formatDepartureDate } from "@/app/lib/departureDate";
 import {
   Map,
   Calendar,
@@ -337,7 +338,7 @@ export function ActiveToursManagement({
                           <div className="flex items-center gap-2 text-gray-600">
                             <Calendar className="w-4 h-4" />
                             <span>
-                              {schedule.booking.tourStartDate}
+                              {formatDepartureDate(schedule.booking.tourStartDate)}
                             </span>
                           </div>
                         </td>
@@ -411,7 +412,7 @@ export function ActiveToursManagement({
                     </Badge>
                     <span className="flex items-center gap-1 text-sm text-gray-500">
                       <Calendar className="w-4 h-4" />
-                      {selectedSchedule.booking.tourStartDate}
+                      {formatDepartureDate(selectedSchedule.booking.tourStartDate)}
                     </span>
                   </DialogDescription>
                 </div>

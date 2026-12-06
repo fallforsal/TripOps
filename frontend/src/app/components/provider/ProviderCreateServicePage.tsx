@@ -25,7 +25,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Building2,
-  DollarSign,
+  Banknote,
   FileText,
   BadgeCheck,
   Layers,
@@ -34,6 +34,7 @@ import {
 import { Button } from "@/app/components/ui/button";
 import { Badge } from "@/app/components/ui/badge";
 import { GoogleMapLocationPicker } from "./GoogleMapLocationPicker";
+import { SearchableCombobox } from "@/app/components/common/SearchableCombobox";
 import { ProviderServiceDetailPage } from "./ProviderServiceDetailPage";
 import { useAdministrativeAddress } from "@/app/hooks/useAdministrativeAddress";
 import { validServiceAddress } from "@/app/lib/administrativeLocations";
@@ -81,7 +82,7 @@ export const CATEGORY_CONFIGS: Record<ServiceCategory, CategoryMeta> = {
     description: "Khách sạn, Resort nghỉ dưỡng, Homestay, Biệt thự villa, Glamping",
     icon: Hotel,
     color: "from-blue-600 to-indigo-600",
-    bgLight: "bg-blue-50 text-blue-700",
+    bgLight: "bg-sky-50 text-[#075985]",
     borderColor: "border-blue-500",
     defaultName: "Khách Sạn Heritage Đà Lạt",
     subCategories: [
@@ -145,7 +146,7 @@ export const CATEGORY_CONFIGS: Record<ServiceCategory, CategoryMeta> = {
     description: "Nhà hàng, Quán ăn đặc sản, Cà phê, Buffet tiệc đoàn lữ hành",
     icon: Utensils,
     color: "from-amber-500 to-orange-600",
-    bgLight: "bg-orange-50 text-orange-700",
+    bgLight: "bg-sky-50 text-[#075985]",
     borderColor: "border-orange-500",
     defaultName: "Nhà hàng Hải Sản Biển Xanh Phú Quốc",
     subCategories: [
@@ -208,7 +209,7 @@ export const CATEGORY_CONFIGS: Record<ServiceCategory, CategoryMeta> = {
     description: "Xe du lịch 4-45 chỗ, Xe Limousine VIP, Tàu cano cao tốc",
     icon: Car,
     color: "from-cyan-500 to-blue-600",
-    bgLight: "bg-cyan-50 text-cyan-700",
+    bgLight: "bg-sky-50 text-[#075985]",
     borderColor: "border-cyan-500",
     defaultName: "Nhà Xe Limousine Heritage VIP",
     subCategories: [
@@ -270,7 +271,7 @@ export const CATEGORY_CONFIGS: Record<ServiceCategory, CategoryMeta> = {
     description: "Danh lam thắng cảnh, Di tích lịch sử, Khu du lịch sinh thái",
     icon: Compass,
     color: "from-teal-500 to-emerald-600",
-    bgLight: "bg-teal-50 text-teal-700",
+    bgLight: "bg-sky-50 text-[#075985]",
     borderColor: "border-teal-500",
     defaultName: "Khu Du Lịch Thung Lũng Tình Yêu Đà Lạt",
     subCategories: [
@@ -339,6 +340,22 @@ const parseMoneyNumber = (formatted: string): number => {
   return clean ? parseInt(clean, 10) : 0;
 };
 
+const parseHotelHours = (hours: string) => {
+  const time = "([01]?\\d|2[0-3]):([0-5]\\d)";
+  const checkInMatch = hours.match(new RegExp(`(?:Nhận phòng|Check-?in)\\s*:\\s*${time}`, "i"));
+  const checkOutMatch = hours.match(new RegExp(`(?:Trả phòng|Check-?out)\\s*:\\s*${time}`, "i"));
+  const normalize = (match: RegExpMatchArray | null) => match
+    ? `${match[1].padStart(2, "0")}:${match[2]}` : "";
+  if (checkInMatch || checkOutMatch) {
+    return { checkIn: normalize(checkInMatch), checkOut: normalize(checkOutMatch) };
+  }
+  const times = [...hours.matchAll(new RegExp(time, "g"))];
+  return { checkIn: normalize(times[0] || null), checkOut: normalize(times[1] || null) };
+};
+
+const formatHotelHours = (checkIn: string, checkOut: string) =>
+  `Nhận phòng: ${checkIn} - Trả phòng: ${checkOut}`;
+
 export function ProviderCreateServicePage({
   currentUser,
   onSaveService,
@@ -377,11 +394,20 @@ export function ProviderCreateServicePage({
       initialService?.seats?.toString() ||
       ""
   );
-  const [stars, setStars] = useState(initialService?.stars?.toString() || "4");
+  const [stars, setStars] = useState(initialService ? String(initialService.stars ?? 0) : "4");
   const [description, setDescription] = useState(initialService?.description || "");
   const [operatingHours, setOperatingHours] = useState(
     initialService?.operatingHours || currentConfig.defaultOperatingHours
   );
+  const hotelHours = parseHotelHours(operatingHours);
+  const hasLegacyHotelHours = category === "hotel" && operatingHours.trim() &&
+    !hotelHours.checkIn && !hotelHours.checkOut;
+  const changeHotelHour = (field: "checkIn" | "checkOut", value: string) => {
+    setOperatingHours(formatHotelHours(
+      field === "checkIn" ? value : hotelHours.checkIn,
+      field === "checkOut" ? value : hotelHours.checkOut,
+    ));
+  };
 
   // Policies (stored as string[])
   const normalizePolicies = (raw: any): string[] => {
@@ -423,6 +449,14 @@ export function ProviderCreateServicePage({
   const keepOriginalAddress = !!initialService && !addressChanged;
   const legacyProvince = !!province && !address.provinceLoading && !address.provinceError && !address.selectedProvince;
   const legacyWard = !!ward && !address.wardLoading && !address.wardError && !address.wards.some(w => w.name === ward);
+  const provinceOptions = [
+    ...(legacyProvince ? [{ value: province, label: `${province} (địa chỉ đang lưu)` }] : []),
+    ...address.provinces.map(p => ({ value: p.name, label: p.fullName, keywords: p.name })),
+  ];
+  const wardOptions = [
+    ...(keepOriginalAddress && legacyWard ? [{ value: ward, label: `${ward} (địa chỉ đang lưu)` }] : []),
+    ...address.wards.map(w => ({ value: w.name, label: w.name })),
+  ];
 
   // GPS Map Coordinates
   const [latitude, setLatitude] = useState<number>(
@@ -548,6 +582,12 @@ export function ProviderCreateServicePage({
       return;
     }
 
+    if (category === "hotel" && Boolean(hotelHours.checkIn) !== Boolean(hotelHours.checkOut)) {
+      setSaveError("Vui lòng chọn cả giờ nhận phòng và giờ trả phòng.");
+      setViewMode("form"); setCurrentStep(2);
+      return;
+    }
+
     if (!keepOriginalAddress && (address.provinceLoading || address.wardLoading || address.provinceError || address.wardError ||
       !validServiceAddress(address.provinces, province, address.wards, ward))) {
       setSaveError("Vui lòng chọn tỉnh/thành và phường/xã từ danh mục hiện hành. Nếu chưa tải được danh mục, hãy bấm Thử lại.");
@@ -576,7 +616,7 @@ export function ProviderCreateServicePage({
       priceTo: toVal,
       pricePerPerson: fromVal,
       capacity: capacityVal,
-      stars: category === "hotel" ? parseInt(stars) || 4 : undefined,
+      stars: category === "hotel" && stars !== "0" ? Number(stars) : undefined,
       policies,
       amenities,
       location: fullLocation,
@@ -639,7 +679,7 @@ export function ProviderCreateServicePage({
     priceTo: parseMoneyNumber(priceToDisplay) || parseMoneyNumber(priceFromDisplay),
     pricePerPerson: parseMoneyNumber(priceFromDisplay),
     capacity: parseInt(capacity) || 0,
-    stars: category === "hotel" ? parseInt(stars) || 4 : undefined,
+    stars: category === "hotel" && stars !== "0" ? Number(stars) : undefined,
     policies,
     amenities,
     location: [street, ward, province].filter(Boolean).join(", "),
@@ -659,26 +699,26 @@ export function ProviderCreateServicePage({
   };
 
   return (
-    <div className="space-y-6 pb-20 animate-in fade-in duration-200 max-w-6xl mx-auto">
+    <div className="w-full space-y-6 pb-20">
       {saveError && <NotificationMessage tone="error" message={saveError} />}
       {(saving || uploading) && <p role="status" className="text-sm text-sky-800">{uploading ? "Đang tải ảnh lên Cloudinary…" : "Đang lưu bài đăng…"}</p>}
       {/* Top Header Bar */}
-      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
+      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 bg-white p-5 rounded-2xl border border-gray-200">
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 min-w-0">
           <Button
             variant="outline"
             size="sm"
             onClick={onBack}
-            className="rounded-xl border-gray-200 hover:bg-gray-100 text-gray-700"
+            className="h-10 rounded-xl border-gray-300 hover:bg-gray-100 text-gray-700 text-sm"
           >
             <ArrowLeft className="w-4 h-4 mr-1.5" />
             Quay lại danh sách
           </Button>
           <div>
-            <h1 className="text-lg sm:text-xl font-bold text-gray-900">
-              {isEditing ? "Chỉnh sửa bài đăng dịch vụ" : "Đăng Dịch Vụ Mới"}
+            <h1 className="text-2xl font-bold text-slate-900">
+              {isEditing ? "Chỉnh sửa bài đăng dịch vụ" : "Đăng dịch vụ mới"}
             </h1>
-            <p className="text-xs text-gray-500 mt-0.5">
+            <p className="text-sm text-gray-500 mt-0.5">
               Cung cấp dịch vụ lên sàn TripOps để các công ty lữ hành dễ dàng tìm kiếm và tích hợp tour
             </p>
           </div>
@@ -689,7 +729,7 @@ export function ProviderCreateServicePage({
           <button
             type="button"
             onClick={() => setViewMode("form")}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            className={`inline-flex h-9 items-center gap-1.5 px-4 rounded-lg text-sm font-semibold transition-all ${
               viewMode === "form"
                 ? "bg-white text-[#075985] shadow-sm"
                 : "text-gray-600 hover:text-gray-900"
@@ -701,7 +741,7 @@ export function ProviderCreateServicePage({
           <button
             type="button"
             onClick={() => setViewMode("preview")}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            className={`inline-flex h-9 items-center gap-1.5 px-4 rounded-lg text-sm font-semibold transition-all ${
               viewMode === "preview"
                 ? "bg-[#075985] text-white shadow-sm"
                 : "text-gray-600 hover:text-gray-900"
@@ -714,8 +754,7 @@ export function ProviderCreateServicePage({
             type="button"
             onClick={() => handleSubmit()}
             disabled={saving || uploading}
-            size="sm"
-            className="bg-[#075985] hover:bg-[#0C4A6E] text-white font-bold rounded-lg text-xs gap-1.5"
+            className="h-9 bg-[#075985] hover:bg-[#0C4A6E] text-white font-semibold rounded-lg text-sm gap-1.5 px-4"
           >
             <CheckCircle2 className="w-4 h-4" />
             {saving || uploading ? "Đang gửi…" : isEditing ? "Cập nhật bài đăng" : "Gửi duyệt ngay"}
@@ -729,13 +768,13 @@ export function ProviderCreateServicePage({
       {viewMode === "form" && (
         <div className="space-y-6">
           {/* Stepper Navigation Indicator - NO NUMERIC 1,2,3 LABELS IN HEADINGS */}
-          <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-xs">
+          <div className="bg-white p-4 rounded-2xl border border-gray-200">
             <div className="grid grid-cols-3 gap-2 sm:gap-4">
               {/* Step 1 */}
               <button
                 type="button"
                 onClick={() => setCurrentStep(1)}
-                className={`flex items-center gap-2.5 p-2 sm:p-3 rounded-xl text-left transition-all ${
+                className={`flex items-center gap-3 p-3 sm:p-4 rounded-xl text-left transition-all border border-transparent ${
                   currentStep === 1
                     ? "bg-[#F0F9FF] border border-[#CBD5E1] text-[#075985]"
                     : currentStep > 1
@@ -744,7 +783,7 @@ export function ProviderCreateServicePage({
                 }`}
               >
                 <div
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                  className={`w-10 h-10 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 ${
                     currentStep === 1
                       ? "bg-[#075985] text-white"
                       : currentStep > 1
@@ -755,10 +794,10 @@ export function ProviderCreateServicePage({
                   {currentStep > 1 ? <Check className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
                 </div>
                 <div className="hidden sm:block">
-                  <div className="text-xs font-bold leading-none">
+                  <div className="text-sm font-semibold leading-none">
                     Loại hình & Hình ảnh
                   </div>
-                  <div className="text-[11px] opacity-75 mt-0.5">
+                  <div className="text-xs opacity-75 mt-1">
                     Chọn dịch vụ & Chọn Thumbnail
                   </div>
                 </div>
@@ -769,7 +808,7 @@ export function ProviderCreateServicePage({
               <button
                 type="button"
                 onClick={() => setCurrentStep(2)}
-                className={`flex items-center gap-2.5 p-2 sm:p-3 rounded-xl text-left transition-all ${
+                className={`flex items-center gap-3 p-3 sm:p-4 rounded-xl text-left transition-all border border-transparent ${
                   currentStep === 2
                     ? "bg-[#F0F9FF] border border-[#CBD5E1] text-[#075985]"
                     : currentStep > 2
@@ -778,7 +817,7 @@ export function ProviderCreateServicePage({
                 }`}
               >
                 <div
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                  className={`w-10 h-10 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 ${
                     currentStep === 2
                       ? "bg-[#075985] text-white"
                       : currentStep > 2
@@ -786,13 +825,13 @@ export function ProviderCreateServicePage({
                       : "bg-gray-200 text-gray-500"
                   }`}
                 >
-                  {currentStep > 2 ? <Check className="w-4 h-4" /> : <DollarSign className="w-4 h-4" />}
+                  {currentStep > 2 ? <Check className="w-4 h-4" /> : <Banknote className="w-4 h-4" />}
                 </div>
                 <div className="hidden sm:block">
-                  <div className="text-xs font-bold leading-none">
+                  <div className="text-sm font-semibold leading-none">
                     Thông tin & Bảng giá
                   </div>
-                  <div className="text-[11px] opacity-75 mt-0.5">
+                  <div className="text-xs opacity-75 mt-1">
                     Tên, phân loại, giá, tiện ích & quy định
                   </div>
                 </div>
@@ -803,14 +842,14 @@ export function ProviderCreateServicePage({
               <button
                 type="button"
                 onClick={() => setCurrentStep(3)}
-                className={`flex items-center gap-2.5 p-2 sm:p-3 rounded-xl text-left transition-all ${
+                className={`flex items-center gap-3 p-3 sm:p-4 rounded-xl text-left transition-all border border-transparent ${
                   currentStep === 3
                     ? "bg-[#F0F9FF] border border-[#CBD5E1] text-[#075985]"
                     : "text-gray-400 hover:bg-gray-50"
                 }`}
               >
                 <div
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                  className={`w-10 h-10 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 ${
                     currentStep === 3
                       ? "bg-[#075985] text-white"
                       : "bg-gray-200 text-gray-500"
@@ -819,10 +858,10 @@ export function ProviderCreateServicePage({
                   <MapPin className="w-4 h-4" />
                 </div>
                 <div className="hidden sm:block">
-                  <div className="text-xs font-bold leading-none">
+                  <div className="text-sm font-semibold leading-none">
                     Vị trí & Bản đồ
                   </div>
-                  <div className="text-[11px] opacity-75 mt-0.5">
+                  <div className="text-xs opacity-75 mt-1">
                     Click ghim trên bản đồ GPS
                   </div>
                 </div>
@@ -837,14 +876,14 @@ export function ProviderCreateServicePage({
           {currentStep === 1 && (
             <div className="space-y-6 animate-in fade-in duration-150">
               {/* Section: 4 Loại hình dịch vụ (NO 1234 numbering in title) */}
-              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 shadow-xs space-y-4">
+              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 space-y-4">
                 <div className="border-b border-gray-100 pb-3 flex items-center justify-between">
                   <div>
-                    <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                    <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                       <Layers className="w-4 h-4 text-[#075985]" />
                       Chọn loại hình dịch vụ du lịch
                     </h3>
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-sm text-gray-500 mt-1">
                       Chọn đúng danh mục giúp hệ thống phân phối tới đúng các công ty lữ hành phù hợp
                     </p>
                   </div>
@@ -864,7 +903,7 @@ export function ProviderCreateServicePage({
                         key={opt.value}
                         type="button"
                         onClick={() => handleSelectCategory(opt.value)}
-                        className={`p-4 rounded-xl border-2 text-left transition-all flex flex-col justify-between h-32 relative overflow-hidden group ${
+                        className={`p-4 rounded-xl border-2 text-left transition-all flex flex-col justify-between h-36 relative overflow-hidden group ${
                           isSelected
                             ? "border-[#075985] bg-[#F0F9FF]/80 shadow-xs ring-2 ring-[#075985]/20"
                             : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50"
@@ -876,15 +915,15 @@ export function ProviderCreateServicePage({
                           </div>
                         )}
                         <div
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center text-white bg-gradient-to-br ${opt.color} shadow-xs`}
+                          className={`w-11 h-11 rounded-xl flex items-center justify-center bg-sky-50 text-[#075985]`}
                         >
                           <Icon className="w-5 h-5" />
                         </div>
                         <div>
-                          <div className="font-bold text-xs sm:text-sm text-gray-900">
+                          <div className="font-semibold text-sm text-gray-900">
                             {opt.label}
                           </div>
-                          <div className="text-[11px] text-gray-500 line-clamp-1 mt-0.5">
+                          <div className="text-xs text-gray-500 line-clamp-1 mt-0.5">
                             {opt.description}
                           </div>
                         </div>
@@ -895,15 +934,15 @@ export function ProviderCreateServicePage({
               </div>
 
               {/* Section: Quản lý ảnh & Chọn Thumbnail (NO 1234, URL removed) */}
-              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 shadow-xs space-y-4">
+              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 space-y-4">
                 <div className="border-b border-gray-100 pb-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                    <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                       <ImageIcon className="w-4 h-4 text-[#075985]" />
-                      Bộ sưu tập hình ảnh & Chọn ảnh đại diện (Thumbnail)
+                      Bộ sưu tập hình ảnh & Chọn ảnh đại diện
                     </h3>
-                    <p className="text-xs text-gray-500 mt-1">
-                      Tải lên hình ảnh từ máy tính. Bấm vào nút <strong>"Đặt làm Thumbnail"</strong> hoặc click trực tiếp vào ảnh để chọn làm ảnh bìa chính trên sàn.
+                    <p className="text-sm text-gray-500 mt-1">
+                      Tải lên hình ảnh từ máy tính.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -928,15 +967,15 @@ export function ProviderCreateServicePage({
                   />
                   <label
                     htmlFor="service-image-file-input"
-                    className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-[#CBD5E1] hover:border-[#075985] rounded-2xl cursor-pointer bg-gradient-to-b from-[#F0F9FF]/30 to-gray-50/50 hover:bg-[#F0F9FF]/60 transition-all text-center h-28 group"
+                    className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-[#CBD5E1] hover:border-[#075985] rounded-2xl cursor-pointer bg-slate-50 hover:bg-sky-50 transition-colors text-center h-36 group"
                   >
-                    <div className="w-10 h-10 rounded-full bg-white shadow-2xs flex items-center justify-center text-[#075985] group-hover:scale-110 transition-transform mb-1.5 border border-blue-100">
+                    <div className="w-10 h-10 rounded-full bg-white shadow-2xs flex items-center justify-center text-[#075985] mb-2 border border-blue-100">
                       <UploadCloud className="w-5 h-5" />
                     </div>
-                    <span className="text-xs font-bold text-gray-800">
+                    <span className="text-sm font-semibold text-gray-800">
                       Nhấp để chọn ảnh từ máy tính của bạn
                     </span>
-                    <span className="text-[11px] text-gray-500 mt-0.5">
+                    <span className="text-xs text-gray-500 mt-1">
                       Hỗ trợ PNG, JPG, JPEG, tối đa 5 MB/ảnh (Có thể chọn cùng lúc nhiều ảnh)
                     </span>
                   </label>
@@ -944,14 +983,14 @@ export function ProviderCreateServicePage({
 
                 {/* Images Grid with Thumbnail Selection */}
                 <div className="pt-2">
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-4">
                     {images.length === 0 ? (
                       <div className="col-span-full py-10 px-4 border-2 border-dashed border-gray-200 rounded-2xl bg-gray-50/60 text-center flex flex-col items-center justify-center">
                         <div className="w-12 h-12 rounded-full bg-blue-50 text-[#075985] flex items-center justify-center mb-2">
                           <ImageIcon className="w-6 h-6" />
                         </div>
                         <p className="text-xs font-bold text-gray-700">Chưa có hình ảnh nào được tải lên</p>
-                        <p className="text-[11px] text-gray-400 mt-0.5">
+                        <p className="text-xs text-gray-400 mt-0.5">
                           Vui lòng bấm vào khung phía trên để tải lên ít nhất 1 hình ảnh từ thiết bị của bạn
                         </p>
                       </div>
@@ -962,7 +1001,7 @@ export function ProviderCreateServicePage({
                         <div
                           key={idx}
                           onClick={() => setThumbnailIndex(idx)}
-                          className={`relative rounded-xl overflow-hidden border-2 transition-all cursor-pointer group h-44 bg-gray-100 ${
+                          className={`relative rounded-xl overflow-hidden border-2 transition-all cursor-pointer group h-52 bg-gray-100 ${
                             isThumbnail
                               ? "border-[#075985] ring-4 ring-[#075985]/20 shadow-md"
                               : "border-gray-200 hover:border-gray-400 hover:shadow-xs"
@@ -979,7 +1018,7 @@ export function ProviderCreateServicePage({
 
                           {/* Thumbnail Badge (Always visible on thumbnail) */}
                           {isThumbnail ? (
-                            <div className="absolute top-2.5 left-2.5 bg-gradient-to-r from-amber-500 to-amber-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1.5 shadow-md">
+                            <div className="absolute top-2.5 left-2.5 bg-[#075985] text-white text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1.5">
                               <Star className="w-3.5 h-3.5 fill-white" />
                               Ảnh đại diện chính (Thumbnail)
                             </div>
@@ -1024,19 +1063,19 @@ export function ProviderCreateServicePage({
               </div>
 
               {/* Bottom Next Step Bar */}
-              <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-200 shadow-xs">
+              <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-200">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={onBack}
-                  className="rounded-xl border-gray-300 text-xs"
+                  className="h-10 rounded-xl border-gray-300 text-sm px-4"
                 >
                   Hủy bỏ
                 </Button>
                 <Button
                   type="button"
                   onClick={() => setCurrentStep(2)}
-                  className="bg-[#075985] hover:bg-[#0369a1] text-white rounded-xl text-xs font-semibold px-6 shadow-xs"
+                  className="h-10 bg-[#075985] hover:bg-[#0C4A6E] text-white rounded-xl text-sm font-semibold px-6"
                 >
                   Tiếp tục: Thông tin & Bảng giá
                   <ChevronRight className="w-4 h-4 ml-1.5" />
@@ -1051,14 +1090,14 @@ export function ProviderCreateServicePage({
           {currentStep === 2 && (
             <div className="space-y-6 animate-in fade-in duration-150">
               {/* Card 1: Thông tin cơ bản & Quy mô (NO 1234 in title) */}
-              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 shadow-xs space-y-4">
+              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 space-y-4">
                 <div className="border-b border-gray-100 pb-3 flex items-center justify-between">
                   <div>
-                    <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                    <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                       <Building2 className="w-4 h-4 text-[#075985]" />
                       Thông tin nhận diện & Quy mô cơ sở
                     </h3>
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-sm text-gray-500 mt-1">
                       Các trường thông tin sẽ lưu trực tiếp xuống bảng <strong>service</strong> trong cơ sở dữ liệu
                     </p>
                   </div>
@@ -1071,8 +1110,8 @@ export function ProviderCreateServicePage({
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {/* Tên cơ sở / Dịch vụ */}
                   <div className="md:col-span-2 lg:col-span-3">
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      Tên dịch vụ / Cơ sở đăng tải *
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                      Tên dịch vụ / Cơ sở đăng tải <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
@@ -1086,8 +1125,8 @@ export function ProviderCreateServicePage({
 
                   {/* Phân loại chi tiết (subCategory) */}
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                      Phân loại chi tiết *
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                      Phân loại chi tiết <span className="text-red-500">*</span>
                     </label>
                     <select
                       value={subCategory}
@@ -1104,8 +1143,8 @@ export function ProviderCreateServicePage({
 
                   {/* Sức chứa / Quy mô (capacity) */}
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                      {currentConfig.capacityLabel} *
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                      {currentConfig.capacityLabel} <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <input
@@ -1126,46 +1165,58 @@ export function ProviderCreateServicePage({
                   {/* Hạng sao (nếu là khách sạn) */}
                   {category === "hotel" && (
                     <div>
-                      <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                        Xếp hạng sao
+                      <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                        Số sao
                       </label>
                       <select
                         value={stars}
                         onChange={(e) => setStars(e.target.value)}
                         className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white"
                       >
-                        <option value="5">5 Sao ⭐⭐⭐⭐⭐ (Sang trọng quốc tế)</option>
-                        <option value="4">4 Sao ⭐⭐⭐⭐ (Cao cấp)</option>
-                        <option value="3">3 Sao ⭐⭐⭐ (Tiêu chuẩn)</option>
-                        <option value="2">2 Sao ⭐⭐ (Kinh tế)</option>
-                        <option value="1">1 Sao ⭐</option>
-                        <option value="0">Tiêu chuẩn du lịch (Chưa xếp sao)</option>
+                        <option value="0">Tiêu chuẩn du lịch</option>
+                        <option value="1">1 sao</option>
+                        <option value="2">2 sao</option>
+                        <option value="3">3 sao</option>
+                        <option value="4">4 sao</option>
+                        <option value="5">5 sao</option>
                       </select>
                     </div>
                   )}
 
                   {/* Khung giờ hoạt động / đón khách (operating_hours) */}
                   <div className={category === "hotel" ? "md:col-span-2 lg:col-span-3" : ""}>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1.5 flex items-center gap-1.5">
+                    <div className="text-xs font-semibold text-gray-700 mb-1.5 flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5 text-blue-600" />
                       {category === "hotel" ? "Khung giờ nhận / trả phòng" : "Khung giờ hoạt động & đón khách"}
-                    </label>
-                    <input
-                      type="text"
-                      value={operatingHours}
-                      onChange={(e) => setOperatingHours(e.target.value)}
-                      placeholder={
-                        category === "hotel"
-                          ? "VD: Nhận phòng: 14:00 - Trả phòng: 12:00"
-                          : "VD: 07:30 - 22:00 hàng ngày"
-                      }
-                      className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white"
-                    />
+                    </div>
+                    {category === "hotel" ? (
+                      <>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label htmlFor="hotel-check-in" className="block text-xs text-gray-600 mb-1">Giờ nhận phòng</label>
+                            <input id="hotel-check-in" type="time" value={hotelHours.checkIn}
+                              onChange={(e) => changeHotelHour("checkIn", e.target.value)}
+                              className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white" />
+                          </div>
+                          <div>
+                            <label htmlFor="hotel-check-out" className="block text-xs text-gray-600 mb-1">Giờ trả phòng</label>
+                            <input id="hotel-check-out" type="time" value={hotelHours.checkOut}
+                              onChange={(e) => changeHotelHour("checkOut", e.target.value)}
+                              className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white" />
+                          </div>
+                        </div>
+                        {hasLegacyHotelHours && <p className="mt-2 text-xs text-gray-500">Giờ đã lưu: {operatingHours}. Chọn lại giờ để cập nhật.</p>}
+                      </>
+                    ) : (
+                      <input type="text" value={operatingHours} onChange={(e) => setOperatingHours(e.target.value)}
+                        placeholder="VD: 07:30 - 22:00 hàng ngày"
+                        className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white" />
+                    )}
                   </div>
 
                   {/* Mô tả giới thiệu */}
                   <div className="md:col-span-2 lg:col-span-3">
-                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">
                       Mô tả giới thiệu dịch vụ
                     </label>
                     <textarea
@@ -1180,14 +1231,14 @@ export function ProviderCreateServicePage({
               </div>
 
               {/* Card 2: Bảng giá niêm yết (Formatted with dot separator: 500.000, NO 1234 in title) */}
-              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 shadow-xs space-y-4">
+              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 space-y-4">
                 <div className="border-b border-gray-100 pb-3 flex items-center justify-between">
                   <div>
-                    <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
-                      <DollarSign className="w-4 h-4 text-[#075985]" />
+                    <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+                      <Banknote className="w-4 h-4 text-[#075985]" />
                       Khoảng giá tham khảo niêm yết
                     </h3>
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-sm text-gray-500 mt-1">
                       Mức giá giúp các công ty lữ hành ước tính chi phí khi lên chương trình tour
                     </p>
                   </div>
@@ -1204,8 +1255,8 @@ export function ProviderCreateServicePage({
                   </label>
                   {/* Mức giá từ */}
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      Mức giá từ (Tối thiểu / {category === "hotel" ? "phòng" : "người"}) *
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                      Mức giá từ (Tối thiểu / {category === "hotel" ? "phòng" : "người"}) <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <input
@@ -1228,7 +1279,7 @@ export function ProviderCreateServicePage({
 
                   {/* Mức giá đến */}
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">
                       Mức giá đến (Tối đa / {category === "hotel" ? "phòng" : "người"})
                     </label>
                     <div className="relative">
@@ -1252,14 +1303,14 @@ export function ProviderCreateServicePage({
               </div>
 
               {/* Card 3: Tiện ích & Tiện nghi cơ sở (NO 1234, INDIVIDUAL CARDS, EMERALD COLOR THEME) */}
-              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 shadow-xs space-y-4">
+              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 space-y-4">
                 <div className="border-b border-gray-100 pb-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                    <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                       <Sparkles className="w-4 h-4 text-emerald-600" />
                       Tiện ích & Tiện nghi cơ sở
                     </h3>
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-sm text-gray-500 mt-1">
                       Các tiện nghi phòng, trang thiết bị, dịch vụ gia tăng phục vụ khách đoàn
                     </p>
                   </div>
@@ -1329,7 +1380,7 @@ export function ProviderCreateServicePage({
 
                 {/* Quick Add Preset Amenities Chips */}
                 <div className="pt-2 border-t border-gray-100">
-                  <span className="text-[11px] font-semibold text-gray-500 block mb-1.5">
+                  <span className="text-xs font-semibold text-gray-500 block mb-1.5">
                     Gợi ý tiện ích theo ngành (Bấm để thêm nhanh):
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 auto-rows-fr gap-2">
@@ -1363,14 +1414,14 @@ export function ProviderCreateServicePage({
               </div>
 
               {/* Card 4: Chính sách, điều kiện & Quy định phục vụ (NO 1234 numbering in title or cards, "Áp dụng mẫu chuẩn" removed) */}
-              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 shadow-xs space-y-4">
+              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 space-y-4">
                 <div className="border-b border-gray-100 pb-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                    <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4 text-[#075985]" />
                       Chính sách, điều kiện & Quy định phục vụ
                     </h3>
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-sm text-gray-500 mt-1">
                       Khung giờ phục vụ, chính sách FOC cho HDV/lái xe, điều kiện hủy đổi, trẻ em và xuất hóa đơn VAT
                     </p>
                   </div>
@@ -1432,7 +1483,7 @@ export function ProviderCreateServicePage({
 
                 {/* Rich industry suggestions from research (Google/Hospitality standard) */}
                 <div className="pt-2 border-t border-gray-100">
-                  <span className="text-[11px] font-semibold text-gray-500 block mb-1.5">
+                  <span className="text-xs font-semibold text-gray-500 block mb-1.5">
                     Gợi ý chính sách thực tế theo ngành du lịch (Bấm để thêm nhanh vào danh sách):
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 auto-rows-fr gap-2">
@@ -1466,12 +1517,12 @@ export function ProviderCreateServicePage({
               </div>
 
               {/* Navigation buttons */}
-              <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-200 shadow-xs">
+              <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-200">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setCurrentStep(1)}
-                  className="rounded-xl border-gray-300 text-xs gap-1.5"
+                  className="h-10 rounded-xl border-gray-300 text-sm gap-1.5 px-4"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   Quay lại: Ảnh & Dịch vụ
@@ -1479,7 +1530,7 @@ export function ProviderCreateServicePage({
                 <Button
                   type="button"
                   onClick={() => setCurrentStep(3)}
-                  className="bg-[#075985] hover:bg-[#0369a1] text-white rounded-xl text-xs font-semibold px-6 shadow-xs"
+                  className="h-10 bg-[#075985] hover:bg-[#0C4A6E] text-white rounded-xl text-sm font-semibold px-6"
                 >
                   Tiếp tục: Vị trí & Bản đồ
                   <ChevronRight className="w-4 h-4 ml-1.5" />
@@ -1493,13 +1544,13 @@ export function ProviderCreateServicePage({
           {/* ========================================================= */}
           {currentStep === 3 && (
             <div className="space-y-6 animate-in fade-in duration-150">
-              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 shadow-xs space-y-5">
+              <div className="bg-white p-5 sm:p-6 rounded-2xl border border-gray-200 space-y-5">
                 <div className="border-b border-gray-100 pb-3">
-                  <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                  <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                     <MapPin className="w-4 h-4 text-[#075985]" />
                     Địa chỉ hành chính & Định vị bản đồ GPS
                   </h3>
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="text-sm text-gray-500 mt-1">
                     Chọn Tỉnh/Thành, Phường/Xã và nhấp chuột trực tiếp lên bản đồ để lấy tọa độ chính xác cho cơ sở
                   </p>
                 </div>
@@ -1507,50 +1558,33 @@ export function ProviderCreateServicePage({
                 {/* 2-level address: Province & Ward */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label htmlFor="service-province" className="block text-xs font-bold text-gray-700 mb-1.5">
-                      Tỉnh / Thành phố *
+                    <label htmlFor="service-province" className="block text-sm font-medium text-gray-700 mb-1.5">
+                      Tỉnh / Thành phố <span className="text-red-500">*</span>
                     </label>
-                    <select
+                    <SearchableCombobox
                       id="service-province"
+                      options={provinceOptions}
                       value={address.selectedProvince?.name || province}
-                      disabled={saving || address.provinceLoading}
-                      aria-busy={address.provinceLoading}
-                      onChange={(e) => { setProvince(e.target.value); setWard(""); setAddressChanged(true); }}
-                      className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white font-medium"
-                      required
-                    >
-                      <option value="">{address.provinceLoading ? "Đang tải tỉnh/thành..." : "Chọn tỉnh/thành"}</option>
-                      {keepOriginalAddress && province && !address.selectedProvince && <option value={province}>{province} (địa chỉ đang lưu)</option>}
-                      {address.provinces.map((p) => (
-                        <option key={p.code} value={p.name}>
-                          {p.fullName}
-                        </option>
-                      ))}
-                    </select>
+                      disabled={saving}
+                      loading={address.provinceLoading}
+                      onChange={(value) => { setProvince(value); setWard(""); setAddressChanged(true); }}
+                      placeholder="Gõ để tìm tỉnh/thành phố"
+                    />
                   </div>
 
                   <div>
-                    <label htmlFor="service-ward" className="block text-xs font-bold text-gray-700 mb-1.5">
-                      Phường / Xã *
+                    <label htmlFor="service-ward" className="block text-sm font-medium text-gray-700 mb-1.5">
+                      Phường / Xã <span className="text-red-500">*</span>
                     </label>
-                    <select
+                    <SearchableCombobox
                       id="service-ward"
+                      options={wardOptions}
                       value={ward}
-                      disabled={saving || address.provinceLoading || address.wardLoading || !address.selectedProvince || !!address.wardError}
-                      aria-busy={address.wardLoading}
-                      onChange={(e) => { setWard(e.target.value); setAddressChanged(true); }}
-                      className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#075985] focus:outline-none bg-white font-medium"
-                      required
-                    >
-                      <option value="">{address.wardLoading ? "Đang tải phường/xã..." : "Chọn phường/xã"}</option>
-                      {keepOriginalAddress && ward && !address.wards.some(w => w.name === ward) &&
-                        <option value={ward}>{ward} (địa chỉ đang lưu)</option>}
-                      {address.wards.map((w) => (
-                        <option key={w.code} value={w.name}>
-                          {w.name}
-                        </option>
-                      ))}
-                    </select>
+                      disabled={saving || address.provinceLoading || !address.selectedProvince || !!address.wardError}
+                      loading={address.wardLoading}
+                      onChange={(value) => { setWard(value); setAddressChanged(true); }}
+                      placeholder="Gõ để tìm phường/xã"
+                    />
                   </div>
 
                   {(address.provinceError || address.wardError) && <div role="alert" className="sm:col-span-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
@@ -1561,7 +1595,7 @@ export function ProviderCreateServicePage({
                     <p className="sm:col-span-2 text-xs text-amber-800">Đang giữ địa chỉ đã lưu trước đây. Chọn lại tỉnh/thành và phường/xã nếu muốn cập nhật sang danh mục hiện hành.</p>}
 
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">
                       Số nhà, Tên đường / Khu vực cụ thể
                     </label>
                     <input
@@ -1587,16 +1621,16 @@ export function ProviderCreateServicePage({
               </div>
 
               {/* Summary review before submit */}
-              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 sm:p-5 rounded-2xl border border-blue-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div className="bg-sky-50 p-4 sm:p-5 rounded-2xl border border-sky-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+                  <div className="w-10 h-10 rounded-xl bg-[#075985] text-white flex items-center justify-center flex-shrink-0">
                     <ShieldCheck className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="font-bold text-sm text-blue-950">
+                    <h4 className="font-semibold text-base text-slate-900">
                       Sẵn sàng đăng tải dịch vụ "{name}"
                     </h4>
-                    <p className="text-xs text-blue-800 mt-0.5">
+                    <p className="text-sm text-slate-600 mt-0.5">
                       {currentConfig.label} • {images.length} hình ảnh (Ảnh bìa đã chọn) • {formatPriceRangeDisplay()}
                     </p>
                   </div>
@@ -1607,7 +1641,7 @@ export function ProviderCreateServicePage({
                     type="button"
                     variant="outline"
                     onClick={() => setViewMode("preview")}
-                    className="rounded-xl border-blue-300 text-blue-900 hover:bg-blue-100/70 text-xs font-semibold"
+                    className="h-10 rounded-xl border-slate-300 text-[#075985] hover:bg-white text-sm font-semibold"
                   >
                     <Eye className="w-4 h-4 mr-1.5" />
                     Xem trước bài đăng
@@ -1616,12 +1650,12 @@ export function ProviderCreateServicePage({
               </div>
 
               {/* Navigation buttons */}
-              <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-200 shadow-xs">
+              <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-gray-200">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setCurrentStep(2)}
-                  className="rounded-xl border-gray-300 text-xs gap-1.5"
+                  className="h-10 rounded-xl border-gray-300 text-sm gap-1.5 px-4"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   Quay lại: Thông tin & Giá

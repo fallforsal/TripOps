@@ -43,6 +43,10 @@ export interface SettlementDto {
   payoutBlockers: string[];
   /** Lý do chưa chuyển TỰ ĐỘNG (rỗng = lượt quét kế tiếp sẽ chuyển). */
   autoBlockers: string[];
+  /** true = khoản từ phí hủy của đơn đã hủy (grossAmount là phần phí hủy của Agency này). */
+  fromCancellation?: boolean;
+  /** Tổng phí hủy thực giữ lại của cả đơn (đã thu − đã hoàn cho khách). */
+  cancellationFeeRetained?: number;
 }
 
 export interface SettlementRunResult {
@@ -74,6 +78,8 @@ export function settlementSharePercent(s: Pick<SettlementDto, "grossAmount" | "c
   if (!(s.customerPaid > 0) || Math.round(s.grossAmount) >= Math.round(s.customerPaid)) return null;
   return Math.round((s.grossAmount * 100) / s.customerPaid);
 }
+
+export { settlementAmountNote } from "@/app/lib/settlementNote";
 
 export const listSettlements = (status?: SettlementStatus) =>
   http<SettlementDto[]>(`/admin/settlements${status ? `?status=${status}` : ""}`);
@@ -124,6 +130,22 @@ export const savePlatformBankAccount = (input: {
   commissionPercent: number;
 }) => http<PlatformBankAccountDto>(`/admin/platform-bank-account`, { method: "PUT", body: JSON.stringify(input) });
 
+/** Phí sàn đang áp dụng và lịch đổi sắp tới (mức mới hiệu lực sau 3 ngày kể từ lúc Admin lưu). */
+export interface PlatformFeeDto {
+  commissionPercent: number;
+  upcomingPercent?: number | null;
+  upcomingFrom?: string | null;
+}
+
+/** Phí sàn (%) chốt cho đơn khi Agency duyệt. Đổi ở trang Quyết toán Agency. */
+export const getPlatformFee = () => http<PlatformFeeDto>(`/admin/platform-fee`);
+
+export const savePlatformFee = (commissionPercent: number) =>
+  http<PlatformFeeDto>(`/admin/platform-fee`, {
+    method: "PUT",
+    body: JSON.stringify({ commissionPercent }),
+  });
+
 // ------------------------------------------------------------ Agency
 
 export const getAgencyPayoutAccount = () => http<AgencyPayoutAccountDto>(`/agency/payout-account`);
@@ -135,6 +157,9 @@ export const saveAgencyPayoutAccount = (bankName: string, accountNumber: string,
   });
 
 export const listAgencySettlements = () => http<SettlementDto[]>(`/agency/settlements`);
+
+/** Phí sàn hiện hành (Agency xem): áp dụng cho đơn được duyệt từ bây giờ; đơn đã duyệt giữ mức phí lúc duyệt. */
+export const getAgencyPlatformFee = () => http<PlatformFeeDto>(`/agency/platform-fee`);
 
 // ------------------------------------------------------------ hiển thị
 
