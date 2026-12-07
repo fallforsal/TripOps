@@ -289,13 +289,18 @@ public sealed partial class GuestAssistantService(
             if (followUp)
             {
                 // Thẻ: tour vừa xem chi tiết, hoặc tour được nhắc tên trong câu trả lời, theo thứ tự danh sách cũ.
-                var folded = GuestAssistantKnowledge.Fold(reply);
                 var picked = top is { Count: > 0 } && detailed.Count == 0
                     ? context.Tours.Where(t => top.Any(b => b.Id == t.Id))
                     : detailed.Count > 0
                     ? context.Tours.Where(t => detailed.Contains(t.Id))
-                    : context.Tours.Where(t => GuestAssistantKnowledge.Fold(t.Name) is { Length: > 0 } name && folded.Contains(name, StringComparison.Ordinal));
+                    : MentionedTours(reply, context.Tours);
                 shown = picked.Select(PublicTourFinder.Card).ToList();
+            }
+            else if (cards.Count == 0 && searched is null && context.Tours.Count > 0)
+            {
+                // AI trả lời từ danh sách vừa gợi ý mà không gọi công cụ (vd "tour nào 2 ngày 1 đêm" bị coi là tìm mới):
+                // vẫn hiện thẻ các tour được nhắc tên để khách bấm vào xem.
+                shown = MentionedTours(reply, context.Tours).Select(PublicTourFinder.Card).ToList();
             }
             return new AiChatResponse(reply, shown.DistinctBy(c => c.Id).Take(5).ToList(), true, searched ?? context.Ids.ToList());
         }
@@ -318,6 +323,27 @@ public sealed partial class GuestAssistantService(
             }
         }
         return Done("Xin lỗi, mình chưa trả lời được câu này.");
+    }
+
+    /// <summary>
+    /// Các tour trong danh sách được nhắc tên trong câu trả lời, theo thứ tự danh sách. AI hay viết gọn tên, bỏ phần thời lượng ở cuối
+    /// ("Đà Lạt hồ Xuân Hương &amp; Trại Mát 2 ngày 1 đêm" → "Đà Lạt hồ Xuân Hương &amp; Trại Mát"), nên so cả tên đầy đủ lẫn tên đã bỏ phần đó.
+    /// </summary>
+    public static IReadOnlyList<Tour> MentionedTours(string reply, IReadOnlyList<Tour> tours)
+    {
+        var folded = GuestAssistantKnowledge.Fold(reply);
+        if (folded.Length == 0) return [];
+        return tours.Where(t => NameKeys(t.Name).Any(key => folded.Contains(key, StringComparison.Ordinal))).ToList();
+    }
+
+    private static IEnumerable<string> NameKeys(string? name)
+    {
+        var full = GuestAssistantKnowledge.Fold(name);
+        if (full.Length == 0) yield break;
+        yield return full;
+        var trimmed = DurationSuffix().Replace(full, string.Empty).Trim();
+        // Tên rút gọn quá ngắn (vd "da lat") dễ khớp nhầm tour khác nên bỏ qua.
+        if (trimmed != full && trimmed.Length >= 8) yield return trimmed;
     }
 
     /// <summary>
@@ -757,4 +783,7 @@ public sealed partial class GuestAssistantService(
     private static partial Regex GuestPattern();
     [GeneratedRegex(@"(\d+) ?ngay\b")]
     private static partial Regex DayPattern();
+    // Phần thời lượng ở cuối tên tour sau Fold: "2 ngay 1 dem", "3 ngay", "3n2d".
+    [GeneratedRegex(@"\s*\b\d+ ?(?:ngay|n)(?: ?\d+ ?(?:dem|d))?\s*$")]
+    private static partial Regex DurationSuffix();
 }
