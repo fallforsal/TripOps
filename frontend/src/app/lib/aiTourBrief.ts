@@ -84,7 +84,7 @@ type DraftText = {
 };
 
 // Mô tả gõ tự do: "phải đi X và Y, tránh Z" (cùng quy tắc với máy chủ).
-const MUST_FREE = /(?:phải\s+(?:đi|có|ghé|tham quan)|bắt\s+buộc(?:\s+có)?|nhất\s+định\s+(?:đi|có))\s+([^,.;\n]+)/giu;
+const MUST_FREE = /(?:phải\s+(?:đi|có|ghé|tham quan)|muốn\s+(?:đi|ghé|tham\s+quan)|bắt\s+buộc(?:\s+có)?|nhất\s+định\s+(?:đi|có))\s+([^,.;\n]+)/giu;
 const AVOID_FREE = /(?:tránh|không\s+(?:đi|muốn|có))\s+([^,.;\n]+)/giu;
 
 /** Mục "Bắt buộc có" còn thiếu và mục "Tránh" vẫn có trong khung tour AI soạn (cùng quy tắc với máy chủ). */
@@ -103,7 +103,9 @@ export function briefViolations(style: string | null | undefined, draft: DraftTe
     return key.length > 0 && (text.includes(` ${key} `) || text.includes(` ${core} `));
   };
   const free = (pattern: RegExp) => [...(style ?? "").matchAll(pattern)]
-    .flatMap((m) => m[1].split(/\s+và\s+/i)).map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 80);
+    .flatMap((m) => m[1].split(/\s+và\s+/i))
+    .flatMap((item) => item.split(/(?<!^)(?=\b(?:nhà\s+thờ|cây\s+thông|thung\s+lũng|quảng\s+trường|vườn\s+hoa|bãi\s+biển|hồ|ga|chợ|thác|đồi)\b)/iu))
+    .map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 80);
   const must = briefItems(brief, "mustHave").length ? briefItems(brief, "mustHave") : free(MUST_FREE);
   const avoid = briefItems(brief, "avoid").length ? briefItems(brief, "avoid") : free(AVOID_FREE);
   return { missing: [...new Set(must)].filter((i) => !has(i)), forbidden: [...new Set(avoid)].filter(has) };

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TripOps.Data.Entities;
@@ -107,6 +108,73 @@ public sealed partial class TourFlowTests
         Assert.False(s.BelowCost);
         Assert.Contains(estimate.Items, i => i.Key == "hotel-1" && i.Note!.Contains("night"));
         Assert.Contains(estimate.Assumptions, a => a.Contains("8%"));
+    }
+
+    [Fact]
+    public void Tour_review_adds_ticket_hotel_midpoint_and_meal_per_guest()
+    {
+        var tour = ReviewTour() with { MaxGuests = 20, Timelines = [
+            new TimelineInput(1, "Đà Lạt", Activities: [
+                new ActivityInput("Thung lũng Tình Yêu", TicketPriceKind: "estimated", TicketPricePerPerson: 250_000),
+                new ActivityInput("Nhà thờ Con Gà", TicketPriceKind: "free", TicketPricePerPerson: 0)],
+                Meals: [new MealInput("lunch", "Cơm niêu", AgencySupplierId: 7)],
+                Accommodations: [new AccommodationInput("Khách sạn", "Đà Lạt", ServiceId: 102)]),
+            new TimelineInput(2, "Về nhà")
+        ] };
+        var days = tour.Timelines!;
+        var hotels = new[] { (Day: 1, Hotel: days[0].Accommodations![0]) };
+        var meals = new[] { (Day: 1, Meal: days[0].Meals![0]) };
+        var services = new Dictionary<int, Data.Entities.Service> { [102] = new() {
+            Id = 102, PriceFrom = 1_800_000, PriceTo = 3_200_000, PriceUnit = "room_night", Status = ServiceStatus.Approved } };
+        var suppliers = new Dictionary<int, AgencySupplier> { [7] = new() { Id = 7, ReferencePrice = 200_000 } };
+        TourExtraCostInput[] extras = [new("transport", Excluded: true), new("guide", Excluded: true), new("insurance", Excluded: true)];
+
+        var estimate = TourReviewService.Estimate(tour, days, hotels, meals, services, suppliers, extras, [20], 20, 10);
+
+        Assert.True(estimate.Provisional); // vé do AI ước tính vẫn chưa phải giá được xác minh
+        Assert.Empty(estimate.Missing);
+        // 10 phòng × 2.500.000 + 20 suất × 200.000 + 20 vé × 250.000.
+        Assert.Equal(34_000_000m, Assert.Single(estimate.Scenarios).TotalCost);
+        Assert.Equal(1_700_000m, Assert.Single(estimate.Scenarios).CostPerGuest);
+        Assert.Contains(estimate.Items, i => i.Category == "Vé tham quan" && i.Total == 5_000_000m);
+        Assert.Contains(estimate.Items, i => i.Category == "Khách sạn" && i.UnitCost == 2_500_000m && i.Unit == "room_night");
+        Assert.Contains(estimate.Items, i => i.Category == "Ăn uống" && i.UnitCost == 200_000m && i.Unit == "person_meal");
+
+        var ownStay = new AccommodationInput("Khách sạn danh bạ", "Đà Lạt", AgencySupplierId: 8);
+        suppliers[8] = new AgencySupplier { Id = 8, ReferencePrice = 575_000 };
+        var ownEstimate = TourReviewService.Estimate(tour, days, [(1, ownStay)], [], services, suppliers, extras, [20], 20, 10);
+        Assert.Contains(ownEstimate.Items, i => i.Category == "Khách sạn" && i.Unit == "person_night"
+            && i.Quantity == 20 && i.Total == 11_500_000m);
+    }
+
+    [Fact]
+    public void Ai_draft_parses_ticket_estimates_without_treating_unknown_as_free()
+    {
+        var json = JsonNode.Parse("""{"days":[{"day":1,"title":"Đà Lạt","activities":[{"name":"Thung lũng Tình Yêu","ticketPriceKind":"estimated","ticketPricePerPerson":250000},{"name":"Cây thông cô đơn","ticketPriceKind":"unknown"}]}]}""")!.AsObject();
+        var activities = OpenAiItineraryDraftGenerator.ToConfiguration(json, "Đà Lạt", 1).Timelines![0].Activities!;
+        Assert.Equal(250_000m, activities[0].TicketPricePerPerson);
+        Assert.Equal("estimated", activities[0].TicketPriceKind);
+        Assert.Null(activities[1].TicketPricePerPerson);
+        Assert.Equal("unknown", activities[1].TicketPriceKind);
+    }
+
+    [Fact]
+    public async Task Tour_review_prefers_approved_attraction_price_over_ai_estimate()
+    {
+        await using var app = new App(); await app.Initialize();
+        await app.Inspect(async db =>
+        {
+            db.Services.Add(new Data.Entities.Service { ProviderId = "provider", Category = ServiceCategory.Attraction,
+                Name = "Vé tham quan Thung lũng Tình Yêu", Price = 180_000, PriceUnit = "person", Status = ServiceStatus.Approved });
+            await db.SaveChangesAsync();
+        });
+        var tour = ReviewTour() with { Timelines = [new TimelineInput(1, "Tham quan", Activities: [
+            new ActivityInput("Tham quan Thung lũng Tình Yêu", TicketPriceKind: "estimated", TicketPricePerPerson: 250_000)])] };
+        using var scope = app.Services.CreateScope();
+        var result = await scope.ServiceProvider.GetRequiredService<TourReviewService>()
+            .Review("agency", new TourReviewRequest(tour, GroupSizes: [20], Explain: false), CancellationToken.None);
+        Assert.Contains(result.Estimate.Items, item => item.Category == "Vé tham quan" && item.UnitCost == 180_000m
+            && item.Source == "Trên TripOps" && item.Total == 3_600_000m);
     }
 
     [Fact]

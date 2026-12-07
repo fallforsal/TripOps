@@ -35,6 +35,8 @@ public sealed partial class TourFlowTests
         var free = TourBriefCheck.Check("Phải đi Ga Đà Lạt và hồ Xuân Hương, tránh Langbiang, có khách ăn chay", tour);
         Assert.Equal(["Ga Đà Lạt"], free.Missing);
         Assert.Equal(["Langbiang"], free.Forbidden);
+        var natural = TourBriefCheck.Check("Muốn tham quan nhà thờ Con Gà cây thông cô đơn", tour);
+        Assert.Equal(["nhà thờ Con Gà", "cây thông cô đơn"], natural.Missing);
     }
 
     [Fact]

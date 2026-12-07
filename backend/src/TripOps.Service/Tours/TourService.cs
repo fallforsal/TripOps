@@ -644,6 +644,16 @@ public sealed partial class TourService(TourRepository repository, AccountServic
     public async Task<TourDto> AiSave(string actor, TourConfiguration config, CancellationToken ct)
     {
         await accounts.RequireAgencyAi(actor, ct);
+        if (config.BasePrice > 0 && config.PricingTiers is not { Length: > 0 })
+        {
+            var adult = Money(config.BasePrice);
+            config = config with { PricingTiers =
+            [
+                new PricingTierInput("Người lớn (từ 12 tuổi)", 12, 120, adult, 0),
+                new PricingTierInput("Trẻ em (2–11 tuổi)", 2, 11, Money(adult * 0.8m), 1),
+                new PricingTierInput("Em bé (dưới 2 tuổi)", 0, 1, 0, 2),
+            ] };
+        }
         return await CreateDraft(actor, config with { Code = null }, true, ct);
     }
 

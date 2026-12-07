@@ -97,7 +97,9 @@ export function TourReviewDialog({ open, onOpenChange, loading, error, result, o
               </h3>
               {estimate.provisional && (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
-                  Còn {estimate.missing.length} khoản chưa có giá nên đây chỉ là giá tạm tính, chưa phải giá chính xác.
+                  {estimate.missing.length > 0 ? `Còn ${estimate.missing.length} khoản chưa có giá. ` : ""}
+                  {estimate.items.some((item) => item.source === "AI ước tính") ? "Giá vé AI ước tính cần được xác nhận. " : ""}
+                  Đây là giá tạm tính, chưa phải giá chốt.
                 </p>
               )}
               <div className="overflow-x-auto rounded-xl border border-slate-200">
@@ -170,7 +172,7 @@ export function TourReviewDialog({ open, onOpenChange, loading, error, result, o
               <section className="rounded-xl border border-violet-200 bg-violet-50 p-3 text-sm text-violet-950">
                 <p className="mb-1 flex items-center gap-1.5 font-semibold"><Sparkles className="h-4 w-4" /> Trợ lý AI giải thích</p>
                 <p className="whitespace-pre-line">{result.explanation}</p>
-                <p className="mt-2 text-xs text-violet-700">AI chỉ giải thích; số liệu lấy từ bảng ở trên.</p>
+                <p className="mt-2 text-xs text-violet-700">Phép tính lấy từ bảng ở trên; giá vé có nhãn AI ước tính cần xác nhận.</p>
               </section>
             )}
           </div>
@@ -178,11 +180,11 @@ export function TourReviewDialog({ open, onOpenChange, loading, error, result, o
 
         {/* Bổ sung chi phí và tính lại */}
         <section className="space-y-3 border-t border-slate-200 pt-4">
-          <h3 className="text-sm font-bold text-slate-900">Bổ sung các khoản hệ thống chưa có giá</h3>
+          <h3 className="text-sm font-bold text-slate-900">Bổ sung chi phí hoặc ghi đè giá vé tham quan</h3>
           <div className="space-y-2">
             {extras.map((row) => (
               <div key={row.key} className="grid items-center gap-2 sm:grid-cols-[150px_1fr_190px_auto]">
-                <span className="text-sm font-medium text-slate-700">{row.name}</span>
+                <span className="text-sm font-medium text-slate-700">{row.name}{row.key === "tickets" && <small className="block font-normal text-slate-500">Nhập tổng vé/khách để thay các giá vé ước tính</small>}</span>
                 <VietnameseMoneyInput value={row.amount ? String(row.amount) : ""} disabled={row.excluded} placeholder="Số tiền (đ)"
                   className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-100"
                   onValueChange={(raw) => setExtra(row.key, { amount: Math.max(0, Number(raw) || 0) })} />

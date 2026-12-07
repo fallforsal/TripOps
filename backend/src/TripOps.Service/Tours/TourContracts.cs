@@ -42,7 +42,10 @@ public sealed record TimelineInput([Range(1, 365)] int DayNumber, [Required, Str
 public sealed record ScheduleEventInput([Required, StringLength(500)] string Text, TimeSpan Time,
     [StringLength(100)] string? Id = null, [StringLength(36)] string? AgencyId = null);
 public sealed record ActivityInput([Required, StringLength(255)] string Name,
-    [StringLength(10000)] string? Description = null, TimeSpan? EstimatedTime = null, [Range(0, 1000)] int OrderIndex = 0, [StringLength(100)] string? Id = null, [StringLength(36)] string? AgencyId = null);
+    [StringLength(10000)] string? Description = null, TimeSpan? EstimatedTime = null, [Range(0, 1000)] int OrderIndex = 0, [StringLength(100)] string? Id = null, [StringLength(36)] string? AgencyId = null,
+    [RegularExpression("^(none|free|estimated|unknown)$")] string? TicketPriceKind = null,
+    [Range(typeof(decimal), "0", "9999999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] decimal? TicketPricePerPerson = null,
+    [StringLength(100)] string? TicketPriceSource = null);
 /// <summary>Per-tour snapshot of an Agency-supplied hotel/restaurant (kept in the immutable tour version).</summary>
 public sealed record SupplierSnapshotInput([StringLength(500)] string? Address = null, [StringLength(255)] string? Area = null,
     [StringLength(150)] string? ContactName = null, [StringLength(30)] string? ContactPhone = null,
@@ -79,6 +82,7 @@ public sealed record DuplicateTourRequest([Required, StringLength(255)] string N
 /// <param name="GroupSize">Số khách dự kiến của đoàn; dùng để AI chọn khách sạn, nhà hàng đủ sức chứa.</param>
 public sealed record AiDraftRequest([Required, StringLength(255)] string Destination,
     [Range(1, 365)] int DurationDays, [StringLength(2000)] string? Style = null, [Range(1, 1000)] int? GroupSize = null);
+public sealed record AiAttractionOptionRequest([Required, StringLength(255)] string Name, [Required, StringLength(255)] string Destination);
 
 /// <summary>
 /// UC-038: khách sạn/nhà hàng AI được phép chọn khi soạn tour, theo thứ tự ưu tiên:
@@ -130,6 +134,10 @@ public sealed class TourException(int status, string message) : Exception(messag
 public interface IItineraryDraftGenerator
 {
     Task<TourConfiguration> Generate(AiDraftRequest request, CancellationToken ct);
+
+    /// <summary>Phân loại giá vé tham khảo cho một điểm Agency muốn thay trong bản nháp.</summary>
+    Task<ActivityInput> SuggestAttraction(AiAttractionOptionRequest request, CancellationToken ct)
+        => Task.FromResult(new ActivityInput(request.Name.Trim(), TicketPriceKind: "unknown"));
 
     /// <summary>Bước 2: chọn chỗ ở, ăn uống cho khung tour từ danh sách ứng viên (ưu tiên A → P → bên ngoài).</summary>
     Task<AiServicePlan> PlanServices(TourConfiguration outline, AiDraftRequest request, IReadOnlyList<AiServiceCandidate> candidates, CancellationToken ct)

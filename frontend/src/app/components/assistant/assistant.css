@@ -108,6 +108,13 @@
 .ai-draft-actions button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid #bae6fd; border-radius: 8px; background: #f0f9ff; color: #075985; font-size: 12px; font-weight: 600; cursor: pointer; }
 .ai-draft-actions button.primary { border-color: #075985; background: #075985; color: #fff; }
 .ai-draft-actions button:disabled { opacity: .5; cursor: default; }
+.ai-draft-cost { display: flex; flex-direction: column; gap: 3px; margin: 5px 0; padding: 9px; border: 1px solid #bae6fd; border-radius: 8px; background: #f0f9ff; color: #075985; font-size: 12px; }
+.ai-draft-cost small { color: #475569; line-height: 1.4; }
+.ai-hotel-options { display: flex; flex-direction: column; gap: 6px; margin-top: 7px; }
+.ai-hotel-option { width: 100%; text-align: left; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; cursor: pointer; }
+.ai-hotel-option:hover { border-color: #0284c7; background: #f0f9ff; }
+.ai-hotel-option strong, .ai-hotel-option small { display: block; }
+.ai-hotel-option small { margin-top: 3px; color: #64748b; }
 .ai-spin { animation: ai-spin 1s linear infinite; }
 @keyframes ai-spin { to { transform: rotate(360deg); } }
 

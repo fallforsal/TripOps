@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TripOps.Service.Accounts;
 using TripOps.Api.Infrastructure;
 using TripOps.Service.Tours;
@@ -208,6 +209,27 @@ public sealed class ItineraryDraftsController(TourService tours) : ControllerBas
     [ProducesResponseType<TourConfiguration>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Preview(AiDraftRequest request, CancellationToken ct) =>
         Ok(await tours.AiPreview(User.FindFirstValue(ClaimTypes.NameIdentifier)!, request, ct));
+
+    [HttpPost("hotel-options")]
+    [EnableRateLimiting("ai-chat")]
+    [EndpointSummary("Suggest eligible hotels for the Agency's current AI draft")]
+    [ProducesResponseType<IReadOnlyList<AiServiceCandidate>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> HotelOptions(TourConfiguration draft, CancellationToken ct) =>
+        Ok(await tours.AiHotelOptions(User.FindFirstValue(ClaimTypes.NameIdentifier)!, draft, ct));
+
+    [HttpPost("meal-options")]
+    [EnableRateLimiting("ai-chat")]
+    [EndpointSummary("Suggest eligible restaurants for a meal in the Agency's current AI draft")]
+    [ProducesResponseType<IReadOnlyList<AiServiceCandidate>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> MealOptions(TourConfiguration draft, CancellationToken ct) =>
+        Ok(await tours.AiMealOptions(User.FindFirstValue(ClaimTypes.NameIdentifier)!, draft, ct));
+
+    [HttpPost("attraction-option")]
+    [EnableRateLimiting("ai-chat")]
+    [EndpointSummary("Estimate admission for a replacement attraction in an unsaved AI draft")]
+    [ProducesResponseType<ActivityInput>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> AttractionOption(AiAttractionOptionRequest request, CancellationToken ct) =>
+        Ok(await tours.AiAttractionOption(User.FindFirstValue(ClaimTypes.NameIdentifier)!, request, ct));
 
     [HttpPost("save")]
     [EndpointSummary("Save a reviewed AI outline as a hidden AI-generated draft")]

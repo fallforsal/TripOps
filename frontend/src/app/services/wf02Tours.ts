@@ -26,6 +26,9 @@ type Activity = {
   description: string | null;
   estimatedTime: string | null;
   orderIndex: number;
+  ticketPriceKind?: "none" | "free" | "estimated" | "unknown" | null;
+  ticketPricePerPerson?: number | null;
+  ticketPriceSource?: string | null;
 };
 type Meal = {
   id?: string; agencyId?: string;
@@ -244,6 +247,9 @@ export function toConfiguration(tour: Partial<Tour>): TourConfiguration {
           description: place.address?.trim() || null,
           estimatedTime: toTourApiTime(place.time, `Ngày ${dayNumber}, điểm ${orderIndex + 1} (${place.name || "chưa có tên"})`),
           orderIndex,
+          ticketPriceKind: place.ticketPriceKind,
+          ticketPricePerPerson: place.ticketPricePerPerson,
+          ticketPriceSource: place.ticketPriceSource,
         }),
       );
       const meals: Meal[] = (day.meals || []).flatMap((meal: TourMeal) => [
@@ -495,6 +501,9 @@ export function fromConfiguration(
         latitude: 0,
         longitude: 0,
         time: activity.estimatedTime?.slice(0, 5),
+        ticketPriceKind: activity.ticketPriceKind,
+        ticketPricePerPerson: activity.ticketPricePerPerson,
+        ticketPriceSource: activity.ticketPriceSource,
       })),
     };
   });
