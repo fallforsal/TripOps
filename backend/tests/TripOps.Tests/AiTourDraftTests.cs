@@ -19,6 +19,69 @@ public sealed partial class TourFlowTests
 {
     private const string Preview = "/api/v1/agency/ai/itinerary-drafts/preview";
     private const string SaveAi = "/api/v1/agency/ai/itinerary-drafts/save";
+    private const string HotelOptions = "/api/v1/agency/ai/itinerary-drafts/hotel-options";
+    private const string MealOptions = "/api/v1/agency/ai/itinerary-drafts/meal-options";
+    private const string AttractionOption = "/api/v1/agency/ai/itinerary-drafts/attraction-option";
+
+    [Fact]
+    public async Task Hotel_suggestions_only_include_the_signed_in_agency_directory()
+    {
+        await using var app = new App(); await app.Initialize();
+        await app.Inspect(async db =>
+        {
+            db.AgencySuppliers.AddRange(
+                new AgencySupplier { AgencyId = "agency", SupplierType = AgencySupplier.Hotel, Name = "Khách sạn Đà Lạt của tôi", Area = "Đà Lạt", ReferencePrice = 575_000, Status = AgencySupplier.Active },
+                new AgencySupplier { AgencyId = "other", SupplierType = AgencySupplier.Hotel, Name = "Khách sạn của Agency khác", Area = "Đà Lạt", ReferencePrice = 100_000, Status = AgencySupplier.Active });
+            await db.SaveChangesAsync();
+        });
+        using var agency = await app.Login("agency");
+        var draft = new TourConfiguration("Đà Lạt 2N1Đ", Destination: "Đà Lạt", DurationDays: 2, DurationNights: 1, MaxGuests: 20);
+        var options = await Read<AiServiceCandidate[]>(await agency.PostAsJsonAsync(HotelOptions, draft), HttpStatusCode.OK);
+        Assert.Contains(options, c => c.Source == "A" && c.Name == "Khách sạn Đà Lạt của tôi" && c.PriceFrom == 575_000);
+        Assert.DoesNotContain(options, c => c.Name == "Khách sạn của Agency khác");
+        using var customer = await app.Login("customer");
+        Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync(HotelOptions, draft)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Meal_suggestions_only_include_the_signed_in_agency_directory()
+    {
+        await using var app = new App(); await app.Initialize();
+        await app.Inspect(async db =>
+        {
+            db.AgencySuppliers.AddRange(
+                new AgencySupplier { AgencyId = "agency", SupplierType = AgencySupplier.Restaurant, Name = "Nhà hàng Bina Bina", Area = "Đà Lạt", ReferencePrice = 70_000, Status = AgencySupplier.Active },
+                new AgencySupplier { AgencyId = "other", SupplierType = AgencySupplier.Restaurant, Name = "Nhà hàng Agency khác", Area = "Đà Lạt", ReferencePrice = 100_000, Status = AgencySupplier.Active });
+            await db.SaveChangesAsync();
+        });
+        using var agency = await app.Login("agency");
+        var draft = new TourConfiguration("Đà Lạt 2N1Đ", Destination: "Đà Lạt", DurationDays: 2, DurationNights: 1, MaxGuests: 20);
+        var options = await Read<AiServiceCandidate[]>(await agency.PostAsJsonAsync(MealOptions, draft), HttpStatusCode.OK);
+        Assert.Contains(options, c => c.Type == "restaurant" && c.Name == "Nhà hàng Bina Bina" && c.PriceFrom == 70_000);
+        Assert.DoesNotContain(options, c => c.Name == "Nhà hàng Agency khác");
+        using var customer = await app.Login("customer");
+        Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync(MealOptions, draft)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Attraction_replacement_classifies_ticket_without_saving_a_tour()
+    {
+        await using var app = new App(); await app.Initialize();
+        var ai = new FakeTourAi("""{"description":"Trung tâm Đà Lạt","ticketPriceKind":"free","ticketPricePerPerson":null}""");
+        await using var configured = WithAi(app, ai);
+        using var agency = await AgencyOf(configured);
+
+        var option = await Read<ActivityInput>(await agency.PostAsJsonAsync(AttractionOption,
+            new AiAttractionOptionRequest("Nhà thờ Con Gà", "Đà Lạt")), HttpStatusCode.OK);
+
+        Assert.Equal("Nhà thờ Con Gà", option.Name);
+        Assert.Equal("free", option.TicketPriceKind);
+        Assert.Null(option.TicketPricePerPerson);
+        Assert.Single(ai.Bodies);
+        using var customer = await app.Login("customer");
+        Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync(AttractionOption,
+            new AiAttractionOptionRequest("Nhà thờ Con Gà", "Đà Lạt"))).StatusCode);
+    }
 
     [Fact]
     public async Task Agency_ai_needs_no_subscription_and_is_closed_to_other_roles()
@@ -56,6 +119,45 @@ public sealed partial class TourFlowTests
         Assert.Equal([0, 1, 2], result.Select(a => a.OrderIndex));
         // Không có nhà hàng cho bữa đó thì giữ nguyên hoạt động AI viết.
         Assert.Contains(TourService.WithoutMealActivities(activities, []), a => a.Name == "Ăn trưa tại Đà Lạt");
+    }
+
+    [Fact]
+    public void Ai_draft_does_not_add_a_destination_dinner_after_departing_home()
+    {
+        var outline = new TourConfiguration("Đà Lạt 2N1Đ", Destination: "Đà Lạt", DepartureLocation: "TP. Hồ Chí Minh",
+            DurationDays: 2, DurationNights: 1, Timelines:
+            [
+                new TimelineInput(1, "Đến Đà Lạt", Activities: [new ActivityInput("Dạo chợ đêm Đà Lạt", EstimatedTime: new TimeSpan(19, 30, 0))]),
+                new TimelineInput(2, "Về TP. Hồ Chí Minh", Activities:
+                [
+                    new ActivityInput("Tham quan Thung Lũng Tình Yêu", EstimatedTime: new TimeSpan(8, 0, 0)),
+                    new ActivityInput("Khởi hành về TP. Hồ Chí Minh", EstimatedTime: new TimeSpan(13, 30, 0)),
+                ]),
+            ]);
+        var plan = new AiServicePlan([], [
+            new AiServiceChoice(1, "dinner", null, "Quán tối ngày 1", "Đà Lạt"),
+            new AiServiceChoice(2, "lunch", null, "Quán trưa ngày 2", "Đà Lạt"),
+            new AiServiceChoice(2, "dinner", null, "Quán tối Đà Lạt ngày 2", "Đà Lạt"),
+        ]);
+
+        var result = TourService.ApplyServicePlan(outline, plan, []);
+
+        Assert.Equal(["dinner"], result.Timelines![0].Meals!.Select(meal => meal.MealType));
+        Assert.Equal(["lunch"], result.Timelines[1].Meals!.Select(meal => meal.MealType));
+        Assert.DoesNotContain(result.Timelines[1].Meals!, meal => meal.RestaurantName == "Quán tối Đà Lạt ngày 2");
+    }
+
+    [Fact]
+    public void Ai_draft_keeps_dinner_if_the_group_leaves_after_dinner()
+    {
+        var outline = new TourConfiguration("Đà Lạt 2N1Đ", Destination: "Đà Lạt", DurationDays: 2, DurationNights: 1,
+            Timelines: [new TimelineInput(2, "Ngày cuối", Activities:
+                [new ActivityInput("Khởi hành về TP. Hồ Chí Minh", EstimatedTime: new TimeSpan(20, 0, 0))])]);
+        var plan = new AiServicePlan([], [new AiServiceChoice(2, "dinner", null, "Quán tối Đà Lạt", "Đà Lạt")]);
+
+        var result = TourService.ApplyServicePlan(outline, plan, []);
+
+        Assert.Single(result.Timelines![0].Meals!);
     }
 
     /// <summary>Trả lần lượt từng nội dung (lần 1: khung tour, lần 2: chọn chỗ ăn ở); hết thì lặp lại nội dung cuối.</summary>
@@ -169,6 +271,29 @@ public sealed partial class TourFlowTests
         Assert.Equal("Đà Lạt cho đoàn ABC", tour.Configuration.Name);
         Assert.Equal(3, tour.Configuration.Timelines!.Length);
         await app.Inspect(async db => Assert.Equal(1, await db.Tours.CountAsync(t => t.IsAiGenerated == true)));
+    }
+
+    [Fact]
+    public async Task Ai_save_uses_suggested_adult_price_and_twenty_percent_child_discount()
+    {
+        await using var app = new App(); await app.Initialize();
+        using var agency = await app.Login("agency");
+        var config = new TourConfiguration("Đà Lạt 2N1Đ", Destination: "Đà Lạt", DurationDays: 2,
+            DurationNights: 1, BasePrice: 1_454_000);
+
+        var tour = await Read<TourDto>(await agency.PostAsJsonAsync(SaveAi, config), HttpStatusCode.Created);
+
+        Assert.Equal(1_454_000, tour.Configuration.BasePrice);
+        Assert.Equal(1_454_000, tour.Configuration.PricingTiers!.Single(t => t.MinAge == 12).PricePerGuest);
+        Assert.Equal(1_163_200, tour.Configuration.PricingTiers!.Single(t => t.MinAge == 2).PricePerGuest);
+        Assert.Equal(0, tour.Configuration.PricingTiers!.Single(t => t.MinAge == 0).PricePerGuest);
+        await app.Inspect(async db =>
+        {
+            var prices = await db.TourPricingTiers.Where(t => t.TourId == tour.Id).ToListAsync();
+            Assert.Equal(3, prices.Count);
+            Assert.Contains(prices, p => p.MinAge == 12 && p.PricePerGuest == 1_454_000);
+            Assert.Contains(prices, p => p.MinAge == 2 && p.PricePerGuest == 1_163_200);
+        });
     }
 
     [Fact]

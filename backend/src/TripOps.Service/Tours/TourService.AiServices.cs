@@ -58,6 +58,33 @@ public sealed partial class TourService
         return result;
     }
 
+    /// <summary>Khách sạn có thể thay vào bản nháp; danh bạ luôn giới hạn theo Agency đang đăng nhập.</summary>
+    public async Task<IReadOnlyList<AiServiceCandidate>> AiHotelOptions(string actor, TourConfiguration draft, CancellationToken ct)
+    {
+        await accounts.RequireAgencyAi(actor, ct);
+        await Agency(actor, ct);
+        return (await AiServiceCandidates(actor, draft, draft.MaxGuests, ct))
+            .Where(c => c.Type == "hotel").ToArray();
+    }
+
+    /// <summary>Nhà hàng có thể thay vào một bữa của bản nháp; chỉ lấy danh bạ của Agency và Provider đủ điều kiện.</summary>
+    public async Task<IReadOnlyList<AiServiceCandidate>> AiMealOptions(string actor, TourConfiguration draft, CancellationToken ct)
+    {
+        await accounts.RequireAgencyAi(actor, ct);
+        await Agency(actor, ct);
+        return (await AiServiceCandidates(actor, draft, draft.MaxGuests, ct))
+            .Where(c => c.Type == "restaurant").ToArray();
+    }
+
+    /// <summary>Gợi ý mô tả và giá vé cho điểm mới; tour chỉ đổi trong bản nháp phía client sau khi Agency xem kết quả.</summary>
+    public async Task<ActivityInput> AiAttractionOption(string actor, AiAttractionOptionRequest request, CancellationToken ct)
+    {
+        await accounts.RequireAgencyAi(actor, ct);
+        await Agency(actor, ct);
+        ValidateObject(request);
+        return await generator.SuggestAttraction(request, ct);
+    }
+
     /// <summary>Đưa lựa chọn của AI vào lịch trình: đêm liên tiếp cùng khách sạn gộp thành một lần lưu trú; mỗi bữa một nơi.</summary>
     public static TourConfiguration ApplyServicePlan(TourConfiguration outline, AiServicePlan plan, IReadOnlyList<AiServiceCandidate> candidates)
     {
@@ -110,7 +137,12 @@ public sealed partial class TourService
             night += count - 1;
         }
 
+        var returnCutoffs = (outline.Timelines ?? [])
+            .Where(day => day.DayNumber == outline.DurationDays)
+            .ToDictionary(day => day.DayNumber, day => ReturnDepartureTime(day));
         var meals = plan.Meals.Where(c => c.MealType is "lunch" or "dinner")
+            .Where(c => !returnCutoffs.TryGetValue(c.Day, out var departure)
+                || departure is null || departure > (c.MealType == "lunch" ? new TimeSpan(12, 0, 0) : new TimeSpan(18, 30, 0)))
             .GroupBy(c => (c.Day, c.MealType!))
             .Select(g => (g.Key.Day, Input: Meal(g.First(), g.Key.Item2)))
             .Where(x => x.Input is not null)
@@ -131,6 +163,21 @@ public sealed partial class TourService
         };
 
         string Identity(AiServiceChoice c) => c.Key is { } k && byKey.ContainsKey(k) ? k.ToUpperInvariant() : "X:" + Normalize(c.ExternalName ?? "");
+    }
+
+    private static TimeSpan? ReturnDepartureTime(TimelineInput day)
+    {
+        var departures = (day.Activities ?? [])
+            .Where(activity => activity.EstimatedTime.HasValue)
+            .Where(activity =>
+            {
+                var name = Normalize(activity.Name);
+                if (Regex.IsMatch(name, @"\bve (?:khach san|noi luu tru|trung tam|nha hang|diem tham quan)\b")) return false;
+                return Regex.IsMatch(name, @"\b(?:khoi hanh|di chuyen|tro|quay|len xe|bay) ve\b|\bket thuc (?:tour|hanh trinh)\b");
+            })
+            .Select(activity => activity.EstimatedTime!.Value)
+            .ToArray();
+        return departures.Length == 0 ? null : departures.Min();
     }
 
     private static readonly Regex MealActivity = new(@"^\s*(?:ăn|dùng\s+bữa|dùng\s+cơm|bữa)\s+(sáng|trưa|tối|chiều)(?=\s|,|$)\s*(.*)$",

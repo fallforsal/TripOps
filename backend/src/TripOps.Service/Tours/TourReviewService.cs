@@ -14,7 +14,7 @@ namespace TripOps.Service.Tours;
 
 /// <summary>
 /// Kiểm tra tour trước khi đăng và lập giá tạm tính cho Agency.
-/// Mọi phép kiểm tra và phép tính tiền đều do code thực hiện; AI (nếu có) chỉ giải thích kết quả, không đổi số liệu.
+/// Mọi phép tính tiền do code thực hiện; AI có thể cung cấp giá vé tham khảo được ghi rõ nguồn ước tính.
 /// Giá nhà cung cấp chỉ đọc từ dịch vụ trên sàn và danh bạ riêng của chính Agency (không đọc danh bạ của Agency khác).
 /// </summary>
 public sealed class TourReviewService(TripOpsDbContext db, AgencySettlementService settlements, OpenAiChatClient openAi,
@@ -23,7 +23,7 @@ public sealed class TourReviewService(TripOpsDbContext db, AgencySettlementServi
     public const int MaxActivitiesPerDay = 6;
     private const int GuestsPerRoom = 2;
 
-    /// <summary>Các khoản hệ thống chưa lưu giá; thiếu thì giá chỉ là tạm tính.</summary>
+    /// <summary>Các khoản còn phải xác nhận ngoài chỗ ở, bữa ăn và vé đã ước tính trong lịch trình.</summary>
     public static readonly IReadOnlyList<(string Key, string Name)> CoreExtras =
     [
         ("transport", "Xe vận chuyển"),
@@ -36,6 +36,26 @@ public sealed class TourReviewService(TripOpsDbContext db, AgencySettlementServi
     {
         var tour = request.Configuration;
         var days = (tour.Timelines ?? []).OrderBy(t => t.DayNumber).ToArray();
+        var attractionServices = await db.Services.AsNoTracking()
+            .Where(s => s.Category == ServiceCategory.Attraction && s.Status == ServiceStatus.Approved && !s.IsPaused
+                && (s.Price > 0 || s.PriceFrom > 0))
+            .Select(s => new { s.Name, s.Price, s.PriceFrom, s.PriceTo, s.PriceUnit })
+            .Take(500).ToListAsync(ct);
+        if (attractionServices.Count > 0)
+            days = days.Select(day => day with { Activities = (day.Activities ?? []).Select(activity =>
+            {
+                var name = AttractionName(activity.Name);
+                var match = name.Length < 8 ? null : attractionServices.FirstOrDefault(s =>
+                {
+                    var candidate = AttractionName(s.Name);
+                    return candidate.Length >= 8 && (name.Contains(candidate, StringComparison.Ordinal) || candidate.Contains(name, StringComparison.Ordinal));
+                });
+                if (match is null || match.PriceUnit is not (null or "person" or "item")) return activity;
+                var price = match.Price > 0 ? match.Price
+                    : match.PriceFrom is > 0 && match.PriceTo is > 0 && match.PriceTo >= match.PriceFrom
+                        ? (match.PriceFrom.Value + match.PriceTo.Value) / 2m : match.PriceFrom;
+                return price is > 0 ? activity with { TicketPriceKind = "estimated", TicketPricePerPerson = price, TicketPriceSource = "Trên TripOps" } : activity;
+            }).ToArray() }).ToArray();
         var hotels = days.SelectMany(d => (d.Accommodations ?? []).Where(a => a.IsDefault).Select(a => (Day: d.DayNumber, Hotel: a))).ToArray();
         var meals = days.SelectMany(d => (d.Meals ?? []).Where(m => m.IsDefault).Select(m => (Day: d.DayNumber, Meal: m))).ToArray();
 
@@ -224,11 +244,31 @@ public sealed class TourReviewService(TripOpsDbContext db, AgencySettlementServi
                 unit is null or "person" or "meal" ? null : $"đơn vị “{unit}” tính một lần cho cả đoàn"));
         }
 
+        // Vé được gắn vào từng điểm tham quan của bản nháp AI. Một giá vé tổng do Agency nhập
+        // thay thế các ước tính này, tránh tính hai lần.
+        var ticketOverride = extras.Any(e => string.Equals(e.Key, "tickets", StringComparison.OrdinalIgnoreCase));
+        var ticketActivities = days.SelectMany(d => (d.Activities ?? []).Select((a, index) => (Day: d.DayNumber, Index: index, Activity: a))).ToArray();
+        if (!ticketOverride)
+        {
+            foreach (var (day, index, activity) in ticketActivities)
+            {
+                if (activity.TicketPriceKind == "estimated" && activity.TicketPricePerPerson is > 0)
+                    rules.Add(new($"ticket-{day}-{index}", activity.Name, "Vé tham quan", activity.TicketPriceSource ?? "AI ước tính", day,
+                        activity.TicketPricePerPerson.Value, "person", false, g => g,
+                        "Giá vé tham khảo; cần xác nhận với điểm tham quan."));
+                else if (activity.TicketPriceKind == "unknown")
+                    missing.Add(new($"ticket-{day}-{index}", $"Vé “{activity.Name}” (ngày {day})", "Chưa xác định giá vé."));
+            }
+        }
+        if (rules.Any(r => r.Category == "Vé tham quan" && r.Source == "AI ước tính"))
+            assumptions.Add("Giá vé do AI ước tính, chưa phải giá niêm yết được xác minh.");
+
         var dayCount = Math.Max(1, tour.DurationDays);
         foreach (var (key, name) in CoreExtras)
         {
             var input = extras.FirstOrDefault(e => string.Equals(e.Key, key, StringComparison.OrdinalIgnoreCase));
-            if (input is null) missing.Add(new(key, name, "Chưa nhập giá; nhập số tiền hoặc đánh dấu không bao gồm."));
+            if (input is null && (key != "tickets" || ticketActivities.Length == 0 || ticketActivities.All(a => a.Activity.TicketPriceKind is null or "")))
+                missing.Add(new(key, name, "Chưa nhập giá; nhập số tiền hoặc đánh dấu không bao gồm."));
         }
         foreach (var extra in extras)
         {
@@ -267,7 +307,7 @@ public sealed class TourReviewService(TripOpsDbContext db, AgencySettlementServi
             var q = r.Quantity(reference);
             return new TourCostItem(r.Key, r.Name, r.Category, r.Source, r.Day, q, r.Unit, r.UnitCost, Money(r.UnitCost * q), r.Fixed, r.Note);
         }).ToList();
-        return new TourCostEstimate(missing.Count > 0, feePercent, marginPercent, reference, items, missing, scenarios, assumptions);
+        return new TourCostEstimate(missing.Count > 0 || rules.Any(r => r.Source == "AI ước tính"), feePercent, marginPercent, reference, items, missing, scenarios, assumptions);
     }
 
     private sealed record CostRule(string Key, string Name, string Category, string Source, int? Day, decimal UnitCost, string Unit,
@@ -277,10 +317,23 @@ public sealed class TourReviewService(TripOpsDbContext db, AgencySettlementServi
         IReadOnlyDictionary<int, ServiceEntity> services, IReadOnlyDictionary<int, AgencySupplier> suppliers, bool hotel)
     {
         if (serviceId is { } sid && services.TryGetValue(sid, out var s))
-            return (s.Price > 0 ? s.Price : s.PriceFrom, s.PriceUnit?.Trim().ToLowerInvariant(), "Trên TripOps");
+        {
+            var price = s.PriceFrom is > 0 && s.PriceTo is > 0 && s.PriceTo >= s.PriceFrom
+                ? (s.PriceFrom.Value + s.PriceTo.Value) / 2m
+                : s.Price > 0 ? s.Price : s.PriceFrom;
+            return (price, s.PriceUnit?.Trim().ToLowerInvariant(), "Trên TripOps");
+        }
         if (supplierId is { } aid && suppliers.TryGetValue(aid, out var a) && a.ReferencePrice is > 0)
-            return (a.ReferencePrice, null, "Danh bạ của bạn");
-        return (snapshotPrice, null, supplierId is null ? "Bên ngoài TripOps" : "Danh bạ (giá đã lưu trong tour)");
+            return (a.ReferencePrice, hotel ? "person_night" : "person", "Danh bạ của bạn");
+        return (snapshotPrice, hotel ? "person_night" : "person", supplierId is null ? "Bên ngoài TripOps" : "Danh bạ (giá đã lưu trong tour)");
+    }
+
+    private static string AttractionName(string? name)
+    {
+        var words = GuestAssistantKnowledge.Fold(name).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var skip = 0;
+        while (skip < words.Length && words[skip] is "ve" or "tham" or "quan" or "kham" or "pha" or "diem") skip++;
+        return string.Join(' ', words.Skip(skip));
     }
 
     /// <summary>Đơn vị giá khách sạn: room_night / night / không ghi → theo phòng mỗi đêm; person / person_night → theo khách mỗi đêm.</summary>

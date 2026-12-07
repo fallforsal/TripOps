@@ -3,6 +3,7 @@ import { BedDouble, CalendarDays, Loader2, MapPin, RefreshCw, SquarePen, Users, 
 import type { TourConfiguration } from "@/app/services/wf02Tours";
 import { AI_TOUR_MAX_DAYS, AI_TOUR_MAX_GUESTS, type AiTourDraftRequest } from "@/app/services/aiTourDraft";
 import { briefViolations } from "@/app/lib/aiTourBrief";
+import { formatVnd, type TourCostEstimate } from "@/app/lib/tourReview";
 
 /**
  * UC-038: form trong khung chat AI để Agency nhập điểm đến, số ngày, số khách và (tùy chọn) "Mô tả thêm".
@@ -113,6 +114,7 @@ export function AiTourDraftCard({
   busy,
   saving,
   savedTourId,
+  estimate,
   onOpen,
   onRegenerate,
 }: {
@@ -122,6 +124,7 @@ export function AiTourDraftCard({
   busy: boolean;
   saving: boolean;
   savedTourId?: number;
+  estimate?: TourCostEstimate;
   onOpen: () => void;
   onRegenerate: () => void;
 }) {
@@ -176,6 +179,26 @@ export function AiTourDraftCard({
         </ul>
       )}
 
+      {estimate && (() => {
+        const scenario = estimate.scenarios.find((s) => s.guests === draft.maxGuests) ?? estimate.scenarios[0];
+        const tickets = estimate.items.filter((item) => item.category === "Vé tham quan");
+        const part = (category: string) => estimate.items.filter((item) => item.category === category)
+          .reduce((sum, item) => sum + item.total, 0) / (scenario?.guests || 1);
+        const parts = [["Chỗ ở", part("Khách sạn")], ["Ăn uống", part("Ăn uống")], ["Vé tham quan", part("Vé tham quan")]]
+          .filter(([, amount]) => Number(amount) > 0).map(([label, amount]) => `${label} ${formatVnd(Number(amount))}`);
+        return scenario && scenario.costPerGuest > 0 ? (
+          <div className="ai-draft-cost">
+            <b>Chi phí đã tính: {formatVnd(scenario.costPerGuest)}/khách</b>
+            <small>{parts.join(" + ")}/khách.</small>
+            <b>Giá tour nháp người lớn: {formatVnd(scenario.suggestedPricePerGuest)}/khách</b>
+            <small>Trẻ em 2–11 tuổi: {formatVnd(Math.round(scenario.suggestedPricePerGuest * 0.8))}/khách (giảm 20%).</small>
+            <small>Giá gợi ý đã cộng lợi nhuận {estimate.marginPercent}% và phí sàn {estimate.feePercent}%; Agency có thể sửa khi mở tour.</small>
+            {tickets.some((item) => item.source === "AI ước tính") && <small>Giá vé AI ước tính; cần xác nhận với điểm tham quan.</small>}
+            {estimate.missing.length > 0 && <small>Chưa tính: {estimate.missing.map((item) => item.name).join(", ")}. Cần xác nhận trước khi chốt giá bán.</small>}
+          </div>
+        ) : null;
+      })()}
+
       <div className="ai-draft-actions">
         {savedTourId ? (
           <button type="button" className="primary" onClick={onOpen}>
@@ -184,7 +207,7 @@ export function AiTourDraftCard({
         ) : (
           <button type="button" className="primary" onClick={onOpen} disabled={busy || saving}>
             {saving ? <Loader2 size={14} className="ai-spin" aria-hidden="true" /> : <SquarePen size={14} aria-hidden="true" />}
-            Mở để chỉnh sửa
+            Tạo tour
           </button>
         )}
         <button type="button" onClick={onRegenerate} disabled={busy || saving}>

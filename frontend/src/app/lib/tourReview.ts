@@ -41,6 +41,7 @@ export const EXTRA_UNIT_LABELS: Record<ExtraCostUnit, string> = {
 };
 
 export const UNIT_LABELS: Record<string, string> = {
+  person: "khách",
   room_night: "phòng/đêm",
   person_night: "khách/đêm",
   person_meal: "suất",

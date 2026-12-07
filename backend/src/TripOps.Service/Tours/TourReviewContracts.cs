@@ -41,7 +41,7 @@ public sealed record TourMissingCost(string Key, string Name, string Reason);
 public sealed record TourPriceScenario(int Guests, decimal TotalCost, decimal CostPerGuest, decimal SuggestedPricePerGuest,
     decimal CurrentPricePerGuest, decimal AgencyNetPerGuest, decimal ProfitPerGuest, bool BelowCost);
 
-/// <param name="Provisional">true = còn khoản chưa có giá: chỉ là giá tạm tính.</param>
+/// <param name="Provisional">true = còn khoản chưa có giá hoặc có giá vé do AI ước tính: chỉ là giá tạm tính.</param>
 /// <param name="FeePercent">Phí sàn đang áp dụng; khi quyết toán dùng mức chốt lúc tour hoàn thành nên có thể khác.</param>
 /// <param name="ReferenceGuests">Cỡ đoàn dùng để liệt kê Items.</param>
 public sealed record TourCostEstimate(bool Provisional, decimal FeePercent, decimal MarginPercent, int ReferenceGuests,

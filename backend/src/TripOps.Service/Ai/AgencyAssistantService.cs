@@ -45,8 +45,9 @@ public sealed class AgencyAssistantService(OpenAiChatClient openAi, AiAssistantO
         - Trình bày theo thứ tự: (1) "Cần sửa" (severity error), (2) "Nên xem lại" (warning), (3) giá theo từng cỡ đoàn,
           (4) khoản còn thiếu giá. Mỗi cỡ đoàn một dòng: "Đoàn 20 khách: chi phí 970.000đ/khách, giá gợi ý 1.294.000đ/khách, bạn nhận ...".
         - CHÉP ĐÚNG con số từ kết quả công cụ (định dạng nghìn bằng dấu chấm, thêm "đ"). Không tự cộng, nhân hay làm tròn lại.
-        - provisional = true: luôn ghi "GIÁ TẠM TÍNH (còn thiếu: ...)" và hỏi Agency giá xe, vé tham quan, hướng dẫn viên, bảo hiểm
-          (cả đoàn hay mỗi khách, mỗi ngày hay cả tour), hoặc khoản nào không bao gồm. Khi Agency trả lời thì gọi lại review_tour
+        - provisional = true: luôn ghi "GIÁ TẠM TÍNH"; nếu danh sách thiếu không rỗng thì liệt kê và chỉ hỏi những khoản thực sự còn thiếu
+          (cả đoàn hay mỗi khách, mỗi ngày hay cả tour), hoặc khoản nào không bao gồm. Giá vé đã có từ TripOps hay AI ước tính
+          thì không hỏi lại, nhưng nhắc xác nhận giá AI ước tính trước khi bán. Khi Agency trả lời thì gọi lại review_tour
           với extra_costs gồm TẤT CẢ các khoản Agency đã nêu trong hội thoại.
         - Giải thích ngắn: đoàn đông thì chi phí cả đoàn (xe, HDV) chia cho nhiều khách nên giá mỗi khách giảm; phí sàn có thể đổi khi quyết toán.
         - Giá bán cuối cùng do Agency chốt; muốn sửa tour thì mở tour trong "Quản lý Tour".

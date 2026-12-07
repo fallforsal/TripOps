@@ -4,8 +4,11 @@ import { useAuth } from "@/app/contexts/AuthContext";
 import { ApiError } from "@/app/lib/http";
 import { askAgencyAssistant, askGuestAssistant, type AiTourCard } from "@/app/services/aiAssistant";
 import type { TourConfiguration } from "@/app/services/wf02Tours";
-import { openAiDraftEditor, previewAiTour, saveAiTour, type AiTourDraftRequest } from "@/app/services/aiTourDraft";
+import { aiAttractionOption, aiHotelOptions, aiMealOptions, openAiDraftEditor, previewAiTour, reviewAiDraft, saveAiTour, withAiSuggestedPrices, type AiHotelOption, type AiMealOption, type AiTourDraftRequest } from "@/app/services/aiTourDraft";
 import { AiTourDesignForm, AiTourDraftCard } from "./AiTourDesigner";
+import { mealChangeTarget, mealTypeReply, replaceDraftMeal, selectedMealOption, type MealTarget } from "@/app/lib/aiDraftMealEdit";
+import { attractionChangeTarget, replaceAttractionReference, replaceDraftAttraction, type AttractionChange } from "@/app/lib/aiDraftAttractionEdit";
+import type { TourCostEstimate } from "@/app/lib/tourReview";
 import { nextTourContext } from "@/app/lib/guestTourContext";
 
 interface Turn {
@@ -17,7 +20,12 @@ interface Turn {
   /** Lượt thuộc phần soạn tour: chỉ hiển thị, không gửi vào chatbot. */
   local?: boolean;
   /** UC-038 (chỉ Agency): ô nhập thông tin tour, hoặc khung tour AI vừa soạn. Không gửi vào chatbot. */
-  design?: { kind: "form"; initial?: AiTourDraftRequest } | { kind: "draft"; request: AiTourDraftRequest; draft: TourConfiguration; savedTourId?: number };
+  design?: { kind: "form"; initial?: AiTourDraftRequest } | { kind: "draft"; request: AiTourDraftRequest; draft: TourConfiguration; estimate?: TourCostEstimate; savedTourId?: number };
+  hotelOptions?: AiHotelOption[];
+  mealOptions?: AiMealOption[];
+  mealChoiceDay?: number;
+  targetMeal?: MealTarget;
+  targetDraftId?: number;
 }
 
 const WELCOME =
@@ -36,6 +44,8 @@ const AGENCY_WELCOME =
 const AGENCY_SUGGESTIONS = [DESIGN_TOUR, "Kiểm tra & tính giá tạm một tour của tôi", "Booking nào sắp khởi hành trong 7 ngày tới?", "Booking nào còn chưa thanh toán đủ?"];
 /** Agency gõ tay "thiết kế tour", "tạo tour"... cũng mở form thay vì hỏi chatbot. */
 const DESIGN_INTENT = /(thiết kế|tạo|soạn|lên)\s+(1\s+|một\s+)?(khung\s+)?tour/i;
+const HOTEL_CHANGE_INTENT = /(?:đổi|thay|gợi ý|tìm).{0,45}khách\s*sạn|khách\s*sạn.{0,45}(?:khác|thay|đổi)/i;
+const CREATE_CURRENT_DRAFT = /^(?:tạo(?: lại)? tour(?: này| cho tôi)?|lưu tour(?: này)?)$/i;
 
 const MAX_LENGTH = 1000;
 
@@ -54,6 +64,9 @@ function latestDraft(turns: Turn[]): TourConfiguration | null {
     if (design?.kind === "draft") return design.draft;
   }
   return null;
+}
+function latestDraftTurn(turns: Turn[]): Turn | undefined {
+  return [...turns].reverse().find((turn) => turn.design?.kind === "draft");
 }
 const money = (value: number) => `${Math.round(value).toLocaleString("vi-VN")}đ`;
 
@@ -190,12 +203,16 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
     try {
       const result = await previewAiTour(input, controller.signal);
       if (request.current !== controller) return;
+      const estimate = (await reviewAiDraft(result, input.groupSize, controller.signal)).estimate;
+      if (request.current !== controller) return;
+      const scenario = estimate?.scenarios.find((s) => s.guests === input.groupSize) ?? estimate?.scenarios[0];
+      const pricedDraft = withAiSuggestedPrices(result, scenario?.suggestedPricePerGuest);
       retry.current = null;
       setTurns((old) => [...old, {
         id: ++sequence.current,
         role: "assistant",
-        content: "Mình đã soạn xong khung tour kèm chỗ ở và ăn uống, ưu tiên nhà cung cấp đã liên kết với bạn, rồi đến dịch vụ trên TripOps. Bạn xem qua, ưng thì mở để chỉnh sửa, chưa ưng thì tạo lại:",
-        design: { kind: "draft", request: input, draft: result },
+        content: "Mình đã soạn khung tour và tính các khoản có giá. Bạn có thể yêu cầu đổi khách sạn, bữa ăn hoặc bấm Tạo tour:",
+        design: { kind: "draft", request: input, draft: pricedDraft, estimate },
         local: true,
       }]);
     } catch (e) {
@@ -229,6 +246,7 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
   /** "Mở để chỉnh sửa": lúc này mới lưu thành tour nháp, rồi mở trang sửa tour. */
   const openDraft = async (turn: Turn) => {
     if (turn.design?.kind !== "draft") return;
+    const design = turn.design;
     if (turn.design.savedTourId) {
       openAiDraftEditor(turn.design.savedTourId);
       onClose();
@@ -237,7 +255,8 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
     setSavingTurn(turn.id);
     setError("");
     try {
-      const saved = await saveAiTour(turn.design.draft);
+      const saved = await saveAiTour(withAiSuggestedPrices(design.draft,
+        design.estimate?.scenarios.find((scenario) => scenario.guests === design.request.groupSize)?.suggestedPricePerGuest));
       setTurns((old) => old.map((t) => (t.id === turn.id && t.design?.kind === "draft" ? { ...t, design: { ...t.design, savedTourId: saved.id } } : t)));
       retry.current = null;
       openAiDraftEditor(saved.id);
@@ -250,9 +269,249 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
     }
   };
 
+  const suggestHotels = async (question: string, target: Turn) => {
+    if (target.design?.kind !== "draft") return;
+    setDraft("");
+    setError("");
+    setSending(true);
+    setTurns((old) => [...old, { id: ++sequence.current, role: "user", content: question, local: true }]);
+    const controller = new AbortController();
+    request.current?.abort();
+    request.current = controller;
+    try {
+      const candidates = await aiHotelOptions(target.design.draft, controller.signal);
+      if (request.current !== controller) return;
+      const currentNames = new Set((target.design.draft.timelines ?? [])
+        .flatMap((day) => day.accommodations ?? []).filter((stay) => stay.isDefault !== false)
+        .map((stay) => stay.hotelName.toLocaleLowerCase("vi-VN")));
+      const star = question.match(/([1-5])\s*sao/i)?.[1];
+      const filtered = candidates.filter((hotel) => !currentNames.has(hotel.name.toLocaleLowerCase("vi-VN"))
+        && (!star || hotel.starRating === Number(star)));
+      if (/rẻ|tiết kiệm|giá thấp/i.test(question)) filtered.sort((a, b) => (a.priceFrom ?? Infinity) - (b.priceFrom ?? Infinity));
+      setTurns((old) => [...old, {
+        id: ++sequence.current, role: "assistant", local: true,
+        content: filtered.length ? "Chọn khách sạn phù hợp bên dưới; bản nháp và chi phí sẽ được cập nhật trước khi tạo tour:" : "Chưa có khách sạn khác phù hợp trong danh bạ hoặc trên TripOps. Bạn có thể sửa điều kiện tìm kiếm hoặc chọn thủ công ở trang sửa tour.",
+        hotelOptions: filtered.slice(0, 8), targetDraftId: target.id,
+      }]);
+    } catch (e) {
+      if (request.current === controller) setError(errorText(e));
+    } finally {
+      if (request.current === controller) { request.current = null; setSending(false); }
+    }
+  };
+
+  const chooseHotel = async (option: AiHotelOption, targetDraftId: number, optionTurnId: number) => {
+    const source = turns.find((turn) => turn.id === targetDraftId);
+    if (source?.design?.kind !== "draft") return;
+    const design = source.design;
+    const current = design.draft;
+    const firstStay = current.timelines?.flatMap((day) => day.accommodations ?? []).find((stay) => stay.isDefault !== false);
+    const newStay = {
+      hotelName: option.name,
+      destinationName: option.area || firstStay?.destinationName || current.destination || "Điểm đến",
+      roomType: firstStay?.roomType ?? null,
+      nightsCount: firstStay?.nightsCount ?? current.durationNights,
+      starRating: option.starRating ?? firstStay?.starRating ?? 3,
+      isDefault: true,
+      priceDifference: 0,
+      addressNotes: option.address ?? null,
+      serviceId: option.source === "P" ? option.id : null,
+      supplierSource: option.source === "P" ? "PLATFORM_PARTNER" as const : "AGENCY_SUPPLIER" as const,
+      agencySupplierId: option.source === "A" ? option.id : null,
+      supplier: option.source === "A" ? { address: option.address ?? undefined, area: option.area ?? undefined, referencePrice: option.priceFrom ?? undefined } : null,
+    };
+    let replaced = false;
+    const timelines = current.timelines.map((day) => ({
+      ...day,
+      accommodations: (day.accommodations ?? []).map((stay) => {
+        if (stay.isDefault === false || stay.hotelName !== firstStay?.hotelName || stay.destinationName !== firstStay?.destinationName) return stay;
+        replaced = true;
+        return { ...newStay, nightsCount: stay.nightsCount };
+      }),
+    }));
+    if (!replaced && timelines.length && current.durationNights > 0) timelines[0] = { ...timelines[0], accommodations: [...(timelines[0].accommodations ?? []), newStay] };
+    const updated = { ...current, timelines };
+    setSending(true);
+    const controller = new AbortController();
+    request.current?.abort();
+    request.current = controller;
+    try {
+      const estimate = (await reviewAiDraft(updated, design.request.groupSize, controller.signal)).estimate;
+      if (request.current !== controller) return;
+      const scenario = estimate?.scenarios.find((s) => s.guests === design.request.groupSize) ?? estimate?.scenarios[0];
+      const pricedDraft = withAiSuggestedPrices(updated, scenario?.suggestedPricePerGuest);
+      setTurns((old) => [
+        ...old.map((turn) => turn.id === targetDraftId ? { ...turn, design: undefined }
+          : turn.id === optionTurnId ? { ...turn, hotelOptions: undefined } : turn),
+        { id: ++sequence.current, role: "assistant", local: true,
+          content: `Đã chọn ${option.name}. Bản nháp và chi phí đã cập nhật; bấm Tạo tour để lưu:`,
+          design: { kind: "draft", request: design.request, draft: pricedDraft, estimate } },
+      ]);
+    } catch (e) {
+      if (request.current === controller) setError(errorText(e));
+    } finally {
+      if (request.current === controller) { request.current = null; setSending(false); }
+    }
+  };
+
+  const suggestMeals = async (question: string, source: Turn, target: MealTarget) => {
+    if (source.design?.kind !== "draft") return;
+    if (!source.design.draft.timelines.find((day) => day.dayNumber === target.day)?.meals
+      .some((meal) => meal.mealType === target.mealType && meal.isDefault !== false)) {
+      setDraft("");
+      setTurns((old) => [...old, { id: ++sequence.current, role: "user", content: question, local: true },
+        { id: ++sequence.current, role: "assistant", content: `Ngày ${target.day} chưa có bữa ăn này để thay.`, local: true }]);
+      return;
+    }
+    setDraft("");
+    setError("");
+    setSending(true);
+    setTurns((old) => [...old.map((turn) => turn.targetDraftId === source.id && (turn.mealChoiceDay || turn.mealOptions)
+      ? { ...turn, mealChoiceDay: undefined, mealOptions: undefined } : turn),
+      { id: ++sequence.current, role: "user", content: question, local: true }]);
+    const controller = new AbortController();
+    request.current?.abort();
+    request.current = controller;
+    try {
+      const candidates = await aiMealOptions(source.design.draft, controller.signal);
+      if (request.current !== controller) return;
+      const current = source.design.draft.timelines.find((day) => day.dayNumber === target.day)?.meals
+        .find((meal) => meal.mealType === target.mealType && meal.isDefault !== false);
+      const options = candidates.filter((item) => item.name !== current?.restaurantName);
+      if (/rẻ|tiết kiệm|giá thấp/i.test(question)) options.sort((a, b) => (a.priceFrom ?? Infinity) - (b.priceFrom ?? Infinity));
+      const label = target.mealType === "lunch" ? "trưa" : target.mealType === "dinner" ? "tối" : "sáng";
+      setTurns((old) => [...old, {
+        id: ++sequence.current, role: "assistant", local: true,
+        content: options.length ? `Chọn nhà hàng cho bữa ${label} ngày ${target.day}. Mình sẽ đổi trong bản nháp và tính lại giá:`
+          : `Chưa có nhà hàng khác phù hợp cho bữa ${label} ngày ${target.day} trong danh bạ hoặc trên TripOps.`,
+        mealOptions: options, targetDraftId: source.id, targetMeal: target,
+      }]);
+    } catch (e) {
+      if (request.current === controller) setError(errorText(e));
+    } finally {
+      if (request.current === controller) { request.current = null; setSending(false); }
+    }
+  };
+
+  const chooseMeal = async (option: AiMealOption, optionTurn: Turn, question = `Chọn ${option.name}`) => {
+    const source = turns.find((turn) => turn.id === optionTurn.targetDraftId);
+    if (source?.design?.kind !== "draft" || !optionTurn.targetMeal || !optionTurn.mealOptions?.some((item) => item.key === option.key)) return;
+    const design = source.design;
+    const target = optionTurn.targetMeal;
+    const oldUnitCost = design.estimate?.items.find((item) => item.key === `meal-${target.day}-${target.mealType}`)?.unitCost;
+    const updated = replaceDraftMeal(design.draft, option, target, oldUnitCost);
+    setDraft("");
+    setError("");
+    setSending(true);
+    setTurns((old) => [...old, { id: ++sequence.current, role: "user", content: question, local: true }]);
+    const controller = new AbortController();
+    request.current?.abort();
+    request.current = controller;
+    try {
+      const estimate = (await reviewAiDraft(updated, design.request.groupSize, controller.signal)).estimate;
+      if (request.current !== controller) return;
+      const scenario = estimate.scenarios.find((s) => s.guests === design.request.groupSize) ?? estimate.scenarios[0];
+      const pricedDraft = withAiSuggestedPrices(updated, scenario?.suggestedPricePerGuest);
+      const label = target.mealType === "lunch" ? "trưa" : target.mealType === "dinner" ? "tối" : "sáng";
+      setTurns((old) => [
+        ...old.map((turn) => turn.id === source.id ? { ...turn, design: undefined }
+          : turn.targetDraftId === source.id ? { ...turn, mealOptions: undefined, mealChoiceDay: undefined } : turn),
+        { id: ++sequence.current, role: "assistant", local: true,
+          content: `Đã đổi bữa ${label} ngày ${target.day} sang ${option.name} trong bản nháp. Giá đã tính lại; bấm Tạo tour để lưu:`,
+          design: { kind: "draft", request: design.request, draft: pricedDraft, estimate } },
+      ]);
+    } catch (e) {
+      if (request.current === controller) setError(errorText(e));
+    } finally {
+      if (request.current === controller) { request.current = null; setSending(false); }
+    }
+  };
+
+  const changeAttraction = async (question: string, source: Turn, change: AttractionChange) => {
+    if (source.design?.kind !== "draft") return;
+    const design = source.design;
+    setDraft("");
+    setError("");
+    setSending(true);
+    setTurns((old) => [...old, { id: ++sequence.current, role: "user", content: question, local: true }]);
+    const controller = new AbortController();
+    request.current?.abort();
+    request.current = controller;
+    try {
+      const option = await aiAttractionOption(change.newName, design.draft.destination || design.request.destination, controller.signal);
+      if (request.current !== controller) return;
+      const updated = replaceDraftAttraction(design.draft, change, option);
+      const estimate = (await reviewAiDraft(updated, design.request.groupSize, controller.signal)).estimate;
+      if (request.current !== controller) return;
+      const scenario = estimate.scenarios.find((s) => s.guests === design.request.groupSize) ?? estimate.scenarios[0];
+      const pricedDraft = withAiSuggestedPrices(updated, scenario?.suggestedPricePerGuest);
+      const nextRequest = { ...design.request,
+        style: replaceAttractionReference(design.request.style, change.oldName, option.name) };
+      const ticket = estimate.items.find((item) => item.key === `ticket-${change.day}-${change.index}`);
+      const ticketNote = ticket ? `Vé tham quan: ${money(ticket.unitCost)}/khách (${ticket.source}).`
+        : option.ticketPriceKind === "free" ? "AI đánh giá điểm này miễn vé; hãy xác nhận trước khi đăng."
+          : "Chưa xác định giá vé của điểm mới.";
+      setTurns((old) => [
+        ...old.map((turn) => turn.id === source.id ? { ...turn, design: undefined } : turn),
+        { id: ++sequence.current, role: "assistant", local: true,
+          content: `Đã thay ${change.oldName} bằng ${option.name} trong lịch trình ngày ${change.day}. ${ticketNote} Bản nháp đã tính lại; bấm Tạo tour để lưu:`,
+          design: { kind: "draft", request: nextRequest, draft: pricedDraft, estimate } },
+      ]);
+    } catch (e) {
+      if (request.current === controller) setError(errorText(e));
+    } finally {
+      if (request.current === controller) { request.current = null; setSending(false); }
+    }
+  };
+
   const send = async (text: string) => {
     const question = text.trim().slice(0, MAX_LENGTH);
     if (!question || sending) return;
+    const existingDraft = latestDraftTurn(turns);
+    if (isAgency && existingDraft && CREATE_CURRENT_DRAFT.test(question)) {
+      const unresolvedMeal = turns.some((turn) => turn.targetDraftId === existingDraft.id && (turn.mealChoiceDay || turn.mealOptions?.length));
+      if (unresolvedMeal) {
+        setDraft("");
+        setTurns((old) => [...old, { id: ++sequence.current, role: "user", content: question, local: true },
+          { id: ++sequence.current, role: "assistant", content: "Hãy chọn bữa ăn và nhà hàng ở phía trên trước; sau đó mình sẽ đưa bản nháp đã đổi để tạo tour.", local: true }]);
+        return;
+      }
+      return void openDraft(existingDraft);
+    }
+    const pendingMealChoice = [...turns].reverse().find((turn) => turn.mealChoiceDay && turn.targetDraftId === existingDraft?.id);
+    const clarifiedType = pendingMealChoice && mealTypeReply(question);
+    if (existingDraft && pendingMealChoice?.mealChoiceDay && clarifiedType)
+      return void suggestMeals(question, existingDraft, { day: pendingMealChoice.mealChoiceDay, mealType: clarifiedType });
+    const attractionRequest = isAgency && existingDraft?.design?.kind === "draft"
+      ? attractionChangeTarget(question, existingDraft.design.draft) : null;
+    if (attractionRequest?.change && existingDraft) return void changeAttraction(question, existingDraft, attractionRequest.change);
+    if (attractionRequest?.error) {
+      setDraft("");
+      setTurns((old) => [...old, { id: ++sequence.current, role: "user", content: question, local: true },
+        { id: ++sequence.current, role: "assistant", content: attractionRequest.error!, local: true }]);
+      return;
+    }
+    const mealRequest = isAgency && existingDraft?.design?.kind === "draft" ? mealChangeTarget(question, existingDraft.design.draft) : null;
+    if (mealRequest) {
+      if (mealRequest.target && existingDraft) return void suggestMeals(question, existingDraft, mealRequest.target);
+      setDraft("");
+      setTurns((old) => [...old, { id: ++sequence.current, role: "user", content: question, local: true },
+        { id: ++sequence.current, role: "assistant", content: mealRequest.error ?? "Hãy chỉ rõ bữa ăn cần đổi.", local: true,
+          mealChoiceDay: mealRequest.day, targetDraftId: existingDraft?.id }]);
+      return;
+    }
+    const pendingMeal = [...turns].reverse().find((turn) => turn.mealOptions?.length && turn.targetDraftId === existingDraft?.id);
+    if (isAgency && pendingMeal?.mealOptions) {
+      const selected = selectedMealOption(question, pendingMeal.mealOptions);
+      if (selected) return void chooseMeal(selected, pendingMeal, question);
+      if (/^(?:chọn|lấy|dùng)\b/i.test(question)) {
+        setDraft("");
+        setTurns((old) => [...old, { id: ++sequence.current, role: "user", content: question, local: true },
+          { id: ++sequence.current, role: "assistant", content: "Mình chưa tìm thấy nhà hàng đó trong danh sách gợi ý. Hãy bấm chọn một nhà hàng bên trên để cập nhật bản nháp.", local: true }]);
+        return;
+      }
+    }
+    if (isAgency && existingDraft && HOTEL_CHANGE_INTENT.test(question)) return void suggestHotels(question, existingDraft);
     if (isAgency && (question === DESIGN_TOUR || DESIGN_INTENT.test(question))) return showDesignForm(question);
     retry.current = () => void send(question);
     const history = [...turns, { id: ++sequence.current, role: "user" as const, content: question }];
@@ -344,6 +603,43 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
               </div>
             )}
             {turn.offline && <span className="ai-offline-note">Trả lời nhanh theo dữ liệu có sẵn</span>}
+            {turn.hotelOptions && turn.targetDraftId && turn.hotelOptions.length > 0 && (
+              <div className="ai-hotel-options" aria-label="Khách sạn gợi ý">
+                {turn.hotelOptions.map((hotel) => (
+                  <button key={hotel.key} type="button" className="ai-hotel-option" disabled={sending || savingTurn !== null}
+                    onClick={() => void chooseHotel(hotel, turn.targetDraftId!, turn.id)}>
+                    <strong>{hotel.name} {hotel.starRating ? `· ${hotel.starRating} sao` : ""}</strong>
+                    <small>{hotel.source === "A" ? "Danh bạ của bạn" : "Trên TripOps"} · {hotel.area || "Chưa rõ khu vực"}
+                      {hotel.priceFrom ? ` · Từ ${money(hotel.priceFrom)}/${hotel.source === "A" ? "người/đêm" : "phòng/đêm"}` : " · Chưa có giá"}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+            {turn.mealOptions && turn.targetDraftId && turn.targetMeal && turn.mealOptions.length > 0 && (
+              <div className="ai-hotel-options" aria-label="Nhà hàng gợi ý">
+                {[...turn.mealOptions.filter((item) => item.source === "A").slice(0, 6),
+                  ...turn.mealOptions.filter((item) => item.source === "P").slice(0, 6)].map((item) => (
+                  <button key={item.key} type="button" className="ai-hotel-option" disabled={sending || savingTurn !== null}
+                    onClick={() => void chooseMeal(item, turn)}>
+                    <strong>{item.name}</strong>
+                    <small>{item.source === "A" ? "Danh bạ của bạn" : "Trên TripOps"} · {item.area || "Chưa rõ khu vực"}
+                      {item.priceFrom ? ` · Từ ${money(item.priceFrom)}/người` : " · Chưa có giá"}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+            {turn.mealChoiceDay && turn.targetDraftId && (
+              <div className="ai-suggestions" aria-label="Chọn bữa ăn cần đổi">
+                <button type="button" disabled={sending} onClick={() => {
+                  const source = turns.find((item) => item.id === turn.targetDraftId);
+                  if (source) void suggestMeals("Bữa trưa", source, { day: turn.mealChoiceDay!, mealType: "lunch" });
+                }}>Bữa trưa ngày {turn.mealChoiceDay}</button>
+                <button type="button" disabled={sending} onClick={() => {
+                  const source = turns.find((item) => item.id === turn.targetDraftId);
+                  if (source) void suggestMeals("Bữa tối", source, { day: turn.mealChoiceDay!, mealType: "dinner" });
+                }}>Bữa tối ngày {turn.mealChoiceDay}</button>
+              </div>
+            )}
             {turn.design?.kind === "form" && (
               <AiTourDesignForm initial={turn.design.initial} disabled={sending} onSubmit={(r) => void designTour(r, turn.id)} />
             )}
@@ -354,6 +650,7 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
                 busy={sending}
                 saving={savingTurn === turn.id}
                 savedTourId={turn.design.savedTourId}
+                estimate={turn.design.estimate}
                 onOpen={() => void openDraft(turn)}
                 onRegenerate={() => { if (turn.design?.kind === "draft") void designTour(turn.design.request); }}
               />

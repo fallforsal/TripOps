@@ -97,6 +97,9 @@ export interface User {
 }
 
 export interface Location {
+  ticketPriceKind?: "none" | "free" | "estimated" | "unknown" | null;
+  ticketPricePerPerson?: number | null;
+  ticketPriceSource?: string | null;
   originalName?: string;
   changeReason?: string;
   id: string;

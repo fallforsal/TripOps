@@ -38,10 +38,11 @@ public static partial class TourBriefCheck
     /// </summary>
     private static IReadOnlyList<string> FreeText(string text, Regex? pattern) => pattern is null ? [] :
         pattern.Matches(text).SelectMany(m => Regex.Split(m.Groups[1].Value, @"\s+và\s+", RegexOptions.IgnoreCase))
+            .SelectMany(item => Regex.Split(item, @"(?<!^)(?=\b(?:nhà\s+thờ|cây\s+thông|thung\s+lũng|quảng\s+trường|vườn\s+hoa|bãi\s+biển|hồ|ga|chợ|thác|đồi)\b)", RegexOptions.IgnoreCase))
             .Select(item => item.Trim()).Where(item => item.Length is >= 2 and <= 80)
             .Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToArray();
 
-    [GeneratedRegex(@"(?:phải\s+(?:đi|có|ghé|tham quan)|bắt\s+buộc(?:\s+có)?|nhất\s+định\s+(?:đi|có))\s+([^,.;\n]+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:phải\s+(?:đi|có|ghé|tham quan)|muốn\s+(?:đi|ghé|tham\s+quan)|bắt\s+buộc(?:\s+có)?|nhất\s+định\s+(?:đi|có))\s+([^,.;\n]+)", RegexOptions.IgnoreCase)]
     private static partial Regex MustPattern();
     [GeneratedRegex(@"(?:tránh|không\s+(?:đi|muốn|có))\s+([^,.;\n]+)", RegexOptions.IgnoreCase)]
     private static partial Regex AvoidPattern();
