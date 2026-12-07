@@ -71,6 +71,10 @@ public static class DependencyInjection
         services.AddScoped<Ai.CustomerProfileReply>();
         services.AddScoped<Ai.GuestAssistantService>();
         services.AddScoped<Ai.AgencyAssistantService>();
+        // Trợ lý Agency: công cụ chỉ đọc booking của chính Agency; kiểm tra tour + giá tạm tính (code tính, AI chỉ giải thích).
+        services.AddScoped<Ai.AgencyBookingTools>();
+        services.AddScoped<Tours.TourReviewService>();
+        services.AddScoped<Ai.AgencyTourReviewTool>();
         return services;
     }
 }

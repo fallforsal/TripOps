@@ -32,8 +32,8 @@ const SUGGESTIONS = [
 
 const DESIGN_TOUR = "Lên thiết kế tour";
 const AGENCY_WELCOME =
-  "Xin chào! Mình là Trợ lý TripOps dành cho Agency. Mình có thể soạn khung tour mới từ điểm đến và số ngày, gợi ý khách sạn, nhà hàng (ưu tiên nhà cung cấp của bạn), góp ý lịch trình, và trả lời về chính sách giá, hủy tour trên TripOps.";
-const AGENCY_SUGGESTIONS = [DESIGN_TOUR, "Gợi ý khách sạn, nhà hàng cho đoàn khách", "Lịch trình mỗi ngày nên sắp xếp thế nào?"];
+  "Xin chào! Mình có thể giúp bạn lên tour, chọn dịch vụ, rà tour và ước tính giá (gõ mã tour hoặc “kiểm tra tour này”), tra cứu booking và giải đáp chính sách.";
+const AGENCY_SUGGESTIONS = [DESIGN_TOUR, "Kiểm tra & tính giá tạm một tour của tôi", "Booking nào sắp khởi hành trong 7 ngày tới?", "Booking nào còn chưa thanh toán đủ?"];
 /** Agency gõ tay "thiết kế tour", "tạo tour"... cũng mở form thay vì hỏi chatbot. */
 const DESIGN_INTENT = /(thiết kế|tạo|soạn|lên)\s+(1\s+|một\s+)?(khung\s+)?tour/i;
 
@@ -350,12 +350,12 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
             {turn.design?.kind === "draft" && (
               <AiTourDraftCard
                 draft={turn.design.draft}
+                style={turn.design.request.style}
                 busy={sending}
                 saving={savingTurn === turn.id}
                 savedTourId={turn.design.savedTourId}
                 onOpen={() => void openDraft(turn)}
                 onRegenerate={() => { if (turn.design?.kind === "draft") void designTour(turn.design.request); }}
-                onAsk={(question) => void send(question)}
               />
             )}
           </div>
