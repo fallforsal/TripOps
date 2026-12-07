@@ -1054,8 +1054,8 @@ export function AgencyTourManagement({
         open={!!pendingAction}
         onOpenChange={(open) => !open && setPendingAction(null)}
       >
-        <AlertDialogContent tone={pendingAction?.type === "delete" ? "error" : pendingAction?.type === "publish" ? "success" : pendingAction?.type === "duplicate" ? "info" : "warning"} className="max-w-md p-6 rounded-2xl bg-white shadow-xl border border-slate-200">
-          <AlertDialogHeader className="space-y-3">
+        <AlertDialogContent tone={pendingAction?.type === "delete" ? "error" : pendingAction?.type === "publish" ? "success" : pendingAction?.type === "duplicate" ? "info" : "warning"} className="max-w-md min-w-0 overflow-x-hidden p-6 rounded-2xl bg-white shadow-xl border border-slate-200">
+          <AlertDialogHeader className="min-w-0 space-y-3">
             {/* Header Icon & Title */}
             <div className="flex items-center gap-3">
               {pendingAction?.type === "delete" && (
@@ -1079,7 +1079,7 @@ export function AgencyTourManagement({
                 </div>
               )}
 
-              <div>
+              <div className="min-w-0">
                 <AlertDialogTitle className="text-base font-bold text-slate-900 leading-snug">
                   {pendingAction?.type === "delete" &&
                     "Xác nhận xóa vĩnh viễn tour"}
@@ -1101,7 +1101,7 @@ export function AgencyTourManagement({
 
             {/* Tour Info Preview Box */}
             {pendingAction?.tour && (
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-3 text-left">
+              <div className="min-w-0 p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-3 text-left">
                 <img
                   src={
                     pendingAction.tour.image ||
@@ -1116,7 +1116,7 @@ export function AgencyTourManagement({
                   <p className="text-xs font-bold text-slate-900 truncate">
                     {pendingAction.tour.name}
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 break-words">
                     {pendingAction.tour.destination} ·{" "}
                     {pendingAction.tour.duration}
                   </p>
@@ -1158,7 +1158,7 @@ export function AgencyTourManagement({
             </AlertDialogDescription>
           </AlertDialogHeader>
 
-          <AlertDialogFooter className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+          <AlertDialogFooter className="min-w-0 flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
             <AlertDialogCancel
               onClick={() => setPendingAction(null)}
               className="border-slate-300 text-slate-700 hover:bg-slate-100 text-xs px-4 h-9"

@@ -13,10 +13,17 @@ public sealed record AgencyChatRequest([Required, MinLength(1), MaxLength(30)] L
 /// <summary>
 /// Trợ lý AI cho Agency (UC-038): góp ý thiết kế và vận hành tour, ví dụ chỗ ở, ăn uống cho khung tour vừa soạn.
 /// Khác chatbot khách: không tìm tour để mua, không trả lời như đang tư vấn khách đặt tour.
-/// Không có công cụ đọc/ghi dữ liệu; Agency tự áp dụng góp ý trong trang sửa tour.
+/// Công cụ: ĐỌC booking của chính Agency (AgencyBookingTools) và kiểm tra/tính giá tạm tính tour (AgencyTourReviewTool).
+/// Không sửa dữ liệu; Agency tự thao tác trên trang tương ứng.
 /// </summary>
-public sealed class AgencyAssistantService(OpenAiChatClient openAi, AiAssistantOptions options, TourService tours, ILogger<AgencyAssistantService> logger)
+public sealed class AgencyAssistantService(OpenAiChatClient openAi, AiAssistantOptions options, TourService tours, AgencyBookingTools bookings,
+    AgencyTourReviewTool tourReview, ILogger<AgencyAssistantService> logger)
 {
+    private const int MaxToolRounds = 3;
+
+    /// <summary>Công cụ của trợ lý Agency: đọc booking của chính Agency và kiểm tra/tính giá tour. Không có công cụ ghi dữ liệu.</summary>
+    public static readonly JsonArray Tools = new(AgencyBookingTools.Definitions.Select(t => t!.DeepClone())
+        .Append(AgencyTourReviewTool.Definition.DeepClone()).ToArray());
     private const int MaxHistory = 10;
     private const int MaxMessageLength = 1000;
 
@@ -29,6 +36,20 @@ public sealed class AgencyAssistantService(OpenAiChatClient openAi, AiAssistantO
         - Chỗ ở: nên ở khu vực nào, hạng sao, loại phòng và cách xếp phòng cho đoàn, ở mấy đêm, đêm nào ở đâu.
         - Ăn uống: bữa nào ăn ở đâu (theo khu vực trong lịch trình), món đặc sản địa phương nên đưa vào, ăn set menu hay buffet cho đoàn, lưu ý khách ăn chay/trẻ em.
         - Cách định giá theo độ tuổi, nội dung bao gồm/không bao gồm, quy trình bán tour và chính sách trên TripOps.
+        - Tra cứu booking của CHÍNH Agency bằng công cụ list_my_bookings / get_my_booking: booking sắp khởi hành, chờ duyệt,
+          còn đợt thu chưa trả, chưa phân hướng dẫn viên, sự cố, hoàn tiền, quyết toán phần của Agency.
+        - Kiểm tra tour trước khi đăng và tính giá tạm tính theo số khách bằng công cụ review_tour (tour của Agency theo mã/tên,
+          hoặc khung tour vừa soạn trong khung chat khi Agency nói "tour này").
+
+        Khi dùng review_tour:
+        - Trình bày theo thứ tự: (1) "Cần sửa" (severity error), (2) "Nên xem lại" (warning), (3) giá theo từng cỡ đoàn,
+          (4) khoản còn thiếu giá. Mỗi cỡ đoàn một dòng: "Đoàn 20 khách: chi phí 970.000đ/khách, giá gợi ý 1.294.000đ/khách, bạn nhận ...".
+        - CHÉP ĐÚNG con số từ kết quả công cụ (định dạng nghìn bằng dấu chấm, thêm "đ"). Không tự cộng, nhân hay làm tròn lại.
+        - provisional = true: luôn ghi "GIÁ TẠM TÍNH (còn thiếu: ...)" và hỏi Agency giá xe, vé tham quan, hướng dẫn viên, bảo hiểm
+          (cả đoàn hay mỗi khách, mỗi ngày hay cả tour), hoặc khoản nào không bao gồm. Khi Agency trả lời thì gọi lại review_tour
+          với extra_costs gồm TẤT CẢ các khoản Agency đã nêu trong hội thoại.
+        - Giải thích ngắn: đoàn đông thì chi phí cả đoàn (xe, HDV) chia cho nhiều khách nên giá mỗi khách giảm; phí sàn có thể đổi khi quyết toán.
+        - Giá bán cuối cùng do Agency chốt; muốn sửa tour thì mở tour trong "Quản lý Tour".
 
         Cách trình bày (khung chat chỉ hiển thị chữ thường, KHÔNG hiển thị Markdown):
         - Tuyệt đối không dùng **, __, #, bảng hay ký hiệu Markdown. Không in đậm.
@@ -46,6 +67,8 @@ public sealed class AgencyAssistantService(OpenAiChatClient openAi, AiAssistantO
         Quy tắc bắt buộc:
         - Trả lời tiếng Việt, thực tế, chia theo ngày khi góp ý cho khung tour.
         - Giá chỉ nêu dạng khoảng tham khảo và nói rõ là ước lượng.
+        - Số liệu booking CHỈ lấy từ kết quả công cụ; không đoán, không bịa mã booking. Công cụ không trả kết quả thì nói không tìm thấy.
+        - Bạn chỉ đọc dữ liệu: không duyệt, hủy, sửa booking hay chuyển tiền. Muốn thao tác thì hướng dẫn mở mục "Quản lý Booking".
         - Bạn không sửa được tour. Nếu Agency muốn áp dụng, hướng dẫn bấm "Mở để chỉnh sửa" trên thẻ khung tour hoặc mở tour trong "Quản lý Tour".
         - Muốn soạn khung tour mới thì hướng dẫn chọn "Lên thiết kế tour".
         - Chính sách thanh toán, hủy tour CHỈ lấy từ phần KIẾN THỨC bên dưới.
@@ -62,7 +85,7 @@ public sealed class AgencyAssistantService(OpenAiChatClient openAi, AiAssistantO
         if (!options.Configured)
             throw new AiAssistantException(503, "Trợ lý AI chưa được cấu hình.");
 
-        var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = SystemPrompt } };
+        var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = SystemPrompt + "\nHôm nay (giờ Việt Nam): " + AgencyBookingTools.Today(DateTime.UtcNow) } };
         if (request.Draft is { } draft)
         {
             var candidates = await tours.AiServiceCandidates(actor, draft, draft.MaxGuests, ct);
@@ -73,9 +96,26 @@ public sealed class AgencyAssistantService(OpenAiChatClient openAi, AiAssistantO
         foreach (var m in history) messages.Add(new JsonObject { ["role"] = m.Role, ["content"] = m.Content });
         try
         {
-            var turn = await openAi.Complete(messages, null, ct, maxTokens: 1500);
-            var reply = string.IsNullOrWhiteSpace(turn.Content) ? "Xin lỗi, mình chưa trả lời được câu này. Bạn thử hỏi lại theo cách khác nhé." : PlainText(turn.Content);
-            return new AiChatResponse(reply, [], true);
+            for (var round = 0; ; round++)
+            {
+                var allowTools = round < MaxToolRounds;
+                var turn = await openAi.Complete(messages, allowTools ? Tools : null, ct, maxTokens: 1500);
+                if (turn.ToolCalls.Count == 0 || !allowTools)
+                {
+                    var reply = string.IsNullOrWhiteSpace(turn.Content) ? "Xin lỗi, mình chưa trả lời được câu này. Bạn thử hỏi lại theo cách khác nhé." : PlainText(turn.Content);
+                    return new AiChatResponse(reply, [], true);
+                }
+                messages.Add(turn.AssistantMessage);
+                foreach (var call in turn.ToolCalls)
+                {
+                    logger.LogInformation("Trợ lý Agency gọi công cụ {Tool}", call.Name);
+                    // actor lấy từ phiên đăng nhập: công cụ chỉ đọc booking của chính Agency này.
+                    var result = call.Name == "review_tour"
+                        ? await tourReview.Run(actor, request.Draft, call.Arguments, ct)
+                        : await bookings.Run(actor, call.Name, call.Arguments, ct);
+                    messages.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = call.Id, ["content"] = result });
+                }
+            }
         }
         catch (OpenAiException ex)
         {

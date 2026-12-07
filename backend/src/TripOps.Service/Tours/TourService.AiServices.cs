@@ -158,7 +158,25 @@ public sealed partial class TourService
             var time = activity.EstimatedTime is { } own && own > after ? own : after;
             result.Add(activity with { Name = char.ToUpper(rest[0], CultureInfo.GetCultureInfo("vi-VN")) + rest[1..], EstimatedTime = time });
         }
+        // Hoạt động buổi tối (chợ đêm, phố đi bộ đêm, gala, lửa trại...) AI đặt quá sớm thì dời ra sau bữa tối.
+        var dinner = meals.FirstOrDefault(m => m.MealType == "dinner")?.Time;
+        var evening = dinner is { } d ? d + TimeSpan.FromHours(1) : new TimeSpan(19, 30, 0);
+        if (evening < new TimeSpan(19, 0, 0)) evening = new TimeSpan(19, 0, 0);
+        if (evening >= TimeSpan.FromDays(1)) evening = new TimeSpan(23, 0, 0);
+        for (var i = 0; i < result.Count; i++)
+            if (IsEveningActivity(result[i].Name) && result[i].EstimatedTime is { } at && at < new TimeSpan(18, 0, 0))
+                result[i] = result[i] with { EstimatedTime = evening };
         return result.OrderBy(a => a.EstimatedTime ?? TimeSpan.MaxValue).Select((a, index) => a with { OrderIndex = index }).ToArray();
+    }
+
+    private static readonly string[] EveningWords =
+        [" cho dem ", " pho dem ", " dao dem ", " ve dem ", " night market ", " gala ", " lua trai ", " dem nhac ", " dem van nghe ", " show dem "];
+
+    /// <summary>Hoạt động chỉ hợp vào buổi tối: chợ đêm, phố đêm, dạo đêm, gala, lửa trại, đêm nhạc...</summary>
+    public static bool IsEveningActivity(string? name)
+    {
+        var text = " " + Ai.GuestAssistantKnowledge.Fold(name) + " ";
+        return EveningWords.Any(text.Contains);
     }
 
     /// <summary>Từ khóa khu vực: tên tỉnh của tour và các phần của ô điểm đến (VD: "Nha Trang, Khánh Hòa").</summary>

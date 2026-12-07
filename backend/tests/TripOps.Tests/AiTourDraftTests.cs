@@ -233,7 +233,9 @@ public sealed partial class TourFlowTests
         Assert.Contains("A = đã liên kết với Agency", context);
         Assert.Contains("Tuyệt đối không dùng **", messages[0].GetProperty("content").GetString());
         Assert.DoesNotContain("Bạn là khách hàng", ai.Bodies[0]); // tin "system" do client gửi bị bỏ
-        Assert.False(JsonDocument.Parse(ai.Bodies[0]).RootElement.TryGetProperty("tools", out _)); // không có công cụ tìm tour như chatbot khách
+        var tools = JsonDocument.Parse(ai.Bodies[0]).RootElement.GetProperty("tools").EnumerateArray()
+            .Select(t => t.GetProperty("function").GetProperty("name").GetString()).ToArray();
+        Assert.Equal(new string?[] { "list_my_bookings", "get_my_booking", "review_tour" }, tools); // chỉ công cụ đọc booking và kiểm tra tour, không có công cụ tìm tour như chatbot khách
     }
 
     [Fact]
