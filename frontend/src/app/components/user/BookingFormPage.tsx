@@ -1330,26 +1330,24 @@ export function BookingFormPage({
                           <div className="flex flex-wrap items-center gap-2">
                             {age !== null ? (
                               <span className="inline-flex items-center gap-1 text-xs bg-white text-teal-700 font-semibold px-2 py-0.5 rounded border border-[#075985]/15 shadow-2xs">
-                                🎂 {age} tuổi (tính đến ngày đi tour)
+                                🎂 {age} tuổi
                               </span>
                             ) : (
                               <span className="text-xs text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-300 font-medium">
                                 Vui lòng nhập ngày sinh để xác định hạng vé
                               </span>
                             )}
-                            <span className="text-xs text-gray-600 font-medium">
-                              • {grp?.label ?? p.ageGroup}
-                            </span>
-
-                            {ep?.tierStatus === "paying" && (
+                            {ep?.tierStatus === "paying" ? (
                               <span className="inline-flex items-center gap-1 text-xs bg-emerald-50 text-emerald-800 font-semibold px-2 py-0.5 rounded border border-emerald-300">
-                                ✓ Vé tính tiền ({ep.tierLabel})
+                                {ep.tierLabel}
                               </span>
-                            )}
-                            {ep?.tierStatus === "free" && (
+                            ) : ep?.tierStatus === "free" ? (
                               <span className="inline-flex items-center gap-1 text-xs bg-blue-50 text-blue-800 font-semibold px-2 py-0.5 rounded border border-blue-300">
-                                🎁 Vé miễn phí ({ep.tierLabel}) · Không tính vào
-                                tối thiểu
+                                Miễn phí · {ep.tierLabel}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-gray-600 font-medium">
+                                {grp?.label ?? p.ageGroup}
                               </span>
                             )}
                             {ep?.tierStatus === "undetermined" &&
