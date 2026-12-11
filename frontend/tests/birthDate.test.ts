@@ -15,3 +15,14 @@ test("partial, impossible and future birthdays never become a saved ISO date", (
   assert.equal(birthDateToIso("29/02/2000", today), "2000-02-29");
   assert.equal(birthDateToIso("15/11/2026", today), "2026-11-15");
 });
+
+test("birthdays from an Excel import reject impossible, future, blank and two-digit-year dates", async () => {
+  const { validBirthDate } = await import("../src/app/utils/birthDate.ts");
+  const today = new Date(2026, 11, 11);
+  for (const value of ["1990-02-30", "1992-13-05", "31/04/1995", "2023-02-29", "2030-06-15", "1850-01-01", "abc", "", "15-05-90", "00/00/0000", null, undefined])
+    assert.equal(validBirthDate(value, today), "", String(value));
+  assert.equal(validBirthDate("1990-05-15", today), "1990-05-15");
+  assert.equal(validBirthDate("15/05/1990", today), "1990-05-15");
+  assert.equal(validBirthDate("33008", today), "1990-05-15");
+  assert.equal(validBirthDate("2024-02-29", today), "2024-02-29");
+});

@@ -3,7 +3,6 @@ import { toast } from "@/app/lib/notifications";
 import { Textarea } from "@/app/components/ui/textarea";
 import { useState, useRef, useMemo, useEffect } from "react";
 import {
-  parseDateString,
   calculateAge,
   determineAgeGroup,
   getPassengerPrice,
@@ -19,6 +18,7 @@ export {
   parseDateString,
 } from "@/app/utils/guestValidation";
 import * as XLSX from "xlsx";
+import { validBirthDate } from "@/app/utils/birthDate";
 import { isValidPassengerPhone, phoneFromSpreadsheet } from "@/app/lib/passengerPhone";
 import { descriptionWithoutSchedule, isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
 import { formatDepartureDate } from "@/app/lib/departureDate";
@@ -486,6 +486,7 @@ export function BookingFormPage({
         }
 
         const parsed: BookingPassenger[] = [];
+        const birthErrors: string[] = [];
 
         rawRows.forEach((row, i) => {
           const keys = Object.keys(row);
@@ -508,9 +509,10 @@ export function BookingFormPage({
           if (!fullName) return;
 
           const rawDob = findVal(["ngày sinh", "ngaysinh", "dob", "birth"]);
-          let dateOfBirth = parseDateString(rawDob) || rawDob;
+          const dateOfBirth = validBirthDate(rawDob);
           if (!dateOfBirth) {
-            dateOfBirth = "1995-01-01";
+            birthErrors.push(`Dòng ${i + 2} – ${fullName}: "${rawDob || "trống"}"`);
+            return;
           }
 
           const rawGender = findVal([
@@ -640,6 +642,12 @@ export function BookingFormPage({
           });
         });
 
+        if (birthErrors.length > 0) {
+          throw new Error(
+            `Có ${birthErrors.length} ngày sinh không hợp lệ (cần ngày có thật, dạng DD/MM/YYYY hoặc YYYY-MM-DD, không ở tương lai). Vui lòng sửa file rồi tải lại: ${birthErrors.join("; ")}.`,
+          );
+        }
+
         if (parsed.length === 0) {
           throw new Error(
             "Không tìm thấy dòng thông tin khách hợp lệ. Vui lòng kiểm tra cột 'Họ và tên' trong file.",
@@ -675,7 +683,7 @@ export function BookingFormPage({
   const isStep2Valid =
     guestValidation.isValid &&
     tourStartDate.trim() &&
-    passengers.every((p) => p.fullName.trim() && p.dateOfBirth && isValidPassengerPhone(p.phone)) &&
+    passengers.every((p) => p.fullName.trim() && validBirthDate(p.dateOfBirth) && isValidPassengerPhone(p.phone)) &&
     contactName.trim() &&
     contactPhone.trim() &&
     contactEmail.trim();
@@ -1208,6 +1216,11 @@ export function BookingFormPage({
                             placeholder="Chọn ngày sinh..."
                           />
                         </div>
+                        {p.dateOfBirth && !validBirthDate(p.dateOfBirth) && (
+                          <p className="mt-1 text-xs text-red-600">
+                            Ngày sinh không hợp lệ.
+                          </p>
+                        )}
                       </div>
                       <div>
                         <Label className="text-xs text-gray-500">
