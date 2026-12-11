@@ -3,7 +3,6 @@ import { toast } from "@/app/lib/notifications";
 import { Textarea } from "@/app/components/ui/textarea";
 import { useState, useRef, useMemo, useEffect } from "react";
 import {
-  parseDateString,
   calculateAge,
   determineAgeGroup,
   getPassengerPrice,
@@ -19,6 +18,7 @@ export {
   parseDateString,
 } from "@/app/utils/guestValidation";
 import * as XLSX from "xlsx";
+import { validBirthDate } from "@/app/utils/birthDate";
 import { isValidPassengerPhone, phoneFromSpreadsheet } from "@/app/lib/passengerPhone";
 import { descriptionWithoutSchedule, isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
 import { formatDepartureDate } from "@/app/lib/departureDate";
@@ -486,6 +486,7 @@ export function BookingFormPage({
         }
 
         const parsed: BookingPassenger[] = [];
+        const birthErrors: string[] = [];
 
         rawRows.forEach((row, i) => {
           const keys = Object.keys(row);
@@ -508,9 +509,10 @@ export function BookingFormPage({
           if (!fullName) return;
 
           const rawDob = findVal(["ngày sinh", "ngaysinh", "dob", "birth"]);
-          let dateOfBirth = parseDateString(rawDob) || rawDob;
+          const dateOfBirth = validBirthDate(rawDob);
           if (!dateOfBirth) {
-            dateOfBirth = "1995-01-01";
+            birthErrors.push(`Dòng ${i + 2} – ${fullName}: "${rawDob || "trống"}"`);
+            return;
           }
 
           const rawGender = findVal([
@@ -640,6 +642,12 @@ export function BookingFormPage({
           });
         });
 
+        if (birthErrors.length > 0) {
+          throw new Error(
+            `Có ${birthErrors.length} ngày sinh không hợp lệ (cần ngày có thật, dạng DD/MM/YYYY hoặc YYYY-MM-DD, không ở tương lai). Vui lòng sửa file rồi tải lại: ${birthErrors.join("; ")}.`,
+          );
+        }
+
         if (parsed.length === 0) {
           throw new Error(
             "Không tìm thấy dòng thông tin khách hợp lệ. Vui lòng kiểm tra cột 'Họ và tên' trong file.",
@@ -675,7 +683,7 @@ export function BookingFormPage({
   const isStep2Valid =
     guestValidation.isValid &&
     tourStartDate.trim() &&
-    passengers.every((p) => p.fullName.trim() && p.dateOfBirth && isValidPassengerPhone(p.phone)) &&
+    passengers.every((p) => p.fullName.trim() && validBirthDate(p.dateOfBirth) && isValidPassengerPhone(p.phone)) &&
     contactName.trim() &&
     contactPhone.trim() &&
     contactEmail.trim();
@@ -1208,6 +1216,11 @@ export function BookingFormPage({
                             placeholder="Chọn ngày sinh..."
                           />
                         </div>
+                        {p.dateOfBirth && !validBirthDate(p.dateOfBirth) && (
+                          <p className="mt-1 text-xs text-red-600">
+                            Ngày sinh không hợp lệ.
+                          </p>
+                        )}
                       </div>
                       <div>
                         <Label className="text-xs text-gray-500">
@@ -1317,26 +1330,24 @@ export function BookingFormPage({
                           <div className="flex flex-wrap items-center gap-2">
                             {age !== null ? (
                               <span className="inline-flex items-center gap-1 text-xs bg-white text-teal-700 font-semibold px-2 py-0.5 rounded border border-[#075985]/15 shadow-2xs">
-                                🎂 {age} tuổi (tính đến ngày đi tour)
+                                🎂 {age} tuổi
                               </span>
                             ) : (
                               <span className="text-xs text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-300 font-medium">
                                 Vui lòng nhập ngày sinh để xác định hạng vé
                               </span>
                             )}
-                            <span className="text-xs text-gray-600 font-medium">
-                              • {grp?.label ?? p.ageGroup}
-                            </span>
-
-                            {ep?.tierStatus === "paying" && (
+                            {ep?.tierStatus === "paying" ? (
                               <span className="inline-flex items-center gap-1 text-xs bg-emerald-50 text-emerald-800 font-semibold px-2 py-0.5 rounded border border-emerald-300">
-                                ✓ Vé tính tiền ({ep.tierLabel})
+                                {ep.tierLabel}
                               </span>
-                            )}
-                            {ep?.tierStatus === "free" && (
+                            ) : ep?.tierStatus === "free" ? (
                               <span className="inline-flex items-center gap-1 text-xs bg-blue-50 text-blue-800 font-semibold px-2 py-0.5 rounded border border-blue-300">
-                                🎁 Vé miễn phí ({ep.tierLabel}) · Không tính vào
-                                tối thiểu
+                                Miễn phí · {ep.tierLabel}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-gray-600 font-medium">
+                                {grp?.label ?? p.ageGroup}
                               </span>
                             )}
                             {ep?.tierStatus === "undetermined" &&

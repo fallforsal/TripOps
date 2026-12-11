@@ -98,7 +98,7 @@ builder.Services.AddRateLimiter(options => {
 builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 {
     options.InvalidModelStateResponseFactory = context =>
-        new BadRequestObjectResult(new ValidationProblemDetails(context.ModelState)
+        new BadRequestObjectResult(new ValidationProblemDetails(ValidationMessages.Friendly(context.ModelState))
         {
             Status = StatusCodes.Status400BadRequest,
             Title = "Request validation failed.",

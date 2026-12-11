@@ -5,6 +5,8 @@ import { suggestTourCode } from "@/app/lib/tourCode";
 import { normalizeDesignHosts, hasDesignPartners } from "@/app/lib/designAlliance";
 import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
 import { toast } from "@/app/lib/notifications";
+import * as XLSX from "xlsx";
+import { ATTRACTION_TEMPLATE_ROWS, parseAttractionRows } from "@/app/lib/attractionImport";
 import { confirmAction } from "@/app/lib/notificationDialogs";
 import { validateTourForm, tourSaveErrorMessage, tourFormTabLabels, type TourFormIssue } from "@/app/lib/tourFormValidation";
 import { VietnameseMoneyInput } from "@/app/components/ui/VietnameseMoneyInput";
@@ -3204,6 +3206,56 @@ export function TourFormPage(props: TourFormPageProps) {
     setItinerary(updated);
   };
 
+  const [attractionImportError, setAttractionImportError] = useState<string | null>(null);
+  const attractionFileRef = useRef<HTMLInputElement | null>(null);
+
+  const downloadAttractionTemplate = () => {
+    const sheet = XLSX.utils.json_to_sheet(ATTRACTION_TEMPLATE_ROWS);
+    sheet["!cols"] = [{ wch: 10 }, { wch: 18 }, { wch: 40 }];
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "Diem_Tham_Quan");
+    XLSX.writeFile(book, "Mau_Diem_Tham_Quan.xlsx");
+  };
+
+  const importAttractions = (file: File) => {
+    setAttractionImportError(null);
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const book = XLSX.read(event.target?.result as ArrayBuffer, { type: "array" });
+        const sheet = book.Sheets[book.SheetNames[0]];
+        if (!sheet) throw new Error("File Excel không có sheet nào.");
+        const { items, errors } = parseAttractionRows(XLSX.utils.sheet_to_json(sheet, { defval: "" }), itinerary.length);
+        if (errors.length) throw new Error(`File có ${errors.length} dòng lỗi, vui lòng sửa rồi tải lại: ${errors.join("; ")}.`);
+        if (!items.length) throw new Error("File không có dòng điểm tham quan nào.");
+        const fold = (value: string) => value.trim().toLowerCase();
+        const changed = new Set<string>();
+        let added = 0;
+        const updated = itinerary.map((day, index) => {
+          const rows = items.filter((item) => item.day === index + 1)
+            .filter((item) => !(day.locations || []).some((loc) => fold(loc.name) === fold(item.name) && loc.time === item.time));
+          if (!rows.length) return day;
+          changed.add(day.id); added += rows.length;
+          return { ...day, locations: [...(day.locations || []), ...rows.map((item) => ({
+            id: `loc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: item.name, address: "", time: item.time,
+            createdByCompanyId: company.id, createdByCompanyName: company.name,
+          }))] };
+        });
+        setItinerary(updated);
+        // Điểm nhập từ file đã có giờ: xếp lại các ngày bị thay đổi theo giờ.
+        setTimelineOrders((previous) => { const next = { ...previous }; changed.forEach((id) => delete next[id]); return next; });
+        toast.success(added ? `Đã thêm ${added} điểm tham quan từ file ${file.name}.` : "Các điểm tham quan trong file đã có sẵn trong lịch trình.");
+      } catch (error) {
+        setAttractionImportError(error instanceof Error ? error.message : "Không đọc được file Excel.");
+      } finally {
+        if (attractionFileRef.current) attractionFileRef.current.value = "";
+      }
+    };
+    reader.onerror = () => setAttractionImportError("Không thể đọc file đã chọn.");
+    reader.readAsArrayBuffer(file);
+  };
+
   const removeLocationFromDay = (dayIdx: number, locIdx: number) => {
     const updated = [...itinerary];
     if (updated[dayIdx]?.locations) {
@@ -5130,7 +5182,40 @@ export function TourFormPage(props: TourFormPageProps) {
                     dõi và tùy chỉnh trực quan.
                   </p>
                 </div>
+                {!props.customerMode && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={downloadAttractionTemplate}
+                      className="px-3 py-1.5 text-xs rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 font-medium flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                      title="Tải file mẫu Excel: Ngày, Giờ, Điểm tham quan"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      File mẫu Excel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => attractionFileRef.current?.click()}
+                      className="px-3 py-1.5 text-xs rounded-lg border border-emerald-600/40 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-medium flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                      title="Nhập điểm tham quan từ file Excel (thêm vào các ngày tương ứng)"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      Nhập điểm tham quan từ Excel
+                    </button>
+                    <input
+                      ref={attractionFileRef}
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      className="hidden"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) importAttractions(file);
+                      }}
+                    />
+                  </div>
+                )}
               </div>
+              {attractionImportError && <NotificationMessage tone="error" message={attractionImportError} />}
 
               <div className="space-y-4">
                 {itinerary.map((day, dIdx) => {

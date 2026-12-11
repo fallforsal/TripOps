@@ -149,6 +149,8 @@ public sealed partial class BookingService(BookingRepository repository, Account
                 var birth = p.DateOfBirth.Value.Date;
                 if (birth > request.StartDate.Date)
                     throw new BookingException(422, "Ngày sinh không được sau ngày khởi hành.");
+                if (birth > DateTime.UtcNow.Date || birth.Year < 1900)
+                    throw new BookingException(422, $"Ngày sinh của {p.FullName.Trim()} không hợp lệ.");
                 age = request.StartDate.Year - birth.Year;
                 if (birth.AddYears(age.Value) > request.StartDate.Date) age--;
             }
