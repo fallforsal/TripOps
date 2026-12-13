@@ -22,6 +22,112 @@ namespace TripOps.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("TripOps.Data.Entities.AgencyAdvance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AccountHolder")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("account_holder");
+
+                    b.Property<string>("AccountNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("account_number");
+
+                    b.Property<string>("AgencyId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)")
+                        .HasColumnName("agency_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(12, 2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("BankName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("bank_name");
+
+                    b.Property<string>("BankReferenceCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("bank_reference_code");
+
+                    b.Property<int>("BookingAgencyId")
+                        .HasColumnType("int")
+                        .HasColumnName("booking_agency_id");
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("int")
+                        .HasColumnName("booking_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("GatewayId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("gateway_id");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("method");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasColumnName("reference");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("int")
+                        .HasColumnName("stage");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime?>("TransferredAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("transferred_at");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Reference")
+                        .IsUnique();
+
+                    b.HasIndex("BookingAgencyId", "Status");
+
+                    b.ToTable("agency_advances", (string)null);
+                });
+
             modelBuilder.Entity("TripOps.Data.Entities.AgencyContractTemplate", b =>
                 {
                     b.Property<int>("Id")
@@ -452,6 +558,12 @@ namespace TripOps.Data.Migrations
                         .HasColumnType("datetime2")
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<decimal>("DebtDeducted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(12, 2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("debt_deducted");
 
                     b.Property<decimal?>("FeePercent")
                         .HasColumnType("decimal(5, 2)")
@@ -2257,6 +2369,45 @@ namespace TripOps.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TripOps.Data.Entities.NotificationDeviceToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("LastSeenAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "LastSeenAt");
+
+                    b.ToTable("notification_device_tokens", (string)null);
+                });
+
             modelBuilder.Entity("TripOps.Data.Entities.PasswordResetCode", b =>
                 {
                     b.Property<int>("Id")
@@ -3238,16 +3389,16 @@ namespace TripOps.Data.Migrations
                         .HasColumnType("nvarchar(36)")
                         .HasColumnName("user_id");
 
+                    b.Property<string>("DepartureProvinceCode")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("departure_province_code");
+
                     b.Property<string>("Destination")
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)")
                         .HasColumnName("destination");
-
-                    b.Property<string>("DepartureProvinceCode")
-                        .HasMaxLength(30)
-                        .HasColumnType("nvarchar(30)")
-                        .HasColumnName("departure_province_code");
 
                     b.Property<DateTime?>("EndDate")
                         .HasColumnType("date")
@@ -3910,46 +4061,7 @@ namespace TripOps.Data.Migrations
                     b.ToTable("users", (string)null);
                 });
 
-                        modelBuilder.Entity("TripOps.Data.Entities.NotificationDeviceToken", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime>("LastSeenAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Platform")
-                        .IsRequired()
-                        .HasMaxLength(12)
-                        .HasColumnType("nvarchar(12)");
-
-                    b.Property<string>("Token")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("nvarchar(512)");
-
-                    b.Property<string>("UserId")
-                        .IsRequired()
-                        .HasMaxLength(36)
-                        .HasColumnType("nvarchar(36)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Token")
-                        .IsUnique();
-
-                    b.HasIndex("UserId", "LastSeenAt");
-
-                    b.ToTable("notification_device_tokens", (string)null);
-                });
-
-modelBuilder.Entity("TripOps.Data.Entities.WorkflowNotification", b =>
+            modelBuilder.Entity("TripOps.Data.Entities.WorkflowNotification", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -3995,6 +4107,17 @@ modelBuilder.Entity("TripOps.Data.Entities.WorkflowNotification", b =>
                     b.HasIndex("UserId", "CreatedAt");
 
                     b.ToTable("workflow_notifications", (string)null);
+                });
+
+            modelBuilder.Entity("TripOps.Data.Entities.AgencyAdvance", b =>
+                {
+                    b.HasOne("TripOps.Data.Entities.BookingAgency", "BookingAgency")
+                        .WithMany("Advances")
+                        .HasForeignKey("BookingAgencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("BookingAgency");
                 });
 
             modelBuilder.Entity("TripOps.Data.Entities.AgencyContractTemplate", b =>
@@ -4884,6 +5007,11 @@ modelBuilder.Entity("TripOps.Data.Entities.WorkflowNotification", b =>
                     b.Navigation("RefundRequests");
 
                     b.Navigation("Timelines");
+                });
+
+            modelBuilder.Entity("TripOps.Data.Entities.BookingAgency", b =>
+                {
+                    b.Navigation("Advances");
                 });
 
             modelBuilder.Entity("TripOps.Data.Entities.BookingContract", b =>

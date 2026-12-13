@@ -18,12 +18,13 @@ namespace TripOps.Service.Settlements;
 //  - Thủ công (Admin): chi qua payOS ngay, ghi nhận đã chuyển khoản tay, tạm giữ / bỏ tạm giữ, kiểm tra lệnh.
 //  - Chống chi hai lần: mọi thao tác khóa dòng booking trong transaction; đang Processing thì không tạo lệnh khác;
 //    mã lệnh SETTLE-{id}-{lần} là khóa idempotency gửi payOS nên gửi lại không tạo lệnh thứ hai.
-// Ví dụ: tour 10.000.000đ, khách trả đủ, phí sàn 10% = 1.000.000đ → Agency nhận 9.000.000đ.
+// Ví dụ: tour 10.000.000đ, khách trả đủ, phí sàn 10% = 1.000.000đ → Agency nhận 9.000.000đ
+//  (trừ phần đã ứng trước khởi hành và công nợ nếu có: xem AgencySettlementService.Advances.cs).
 //  - Đơn bị hủy: khi khoản hoàn cho khách đã xử lý xong, phí hủy thực giữ lại (đã thu − đã hoàn) là khoản quyết toán,
 //    trừ phí sàn cùng tỷ lệ như đơn hoàn thành. Tour co-host chia phí hủy theo tỷ lệ phân bổ của từng Agency trong đơn.
 //    VD: tour 6.000.000đ, khách hủy chịu phí 25% → hoàn khách 4.500.000đ, giữ 1.500.000đ → sàn 150.000đ, Agency 1.350.000đ.
 //    Agency tự hủy tour thì hoàn khách 100% nên không có khoản nào.
-public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGateway payouts, PaymentClock clock,
+public sealed partial class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGateway payouts, PaymentClock clock,
     SettlementOptions options, ILogger<AgencySettlementService> logger, Notifications.EmailSender? email = null)
 {
     public const string MethodPayOs = "PAYOS";
@@ -88,6 +89,11 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
         var now = UtcNow;
         var percent = await FeePercentAt(now, ct);
         var locked = booking.BookingAgencies.Select(r => r.FeePercent).FirstOrDefault(p => p is not null);
+        var rowIds = booking.BookingAgencies.Select(r => r.Id).ToList();
+        var advanced = (await db.AgencyAdvances.AsNoTracking()
+                .Where(a => rowIds.Contains(a.BookingAgencyId) && a.Status == SettlementStatus.Paid)
+                .Select(a => new { a.BookingAgencyId, a.Amount }).ToListAsync(ct))
+            .GroupBy(a => a.BookingAgencyId).ToDictionary(g => g.Key, g => g.Sum(a => a.Amount));
         foreach (var row in booking.BookingAgencies.Where(r => r.SettlementStatus is null or SettlementStatus.Unpaid))
         {
             var share = CancellationShare(booking, row, retained);
@@ -98,12 +104,14 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
             var autoAt = now.AddDays(options.AutoPayoutDelayDays);
             row.AutoPayoutAt = autoAt;
             row.UpdatedAt = now;
-            var net = Math.Max(0, share - Money(share * row.FeePercent.Value / 100m));
+            var advance = advanced.GetValueOrDefault(row.Id);
+            var net = Math.Max(0, share - Money(share * row.FeePercent.Value / 100m) - advance);
             db.WorkflowNotifications.Add(new WorkflowNotification
             {
                 UserId = row.AgencyId,
                 BookingId = booking.Id,
                 Message = $"Booking {booking.BookingCode} đã hủy. Phần phí hủy của bạn {Vnd(share)}, trừ phí sàn {row.FeePercent.Value.ToString("0.##", Vietnamese)}% " +
+                          (advance > 0 ? $"và {Vnd(advance)} đã ứng trước " : "") +
                           $"còn {Vnd(net)}, sẽ được chuyển từ {VietnamText(autoAt)}."
             });
         }
@@ -415,6 +423,7 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
             var code = request.TransactionCode.Trim();
             var now = UtcNow;
             Snapshot(row, eval);
+            ApplyDebt(row, eval);
             row.PlatformFee = eval.Fee;
             row.NetPayout = amount;
             row.FeePercent ??= eval.FeePercent;
@@ -549,7 +558,9 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
                 logger.LogWarning("Automatic settlement payout {Id} failed: {Message}", id, exception.Message);
             }
         }
-        return new SettlementRunResult(true, started, synced, waiting, errors);
+        var advances = await RunDueAdvances(ct);
+        errors.AddRange(advances.Errors);
+        return new SettlementRunResult(true, started + advances.Started, synced + advances.Synced, waiting, errors);
     }
 
     // ------------------------------------------------------------ chi hộ payOS
@@ -590,6 +601,7 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
             amount = (long)money;
             bookingCode = row.Booking.BookingCode;
             Snapshot(row, eval);
+            ApplyDebt(row, eval);
             row.PlatformFee = eval.Fee;
             row.NetPayout = money;
             row.FeePercent ??= eval.FeePercent;
@@ -664,9 +676,10 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
     private sealed record Evaluation(decimal CustomerPaid, decimal Gross, decimal FeePercent, decimal Fee, decimal Net,
         string? BankName, string? BankBin, string? AccountNumber, string? AccountHolder,
         int OpenComplaints, bool OpenRefund, List<string> PayoutBlockers, List<string> AutoBlockers,
-        bool FromCancellation = false, decimal CancellationFeeRetained = 0);
+        bool FromCancellation = false, decimal CancellationFeeRetained = 0, decimal AdvancePaid = 0, decimal DebtDeduction = 0);
 
-    private Evaluation Evaluate(BookingAgency row, int openComplaints)
+    /// <param name="outstandingDebt">Công nợ còn lại của Agency (tiền ứng của tour đã tự hủy), trừ vào khoản này nếu đủ.</param>
+    private Evaluation Evaluate(BookingAgency row, int openComplaints, decimal outstandingDebt = 0)
     {
         var booking = row.Booking;
         var now = UtcNow;
@@ -684,7 +697,11 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
 
         var percent = row.FeePercent ?? options.DefaultFeePercent;
         var fee = Money(gross * percent / 100m);
-        var net = Math.Max(0, gross - fee);
+        // Trừ phần đã ứng trước khởi hành, rồi trừ công nợ (nếu có) trong phạm vi số còn lại.
+        var advancePaid = row.Advances.Where(a => a.Status == SettlementStatus.Paid).Sum(a => a.Amount);
+        var remaining = Math.Max(0, gross - fee - advancePaid);
+        var debtDeduction = Math.Min(Math.Max(0, outstandingDebt), remaining);
+        var net = remaining - debtDeduction;
 
         var profile = row.Agency?.BusinessProfile;
         // Đã chuyển / đang chuyển: hiển thị tài khoản đã chụp lúc chuyển, không phải hồ sơ hiện tại.
@@ -708,6 +725,8 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
                 payoutBlockers.Add($"Khách chưa thanh toán đủ (đã trả {Vnd(paid)} / {Vnd(booking.TotalAmount)}).");
         }
         if (openRefund) payoutBlockers.Add("Booking đang có yêu cầu hủy/hoàn tiền chưa xử lý xong.");
+        if (row.Advances.Any(a => a.Status == SettlementStatus.Processing))
+            payoutBlockers.Add("Đang có lệnh ứng trước chờ payOS báo kết quả.");
         if (!cancelled && alliance && booking.BookingAgencies.Sum(a => a.FinalAmount) != booking.TotalAmount)
             payoutBlockers.Add("Tổng phân bổ cho các Agency chưa khớp tổng giá booking. Cần đối soát trước khi quyết toán.");
         if (net <= 0) payoutBlockers.Add("Số tiền Agency nhận bằng 0.");
@@ -735,7 +754,7 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
             if (!payouts.Options.IsConfigured) autoBlockers.Add("Chưa cấu hình kênh chuyển tiền payOS.");
         }
         return new Evaluation(paid, gross, percent, fee, net, bankName, bin, account, holder, openComplaints, openRefund,
-            payoutBlockers, autoBlockers.Distinct().ToList(), cancelled, retained);
+            payoutBlockers, autoBlockers.Distinct().ToList(), cancelled, retained, advancePaid, debtDeduction);
     }
 
     /// <summary>Dòng cũ (tour hoàn thành trước khi có tính năng) vẫn Unpaid: coi như Ready, chỉ chuyển thủ công.</summary>
@@ -774,9 +793,10 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
                 .Where(c => c.BookingId != null && bookingIds.Contains(c.BookingId.Value) && (c.Status == null || c.Status == ComplaintStatus.Pending || c.Status == ComplaintStatus.InReview))
                 .Select(c => c.BookingId!.Value).ToListAsync(ct))
             .GroupBy(b => b).ToDictionary(g => g.Key, g => g.Count());
+        var debts = await Debts(rows.Select(r => r.AgencyId).Distinct().ToList(), ct);
         return rows.Select(row =>
         {
-            var eval = Evaluate(row, complaints.GetValueOrDefault(row.BookingId));
+            var eval = Evaluate(row, complaints.GetValueOrDefault(row.BookingId), DebtFor(debts, row));
             var status = EffectiveStatus(row);
             var paid = status is SettlementStatus.Paid or SettlementStatus.Processing;
             return new SettlementDto(row.Id, row.BookingId, row.Booking.BookingCode, row.Booking.Tour?.Name, row.Booking.StartDate,
@@ -790,9 +810,16 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
                 eval.BankName, eval.BankBin, eval.AccountNumber, eval.AccountHolder,
                 eval.OpenComplaints, eval.OpenRefund,
                 status == SettlementStatus.Paid ? Array.Empty<string>() : eval.PayoutBlockers.ToArray(), eval.AutoBlockers,
-                eval.FromCancellation, eval.CancellationFeeRetained);
+                eval.FromCancellation, eval.CancellationFeeRetained,
+                eval.AdvancePaid, paid ? row.DebtDeducted : eval.DebtDeduction);
         }).ToList();
     }
+
+    /// <summary>Công nợ còn trừ được ở khoản này: khoản đã chuyển giữ đúng số đã trừ lúc chuyển.</summary>
+    private static decimal DebtFor(Dictionary<string, AgencyDebt> debts, BookingAgency row) =>
+        debts.GetValueOrDefault(row.AgencyId)?.Outstanding(row.Id) ?? 0;
+
+    private static void ApplyDebt(BookingAgency row, Evaluation eval) => row.DebtDeducted = eval.DebtDeduction;
 
     // ------------------------------------------------------------ tiện ích
 
@@ -800,6 +827,7 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
     // nên dùng AsNoTrackingWithIdentityResolution (vẫn không theo dõi thay đổi).
     private IQueryable<BookingAgency> Rows() => db.BookingAgencies.AsNoTrackingWithIdentityResolution()
         .Include(a => a.Agency).ThenInclude(u => u.BusinessProfile)
+        .Include(a => a.Advances)
         .Include(a => a.Booking).ThenInclude(b => b.Tour)
         .Include(a => a.Booking).ThenInclude(b => b.PaymentTransactions)
         .Include(a => a.Booking).ThenInclude(b => b.RefundRequests)
@@ -825,6 +853,7 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
         db.ChangeTracker.Clear();
         var row = await db.BookingAgencies
             .Include(a => a.Agency).ThenInclude(u => u.BusinessProfile)
+            .Include(a => a.Advances)
             .Include(a => a.Booking).ThenInclude(b => b.PaymentTransactions)
             .Include(a => a.Booking).ThenInclude(b => b.RefundRequests)
             .Include(a => a.Booking).ThenInclude(b => b.BookingAgencies)
@@ -832,7 +861,8 @@ public sealed class AgencySettlementService(TripOpsDbContext db, PayOsPayoutGate
             .SingleOrDefaultAsync(a => a.Id == id, ct) ?? throw new BookingException(404, "Không tìm thấy khoản quyết toán.");
         var complaints = await db.Complaints.AsNoTracking().CountAsync(c => c.BookingId == row.BookingId &&
             (c.Status == null || c.Status == ComplaintStatus.Pending || c.Status == ComplaintStatus.InReview), ct);
-        return (row, Evaluate(row, complaints));
+        var debts = await Debts([row.AgencyId], ct);
+        return (row, Evaluate(row, complaints, DebtFor(debts, row)));
     }
 
     private static void Snapshot(BookingAgency row, Evaluation eval)

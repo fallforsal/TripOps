@@ -1,0 +1,272 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { HandCoins, Loader2, RefreshCw, Send } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/app/components/ui/button";
+import { Input } from "@/app/components/ui/input";
+import { Label } from "@/app/components/ui/label";
+import { Textarea } from "@/app/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/app/components/ui/dialog";
+import { formatVietnamDateTime } from "@/app/services/payos";
+import {
+  formatVND,
+  listAdvancePlans,
+  payoutAdvance,
+  recordManualAdvance,
+  syncAdvance,
+  type AdvancePlanDto,
+} from "@/app/services/settlements";
+
+type Mode = "manual" | "payout";
+
+const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
+
+/** Phần "Ứng trước cho Agency": 20% sau 72 giờ, lên 40% khi phí hủy đạt 40%; quyết toán cuối trừ phần đã ứng. */
+export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
+  const [plans, setPlans] = useState<AdvancePlanDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [onlyDue, setOnlyDue] = useState(true);
+  const [action, setAction] = useState<{ mode: Mode; plan: AdvancePlanDto } | null>(null);
+  const [code, setCode] = useState("");
+  const [note, setNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [syncingId, setSyncingId] = useState<number | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setPlans(await listAdvancePlans());
+    } catch (err) {
+      toast.error(errorText(err, "Không tải được danh sách ứng trước."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const visible = useMemo(
+    () => (onlyDue ? plans.filter((p) => p.due > 0 || p.advances.some((a) => a.status === "Processing")) : plans),
+    [plans, onlyDue],
+  );
+  const dueTotal = plans.reduce((sum, p) => sum + (p.blockers.length === 0 ? p.due : 0), 0);
+
+  const open = (mode: Mode, plan: AdvancePlanDto) => {
+    setAction({ mode, plan });
+    setCode("");
+    setNote("");
+  };
+
+  const submit = async () => {
+    if (!action) return;
+    setSubmitting(true);
+    try {
+      if (action.mode === "manual") await recordManualAdvance(action.plan.bookingAgencyId, code.trim(), note.trim());
+      else await payoutAdvance(action.plan.bookingAgencyId);
+      toast.success(`Đã ${action.mode === "manual" ? "ghi nhận" : "tạo lệnh"} ứng ${formatVND(action.plan.due)} cho ${action.plan.agencyName}.`);
+      setAction(null);
+      onChanged?.();
+    } catch (err) {
+      toast.error(errorText(err, "Không ứng được tiền."));
+    } finally {
+      setSubmitting(false);
+      await load();
+    }
+  };
+
+  const sync = async (advanceId: number) => {
+    setSyncingId(advanceId);
+    try {
+      await syncAdvance(advanceId);
+      await load();
+    } catch (err) {
+      toast.error(errorText(err, "Không kiểm tra được lệnh ứng."));
+    } finally {
+      setSyncingId(null);
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+            <HandCoins className="w-4 h-4 text-[#075985]" /> Ứng trước cho Agency (trước ngày khởi hành)
+          </h2>
+          <p className="text-xs text-gray-500">
+            Hết 72 giờ sau khi khách trả cọc: ứng 20% phần Agency được nhận (đã trừ phí sàn). Khi phí hủy của đơn đạt 40%: ứng
+            thêm, tổng 40%. Không bao giờ ứng quá phí hủy lúc đó. Quyết toán sau tour trừ phần đã ứng.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-xs text-gray-600">
+            Cần ứng: <strong className="text-[#075985]">{formatVND(dueTotal)}</strong>
+          </span>
+          <Button variant="outline" onClick={() => setOnlyDue((v) => !v)} className="h-8 text-xs">
+            {onlyDue ? "Xem tất cả đơn" : "Chỉ đơn cần ứng"}
+          </Button>
+          <Button variant="outline" onClick={() => void load()} className="h-8 gap-1.5 text-xs">
+            <RefreshCw className="w-3.5 h-3.5" /> Tải lại
+          </Button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="py-8 flex justify-center text-gray-400">
+          <Loader2 className="w-5 h-5 animate-spin" />
+        </div>
+      ) : visible.length === 0 ? (
+        <p className="py-6 text-center text-sm text-gray-500">
+          {onlyDue ? "Chưa có đơn nào tới mức ứng tiền." : "Chưa có đơn nào đang chờ khởi hành."}
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-gray-500 border-b border-gray-100">
+                <th className="py-2 pr-3 font-semibold">Booking · Agency</th>
+                <th className="py-2 pr-3 font-semibold">Khởi hành</th>
+                <th className="py-2 pr-3 font-semibold text-right">Agency được nhận</th>
+                <th className="py-2 pr-3 font-semibold">Mức ứng lúc này</th>
+                <th className="py-2 pr-3 font-semibold text-right">Đã ứng</th>
+                <th className="py-2 pr-3 font-semibold text-right">Còn được ứng</th>
+                <th className="py-2 font-semibold text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((p) => {
+                const processing = p.advances.find((a) => a.status === "Processing");
+                return (
+                  <tr key={p.bookingAgencyId} className="border-b border-gray-50 align-top">
+                    <td className="py-3 pr-3">
+                      <p className="font-semibold text-gray-900">{p.bookingCode}</p>
+                      <p className="text-xs text-gray-500">{p.tourName}</p>
+                      <p className="text-xs text-gray-700">
+                        {p.agencyName}
+                        {!p.isHost && <span className="ml-1 text-[11px] text-gray-400">(đối tác)</span>}
+                      </p>
+                    </td>
+                    <td className="py-3 pr-3 text-xs text-gray-700 whitespace-nowrap">
+                      {new Date(p.startDate).toLocaleDateString("vi-VN")}
+                    </td>
+                    <td className="py-3 pr-3 text-right">
+                      <p className="font-semibold text-gray-900">{formatVND(p.netShare)}</p>
+                      <p className="text-[11px] text-gray-400">
+                        {formatVND(p.shareAmount)} − phí sàn {p.feePercent}%
+                      </p>
+                    </td>
+                    <td className="py-3 pr-3 text-xs">
+                      <p className="font-semibold text-gray-900">{p.targetPercent}%</p>
+                      <p className="text-gray-500">Phí hủy hiện tại {p.cancellationFeePercent}%</p>
+                      {p.blockers.length > 0 && <p className="mt-1 text-amber-700 max-w-[260px]">{p.blockers[0]}</p>}
+                      {p.nextAt && <p className="text-gray-400">Mức tiếp theo từ {formatVietnamDateTime(p.nextAt)}</p>}
+                    </td>
+                    <td className="py-3 pr-3 text-right">
+                      <p className="font-semibold text-gray-900">{formatVND(p.advanced)}</p>
+                      {p.advances.map((a) => (
+                        <p key={a.id} className="text-[11px] text-gray-400">
+                          {a.stage === 2 ? "Lên 40%" : "20%"}: {formatVND(a.amount)} ·{" "}
+                          {a.status === "Paid" ? "đã chuyển" : a.status === "Processing" ? "đang chuyển" : "lỗi"}
+                        </p>
+                      ))}
+                    </td>
+                    <td className="py-3 pr-3 text-right font-bold text-[#075985]">{formatVND(p.due)}</td>
+                    <td className="py-3 text-right">
+                      <div className="flex flex-col items-end gap-1.5">
+                        {processing ? (
+                          <Button
+                            variant="outline"
+                            onClick={() => void sync(processing.id)}
+                            disabled={syncingId === processing.id}
+                            className="h-8 text-xs gap-1.5"
+                          >
+                            {syncingId === processing.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                            Kiểm tra lệnh
+                          </Button>
+                        ) : (
+                          <>
+                            <Button
+                              onClick={() => open("manual", p)}
+                              disabled={p.due <= 0 || p.blockers.length > 0}
+                              className="h-8 text-xs bg-[#075985] hover:bg-[#0C4A6E] text-white"
+                            >
+                              Ghi nhận đã chuyển tay
+                            </Button>
+                            <Button
+                              variant="outline"
+                              onClick={() => open("payout", p)}
+                              disabled={p.due <= 0 || p.blockers.length > 0}
+                              className="h-8 text-xs gap-1.5"
+                            >
+                              <Send className="w-3.5 h-3.5" /> Chuyển qua payOS
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Dialog open={!!action} onOpenChange={(value) => !value && setAction(null)}>
+        <DialogContent className="max-w-md">
+          {action && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{action.mode === "manual" ? "Ghi nhận đã chuyển tiền ứng" : "Ứng tiền qua chi hộ payOS"}</DialogTitle>
+                <DialogDescription>
+                  {action.plan.bookingCode} · {action.plan.agencyName}: ứng <strong>{formatVND(action.plan.due)}</strong> (lên{" "}
+                  {action.plan.targetPercent}% của {formatVND(action.plan.netShare)}).
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3 text-sm">
+                <p className="text-gray-600">
+                  Tài khoản nhận: {action.plan.bankName || "chưa nhập"} · {action.plan.accountNumber || "—"} ·{" "}
+                  {action.plan.accountHolder || "—"}
+                </p>
+                {action.mode === "manual" ? (
+                  <>
+                    <div className="space-y-1">
+                      <Label htmlFor="advance-code" className="text-xs font-semibold">Mã giao dịch ngân hàng</Label>
+                      <Input id="advance-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="VD FT26347000123" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="advance-note" className="text-xs font-semibold">Ghi chú (không bắt buộc)</Label>
+                      <Textarea id="advance-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} />
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-amber-700">Chi hộ payOS là chuyển tiền thật vào tài khoản trên.</p>
+                )}
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setAction(null)} disabled={submitting}>
+                  Hủy
+                </Button>
+                <Button
+                  onClick={() => void submit()}
+                  disabled={submitting || (action.mode === "manual" && code.trim().length < 3)}
+                  className="bg-[#075985] hover:bg-[#0C4A6E] text-white gap-1.5"
+                >
+                  {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  Xác nhận
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

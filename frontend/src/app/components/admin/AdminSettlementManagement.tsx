@@ -44,6 +44,7 @@ import {
   settlementAmountNote,
 } from "@/app/services/settlements";
 import { toast } from "sonner";
+import { AdminAdvancePanel } from "@/app/components/admin/AdminAdvancePanel";
 
 type Filter = "all" | SettlementStatus;
 type ActionMode = "payout" | "manual" | "hold";
@@ -339,6 +340,8 @@ export function AdminSettlementManagement() {
           </Button>
         </div>
       </div>
+
+      <AdminAdvancePanel onChanged={() => void load()} />
 
       <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">

@@ -1,6 +1,28 @@
 // TripOps database schema, generated from the EF Core design-time model.
 // Regenerate: dotnet run --project scripts/SchemaDoc
 
+Table agency_advances {
+  account_holder nvarchar(150)
+  account_number nvarchar(50)
+  agency_id nvarchar(36) [not null]
+  amount decimal(12,2) [not null]
+  bank_name nvarchar(100)
+  bank_reference_code nvarchar(100)
+  booking_agency_id int [not null]
+  booking_id int [not null]
+  created_at datetime2 [not null]
+  created_by nvarchar(36)
+  gateway_id nvarchar(100)
+  id int [not null]
+  method nvarchar(20) [not null]
+  note nvarchar(500)
+  reference nvarchar(60) [not null]
+  stage int [not null]
+  status nvarchar(30) [not null]
+  transferred_at datetime2
+  updated_at datetime2
+}
+
 Table agency_contract_templates {
   additional_terms nvarchar(max)
   agency_id nvarchar(36) [not null]
@@ -39,6 +61,7 @@ Table booking_agencies {
   bank_reference_code nvarchar(100)
   booking_id int [not null]
   created_at datetime2
+  debt_deducted decimal(12,2) [not null]
   fee_percent decimal(5,2)
   final_amount decimal(12,2) [not null]
   id int [not null]

@@ -83,11 +83,11 @@ const REASON_OPTIONS: { value: RefundReasonType; label: string; desc: string }[]
 
 const CANCELLATION_TIERS: { label: string; fee: string; match: (q: CancellationQuoteDto) => boolean }[] = [
   { label: "Trong 72 giờ sau khi thanh toán và còn ít nhất 15 ngày", fee: "0%", match: (q) => q.coolingOff },
-  { label: "Còn từ 30 ngày trở lên", fee: "0%", match: (q) => !q.coolingOff && q.daysBeforeDeparture >= 30 },
-  { label: "Còn 15–29 ngày", fee: "25%", match: (q) => !q.coolingOff && q.daysBeforeDeparture >= 15 && q.daysBeforeDeparture < 30 },
-  { label: "Còn 8–14 ngày", fee: "50%", match: (q) => q.daysBeforeDeparture >= 8 && q.daysBeforeDeparture < 15 },
-  { label: "Còn 3–7 ngày", fee: "75%", match: (q) => q.daysBeforeDeparture >= 3 && q.daysBeforeDeparture < 8 },
-  { label: "Còn 1–2 ngày", fee: "90%", match: (q) => q.daysBeforeDeparture >= 1 && q.daysBeforeDeparture < 3 },
+  { label: "Còn từ 30 ngày trở lên", fee: "20%", match: (q) => !q.coolingOff && q.daysBeforeDeparture >= 30 },
+  { label: "Còn 15–29 ngày", fee: "40%", match: (q) => !q.coolingOff && q.daysBeforeDeparture >= 15 && q.daysBeforeDeparture < 30 },
+  { label: "Còn 8–14 ngày", fee: "60%", match: (q) => q.daysBeforeDeparture >= 8 && q.daysBeforeDeparture < 15 },
+  { label: "Còn 3–7 ngày", fee: "80%", match: (q) => q.daysBeforeDeparture >= 3 && q.daysBeforeDeparture < 8 },
+  { label: "Còn 1–2 ngày", fee: "100%", match: (q) => q.daysBeforeDeparture >= 1 && q.daysBeforeDeparture < 3 },
   { label: "Ngày khởi hành hoặc tour đã bắt đầu", fee: "100%", match: (q) => q.daysBeforeDeparture <= 0 },
 ];
 
@@ -472,7 +472,7 @@ export function CancelTourModal({
                 )}
 
                 <div className="text-[11px] text-slate-500 leading-relaxed bg-slate-50/80 p-3 rounded-xl border border-slate-200/80">
-                  <strong>{quote?.policy && !quote.policy.isDefault ? "Chính sách hủy của công ty lữ hành (ghi trong hợp đồng)" : "Chính sách hủy chung của TripOps"}</strong> (phí tính trên tổng giá trị tour, theo số ngày còn lại trước khởi hành lúc bạn gửi yêu cầu):
+                  <strong>{quote?.policy && !quote.policy.isDefault ? "Chính sách hủy ghi trong xác nhận đặt tour của đơn này" : "Chính sách hủy chung của TripOps"}</strong> (phí tính trên tổng giá trị tour, theo số ngày còn lại trước khởi hành lúc bạn gửi yêu cầu):
                   {quote?.policy ? (
                     <ul className="list-disc list-inside mt-1 space-y-0.5 text-slate-600">
                       <li className={quote.coolingOff ? "text-amber-800 font-bold" : ""}>Trong 72 giờ sau khi thanh toán và còn ít nhất 15 ngày: phí 0%</li>

@@ -25,16 +25,16 @@ public sealed partial class BookingFlowTests
     [Fact]
     public void Cancellation_fee_follows_the_platform_policy_table()
     {
-        Assert.Equal(0m, CancellationPolicy.FeePercent(45, false));
-        Assert.Equal(0m, CancellationPolicy.FeePercent(30, false));
-        Assert.Equal(25m, CancellationPolicy.FeePercent(29, false));
-        Assert.Equal(25m, CancellationPolicy.FeePercent(15, false));
-        Assert.Equal(50m, CancellationPolicy.FeePercent(14, false));
-        Assert.Equal(50m, CancellationPolicy.FeePercent(8, false));
-        Assert.Equal(75m, CancellationPolicy.FeePercent(7, false));
-        Assert.Equal(75m, CancellationPolicy.FeePercent(3, false));
-        Assert.Equal(90m, CancellationPolicy.FeePercent(2, false));
-        Assert.Equal(90m, CancellationPolicy.FeePercent(1, false));
+        Assert.Equal(20m, CancellationPolicy.FeePercent(45, false));
+        Assert.Equal(20m, CancellationPolicy.FeePercent(30, false));
+        Assert.Equal(40m, CancellationPolicy.FeePercent(29, false));
+        Assert.Equal(40m, CancellationPolicy.FeePercent(15, false));
+        Assert.Equal(60m, CancellationPolicy.FeePercent(14, false));
+        Assert.Equal(60m, CancellationPolicy.FeePercent(8, false));
+        Assert.Equal(80m, CancellationPolicy.FeePercent(7, false));
+        Assert.Equal(80m, CancellationPolicy.FeePercent(3, false));
+        Assert.Equal(100m, CancellationPolicy.FeePercent(2, false));
+        Assert.Equal(100m, CancellationPolicy.FeePercent(1, false));
         Assert.Equal(100m, CancellationPolicy.FeePercent(0, false));
         Assert.Equal(100m, CancellationPolicy.FeePercent(0, true)); // ngày khởi hành: không miễn phí
         Assert.Equal(0m, CancellationPolicy.FeePercent(20, true));
@@ -77,21 +77,21 @@ public sealed partial class BookingFlowTests
         var (customer, agencyClient, booking) = await ApprovedBooking(app, Sample() with { StartDate = DateTime.UtcNow.Date.AddDays(20) });
         await Read<BookingDto>(await customer.PostAsJsonAsync($"/api/v1/bookings/{booking.Id}/deposit", new BookingDepositRequest(1500000, "DEP-C1", null)));
 
-        // Qua 72 giờ, còn 15–16 ngày → phí 25% tổng giá trị (3.000.000đ) = 750.000đ; đã trả 1.500.000đ → hoàn 750.000đ.
+        // Qua 72 giờ, còn 15–16 ngày → phí 40% tổng giá trị (3.000.000đ) = 1.200.000đ; đã trả 1.500.000đ → hoàn 300.000đ.
         clock.Fixed = clock.Fixed.Value.AddDays(4);
         var quote = (await customer.GetFromJsonAsync<CancellationQuoteDto>($"/api/v1/bookings/{booking.Id}/cancellation-quote"))!;
         Assert.Equal("customer", quote.Mode);
         Assert.False(quote.CoolingOff);
-        Assert.Equal(25m, quote.FeePercent);
-        Assert.Equal(750000m, quote.Fee);
-        Assert.Equal(750000m, quote.RefundAmount);
+        Assert.Equal(40m, quote.FeePercent);
+        Assert.Equal(1200000m, quote.Fee);
+        Assert.Equal(300000m, quote.RefundAmount);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await customer.PostAsJsonAsync($"/api/v1/bookings/{booking.Id}/cancellation-requests",
             new CustomerCancellationRequest("CUSTOMER_REQUEST", "Bận việc", null, null, null))).StatusCode); // thiếu tài khoản nhận tiền
         var requested = await Read<BookingDto>(await customer.PostAsJsonAsync($"/api/v1/bookings/{booking.Id}/cancellation-requests", CancelWithBank()));
         Assert.Equal("Cancelled", requested.Status); // hủy ngay khi khách gửi yêu cầu, Admin chỉ hoàn tiền
         Assert.Equal("Pending", requested.Cancellation!.Status);
-        Assert.Equal(750000m, requested.Cancellation.SuggestedRefund);
+        Assert.Equal(300000m, requested.Cancellation.SuggestedRefund);
         Assert.True(requested.Cancellation.HasRefundAccount);
         // Đơn đã hủy: không thanh toán tiếp, không gửi yêu cầu thứ hai.
         Assert.False((await customer.PostAsJsonAsync($"/api/v1/bookings/{booking.Id}/deposit", new BookingDepositRequest(1500000, "BAL-C1", null))).IsSuccessStatusCode);
@@ -104,7 +104,7 @@ public sealed partial class BookingFlowTests
         Assert.Equal(HttpStatusCode.Forbidden, (await customer.GetAsync("/api/v1/admin/refunds")).StatusCode);
         var admin = await app.Client("admin1@example.test");
         var item = Assert.Single((await admin.GetFromJsonAsync<List<AdminRefundDto>>("/api/v1/admin/refunds?status=Pending"))!);
-        Assert.Equal(750000m, item.SuggestedRefund);
+        Assert.Equal(300000m, item.SuggestedRefund);
         Assert.Equal("0123456789", item.AccountNumber);
         Assert.Equal("NGUYEN VAN A", item.AccountHolder);
         // Admin không từ chối được: đơn đã hủy, chỉ còn hoàn tiền.
@@ -116,28 +116,28 @@ public sealed partial class BookingFlowTests
         Assert.Equal(("Techcombank", "190355556666", "TRAN THI B"), (item.BankName, item.AccountNumber, item.AccountHolder));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PostAsJsonAsync($"/api/v1/admin/refunds/{item.Id}/approve",
-            new RefundApprovalRequest(750000, null, null))).StatusCode); // thiếu mã giao dịch
+            new RefundApprovalRequest(300000, null, null))).StatusCode); // thiếu mã giao dịch
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PostAsJsonAsync($"/api/v1/admin/refunds/{item.Id}/approve",
-            new RefundApprovalRequest(1000000, "FT1", null))).StatusCode); // khác số gợi ý mà không ghi lý do
+            new RefundApprovalRequest(500000, "FT1", null))).StatusCode); // khác số gợi ý mà không ghi lý do
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PostAsJsonAsync($"/api/v1/admin/refunds/{item.Id}/approve",
             new RefundApprovalRequest(2000000, "FT1", "quá số đã trả"))).StatusCode);
         var approved = await Read<AdminRefundDto>(await admin.PostAsJsonAsync($"/api/v1/admin/refunds/{item.Id}/approve",
-            new RefundApprovalRequest(750000, "FT26110312345", null)));
+            new RefundApprovalRequest(300000, "FT26110312345", null)));
         Assert.Equal("Completed", approved.Status);
         Assert.Equal("FT26110312345", approved.RefundTransactionCode);
         Assert.Equal("190355556666", approved.AccountNumber); // chuyển vào tài khoản hiện tại trong hồ sơ
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"/api/v1/admin/refunds/{item.Id}/approve",
-            new RefundApprovalRequest(750000, "FT26110312345", null))).StatusCode);
+            new RefundApprovalRequest(300000, "FT26110312345", null))).StatusCode);
 
         var after = (await customer.GetFromJsonAsync<BookingDto>($"/api/v1/bookings/{booking.Id}"))!;
         Assert.Equal("Cancelled", after.Status);
         Assert.Equal("Refunded", after.PaymentStatus);
         Assert.Equal(1500000m, after.PaidAmount); // tiền đã thu giữ nguyên; tiền hoàn là giao dịch riêng
         Assert.Equal("Completed", after.Cancellation!.Status);
-        Assert.Equal(750000m, after.Cancellation.ApprovedRefundAmount);
+        Assert.Equal(300000m, after.Cancellation.ApprovedRefundAmount);
         var refundTx = Assert.Single(after.PaymentTransactions!, t => t.PaymentMethod == "REFUND");
         Assert.Equal("Refunded", refundTx.Status);
-        Assert.Equal(750000m, refundTx.Amount);
+        Assert.Equal(300000m, refundTx.Amount);
     }
 
     [Fact]

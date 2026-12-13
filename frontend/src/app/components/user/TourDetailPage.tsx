@@ -511,7 +511,7 @@ function RegulationsTab({ tour }: { tour: Tour }) {
           {tour.contractCancellationPolicy.note && <p className="mt-2 text-sm text-gray-600 italic">{tour.contractCancellationPolicy.note}</p>}
           <a href={contractSampleUrl(tour.id)} target="_blank" rel="noopener noreferrer"
             className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-[#075985] hover:underline">
-            <FileText className="w-4 h-4" />Xem mẫu hợp đồng của công ty (PDF)
+            <FileText className="w-4 h-4" />Xem mẫu hợp đồng (PDF)
           </a>
         </section>
       )}
