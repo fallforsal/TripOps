@@ -85,7 +85,7 @@ public sealed partial class BookingService
         var booking = await Repo.Find(id, ct) ?? throw new BookingException(404, "Không tìm thấy đơn đặt tour.");
         await EnsureContractAccess(actorId, booking, ct);
         if (!Approved(booking))
-            throw new BookingException(409, "Hợp đồng được lập sau khi công ty lữ hành duyệt đơn.");
+            throw new BookingException(409, "Bản xác nhận đặt tour được lập sau khi công ty lữ hành duyệt đơn.");
         var contract = EnsureContract(booking, UtcNow); // đơn duyệt trước khi có tính năng hợp đồng: lập bù
         await Repo.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -99,9 +99,9 @@ public sealed partial class BookingService
         await EnsureContractAccess(actorId, booking, ct);
         var contract = CurrentContract(booking);
         if (contract?.SignedFileName is not { } name)
-            throw new BookingException(404, "Khách chưa tải bản hợp đồng đã ký.");
+            throw new BookingException(404, "Khách chưa tải bản xác nhận đặt tour đã ký.");
         var path = ContractPath(booking.Id, name);
-        if (!File.Exists(path)) throw new BookingException(404, "Không tìm thấy file hợp đồng đã ký trên máy chủ.");
+        if (!File.Exists(path)) throw new BookingException(404, "Không tìm thấy file xác nhận đặt tour đã ký trên máy chủ.");
         var bytes = await File.ReadAllBytesAsync(path, ct);
         return (bytes, contract.SignedFileType ?? "application/octet-stream", $"{contract.ContractNo}-da-ky{Path.GetExtension(name)}");
     }
@@ -112,7 +112,7 @@ public sealed partial class BookingService
     public async Task<BookingDto> UploadSignedContract(string customerId, int id, byte[] content, CancellationToken ct)
     {
         if (content.Length == 0 || content.Length > MaxSignedFileBytes)
-            throw new BookingException(400, "File hợp đồng đã ký phải là PDF, PNG hoặc JPG, tối đa 10 MB.");
+            throw new BookingException(400, "File xác nhận đặt tour đã ký phải là PDF, PNG hoặc JPG, tối đa 10 MB.");
         var (type, extension) = DetectSignedFile(content)
             ?? throw new BookingException(400, "Chỉ nhận file PDF, PNG hoặc JPG.");
 
@@ -122,7 +122,7 @@ public sealed partial class BookingService
         if (booking.CustomerId != customerId)
             throw new BookingException(403, "Bạn không phải người tạo đơn đặt này.");
         if (booking.Status is not (BookingStatus.Confirmed or BookingStatus.Paid))
-            throw new BookingException(409, "Chỉ ký hợp đồng cho đơn đã được duyệt và chưa khởi hành.");
+            throw new BookingException(409, "Chỉ xác nhận đặt tour cho đơn đã được duyệt và chưa khởi hành.");
         var now = UtcNow;
         var contract = EnsureContract(booking, now);
         EnsureWebSignable(contract); // đã xác nhận hoặc đã ký trực tuyến thì không thay bằng bản tải lên
@@ -142,7 +142,7 @@ public sealed partial class BookingService
         contract.ReviewedAt = null;
         contract.ReviewNote = null;
         Repo.Notify(booking.Tour!.AgencyId,
-            $"Khách đã tải hợp đồng ký cho booking {booking.BookingCode}. Vui lòng kiểm tra hợp đồng.",
+            $"Khách đã tải bản xác nhận đặt tour đã ký cho booking {booking.BookingCode}. Vui lòng kiểm tra.",
             id, customerId);
         await Repo.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -157,10 +157,10 @@ public sealed partial class BookingService
         Repo.ResetTracking();
         var booking = await Repo.Find(id, ct) ?? throw new BookingException(404, "Không tìm thấy đơn đặt tour.");
         if (booking.Tour?.AgencyId != agencyId)
-            throw new BookingException(403, "Chỉ Agency sở hữu tour mới kiểm tra hợp đồng của đơn này.");
+            throw new BookingException(403, "Chỉ Agency sở hữu tour mới kiểm tra bản xác nhận đặt tour của đơn này.");
         var contract = CurrentContract(booking);
         if (contract?.Status != ContractSigned)
-            throw new BookingException(409, "Chỉ kiểm tra được hợp đồng khách vừa tải bản đã ký lên.");
+            throw new BookingException(409, "Chỉ kiểm tra được bản xác nhận khách vừa tải lên.");
         var note = request.Note?.Trim();
         if (request.Decision == "resign" && string.IsNullOrWhiteSpace(note))
             throw new BookingException(422, "Vui lòng ghi lý do yêu cầu khách ký lại.");
@@ -170,8 +170,8 @@ public sealed partial class BookingService
         contract.ReviewNote = string.IsNullOrWhiteSpace(note) ? null : note;
         Repo.Notify(booking.CustomerId!,
             request.Decision == "verify"
-                ? $"Hợp đồng booking {booking.BookingCode} đã được Agency xác nhận."
-                : $"Agency yêu cầu ký lại hợp đồng booking {booking.BookingCode}. Lý do: {note}",
+                ? $"Bản xác nhận đặt tour của booking {booking.BookingCode} đã được Agency kiểm tra."
+                : $"Agency yêu cầu xác nhận lại đặt tour booking {booking.BookingCode}. Lý do: {note}",
             id, agencyId);
         await Repo.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -185,7 +185,7 @@ public sealed partial class BookingService
         if (booking.CustomerId == actorId || booking.Tour?.AgencyId==actorId) return;
         var user = await Accounts.Current(actorId, ct);
         if (user.Role != UserRole.Admin)
-            throw new BookingException(403, "Bạn không có quyền xem hợp đồng của đơn này.");
+            throw new BookingException(403, "Bạn không có quyền xem bản xác nhận đặt tour của đơn này.");
     }
 
     private string ContractPath(int bookingId, string name) =>

@@ -268,8 +268,11 @@ public string? PayoutAccountNumber { get; set; }
 public string? PayoutAccountHolder { get; set; }
 /// <summary>Admin thực hiện (NULL khi hệ thống tự chuyển).</summary>
 public string? SettledBy { get; set; }
+/// <summary>Công nợ (tiền ứng của tour Agency tự hủy) đã trừ vào khoản quyết toán này.</summary>
+public decimal DebtDeducted { get; set; }
 public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
 public DateTime? UpdatedAt { get; set; } = DateTime.UtcNow;
 public virtual Booking Booking { get; set; } = null!;
 public virtual User Agency { get; set; } = null!;
+public virtual ICollection<AgencyAdvance> Advances { get; set; } = new List<AgencyAdvance>();
 }

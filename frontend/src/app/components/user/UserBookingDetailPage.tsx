@@ -251,7 +251,7 @@ export function UserBookingDetailPage({
   // Quá hạn một đợt thu mà chưa trả đủ: không cho ký hợp đồng nữa (backend cũng chặn).
   const overdueRequest = booking.paymentRequests?.find((pr) => pr.status === "overdue" && pr.amount > 0);
   const contractSignBlockedReason = overdueRequest
-    ? `Đơn đã quá hạn ${stageLabel(overdueRequest)} (${deadlineText(overdueRequest)}), không thể ký hợp đồng nữa. Vui lòng liên hệ công ty lữ hành.`
+    ? `Đơn đã quá hạn ${stageLabel(overdueRequest)} (${deadlineText(overdueRequest)}), không thể xác nhận đặt tour nữa. Vui lòng liên hệ công ty lữ hành.`
     : null;
   const canPayRequest = (pr: PaymentRequest) =>
     // Quá hạn: không cho thanh toán khoản thu đã hết hạn (backend cũng chặn).
@@ -491,7 +491,7 @@ export function UserBookingDetailPage({
                             <div className="min-w-0">
                               <h4 className="font-semibold text-gray-900 text-sm truncate" title={ch.companyName}>{ch.companyName}</h4>
                               <p className="text-[11px] text-gray-500 line-clamp-1">
-                                {isLead ? "Chịu trách nhiệm hợp đồng, bảo hiểm & xe đưa đón" : "Chịu trách nhiệm HDV bản địa & dịch vụ tại chỗ"}
+                                {isLead ? "Chịu trách nhiệm chính với đoàn, bảo hiểm & xe đưa đón" : "Chịu trách nhiệm HDV bản địa & dịch vụ tại chỗ"}
                               </p>
                             </div>
                           </div>
@@ -542,7 +542,7 @@ export function UserBookingDetailPage({
                       Lịch trình tùy chỉnh theo yêu cầu của bạn
                     </h3>
                     <span className="text-xs bg-purple-200 text-purple-800 font-bold px-2 py-0.5 rounded">
-                      Đã ghi nhận vào hợp đồng
+                      Đã ghi nhận vào bản xác nhận đặt tour
                     </span>
                   </div>
 
@@ -1785,7 +1785,7 @@ export function UserBookingDetailPage({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="w-5 h-5 text-[#075985]" />
-              Hợp đồng Dịch vụ Du lịch – {contractNo}
+              Xác nhận đặt tour – {contractNo}
             </DialogTitle>
           </DialogHeader>
 
@@ -1799,13 +1799,13 @@ export function UserBookingDetailPage({
               <p className="text-xs text-gray-500">
                 {isCoHosted ? "Liên minh doanh nghiệp lữ hành" : "Giấy phép kinh doanh lữ hành"}
               </p>
-              <p className="text-base font-bold mt-2 text-blue-800">HỢP ĐỒNG DỊCH VỤ LỮ HÀNH</p>
+              <p className="text-base font-bold mt-2 text-blue-800">XÁC NHẬN ĐẶT TOUR</p>
               <p className="text-[11px] text-gray-400">Số: {contractNo} – Ngày lập: {today}</p>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-gray-50 p-2.5 rounded-lg border">
-                <p className="font-bold text-gray-900 mb-1">BÊN A (CÔNG TY LỮ HÀNH):</p>
+                <p className="font-bold text-gray-900 mb-1">CÔNG TY LỮ HÀNH:</p>
                 <p>Đơn vị chủ trì: <strong>{leadCoHost?.companyName || booking.companyName || booking.tour.companyName || "Đơn vị tổ chức tour"}</strong></p>
                 {isCoHosted && partnerCoHosts.length > 0 && (
                   <p className="mt-1 text-purple-800">
@@ -1814,7 +1814,7 @@ export function UserBookingDetailPage({
                 )}
               </div>
               <div className="bg-gray-50 p-2.5 rounded-lg border">
-                <p className="font-bold text-gray-900 mb-1">BÊN B (KHÁCH HÀNG):</p>
+                <p className="font-bold text-gray-900 mb-1">KHÁCH HÀNG:</p>
                 <p>Đại diện: <strong>{booking.contactName || booking.userName}</strong></p>
                 <p>SĐT: {booking.contactPhone || "—"}</p>
               </div>
@@ -1829,7 +1829,7 @@ export function UserBookingDetailPage({
 
             <div>
               <p className="font-bold text-gray-900 mb-1">ĐIỀU 2: GIÁ TRỊ VÀ PHƯƠNG THỨC THANH TOÁN</p>
-              <p>Tổng giá trị hợp đồng: <strong className="text-[#075985]">{formatVND(booking.baseTourPrice ?? booking.totalPrice)}</strong></p>
+              <p>Tổng giá trị đặt tour: <strong className="text-[#075985]">{formatVND(booking.baseTourPrice ?? booking.totalPrice)}</strong></p>
               <p>Trạng thái thanh toán: <strong>{booking.paymentStatus === "paid" ? "Đã thanh toán" : booking.paymentStatus === "refunded" ? "Đã hoàn tiền" : "Chưa thanh toán"}</strong></p>
               {booking.remainingAmount !== undefined && booking.remainingAmount > 0 && (
                 <p>Số tiền còn lại cần nộp: <strong className="text-amber-700">{formatVND(booking.remainingAmount)}</strong></p>
@@ -1840,7 +1840,7 @@ export function UserBookingDetailPage({
               <div className="bg-amber-50 p-2.5 rounded-lg border border-amber-200">
                 <p className="font-bold text-amber-900 mb-1">ĐIỀU KHOẢN LIÊN MINH &amp; BẢO CHỨNG KÝ QUỸ (ESCROW):</p>
                 <p className="leading-relaxed">
-                  Tour được thực hiện theo cơ chế liên minh giữa <strong>{leadCoHost?.companyName || booking.companyName}</strong> và <strong>{partnerCoHosts.map((c) => c.companyName).join(", ")}</strong>. Tiền tour của Bên B được ký quỹ an toàn tại Tài khoản trung gian của Sàn Du Lịch ({systemBank.bankName} – STK: {systemBank.accountNumber}), và chỉ được giải ngân cho các đơn vị sau khi hoàn thành toàn bộ chương trình tour.
+                  Tour được thực hiện theo cơ chế liên minh giữa <strong>{leadCoHost?.companyName || booking.companyName}</strong> và <strong>{partnerCoHosts.map((c) => c.companyName).join(", ")}</strong>. Tiền tour của khách hàng được giữ an toàn tại Tài khoản trung gian của Sàn Du Lịch ({systemBank.bankName} – STK: {systemBank.accountNumber}), và chỉ được giải ngân cho các đơn vị sau khi hoàn thành toàn bộ chương trình tour.
                 </p>
               </div>
             )}
@@ -1857,7 +1857,7 @@ export function UserBookingDetailPage({
             <Button variant="outline" onClick={() => setContractModalOpen(false)}>Đóng</Button>
             <Button className="bg-[#075985] hover:bg-[#F97316] text-white gap-1.5" onClick={() => window.print()}>
               <Printer className="w-4 h-4" />
-              In hợp đồng
+              In bản xác nhận
             </Button>
           </div>
         </DialogContent>

@@ -68,6 +68,34 @@ public sealed class AdminSettlementsController(AgencySettlementService settlemen
     [EndpointSummary("Run the automatic settlement pass now (same rules as the background job)")]
     [ProducesResponseType<SettlementRunResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Run(CancellationToken ct) => Ok(await settlements.RunDue(ct));
+
+    [HttpGet("advances")]
+    [EndpointSummary("List bookings waiting for departure with how much may be advanced to each agency now (20% then 40%)")]
+    [ProducesResponseType<IReadOnlyList<AdvancePlanDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Advances(CancellationToken ct) => Ok(await settlements.AdvancePlans(null, ct));
+
+    [HttpPost("advances/{bookingAgencyId:int}/payout")]
+    [EndpointSummary("Advance the amount due now to the agency through payOS payout (real money)")]
+    [ProducesResponseType<AdvancePlanDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> AdvancePayout(int bookingAgencyId, CancellationToken ct) =>
+        Ok(await settlements.AdvancePayoutNow(Actor, bookingAgencyId, ct));
+
+    [HttpPost("advances/{bookingAgencyId:int}/manual")]
+    [EndpointSummary("Record a bank transfer of the amount due now that the admin made by hand")]
+    [ProducesResponseType<AdvancePlanDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> AdvanceManual(int bookingAgencyId, AdvanceManualRequest request, CancellationToken ct) =>
+        Ok(await settlements.AdvanceRecordManual(Actor, bookingAgencyId, request, ct));
+
+    [HttpPost("advances/payouts/{advanceId:int}/sync")]
+    [EndpointSummary("Ask payOS for the real state of a running advance payout and apply it")]
+    [ProducesResponseType<AdvancePlanDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> AdvanceSync(int advanceId, CancellationToken ct) => Ok(await settlements.AdvanceSync(advanceId, ct));
 }
 
 /// <summary>Admin cấu hình tài khoản ngân hàng của sàn và phí sàn (trang "STK Sàn").</summary>
@@ -135,6 +163,11 @@ public sealed class AgencySettlementsController(AgencySettlementService settleme
     [EndpointSummary("List this agency's settlements of completed tours")]
     [ProducesResponseType<IReadOnlyList<SettlementDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct) => Ok(await settlements.AgencySettlements(Actor, ct));
+
+    [HttpGet("advances")]
+    [EndpointSummary("List this agency's bookings waiting for departure and the advances received or due")]
+    [ProducesResponseType<IReadOnlyList<AdvancePlanDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Advances(CancellationToken ct) => Ok(await settlements.AdvancePlans(Actor, ct));
 
     [HttpGet("platform-fee")]
     [EndpointSummary("Get the current platform fee percent and any scheduled change")]

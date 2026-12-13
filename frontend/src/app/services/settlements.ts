@@ -47,6 +47,57 @@ export interface SettlementDto {
   fromCancellation?: boolean;
   /** Tổng phí hủy thực giữ lại của cả đơn (đã thu − đã hoàn cho khách). */
   cancellationFeeRetained?: number;
+  /** Số đã ứng trước khởi hành (đã trừ khỏi netPayout). */
+  advancePaid?: number;
+  /** Công nợ (tiền ứng của tour Agency tự hủy) trừ vào khoản này. */
+  debtDeduction?: number;
+}
+
+/** Một lần TripOps ứng trước cho Agency. stage 1 = lên 20%, 2 = lên 40%. */
+export interface AdvanceDto {
+  id: number;
+  stage: number;
+  amount: number;
+  status: "Processing" | "Paid" | "Failed";
+  method: "PAYOS" | "MANUAL";
+  reference: string;
+  transferredAt?: string | null;
+  bankReferenceCode?: string | null;
+  note?: string | null;
+  createdAt: string;
+}
+
+/**
+ * Tình trạng ứng trước của một Agency trong một booking: 20% sau 72 giờ, lên 40% khi phí hủy đạt 40%,
+ * tính trên phần Agency được nhận (đã trừ phí sàn) và không vượt quá phí hủy lúc đó.
+ */
+export interface AdvancePlanDto {
+  bookingAgencyId: number;
+  bookingId: number;
+  bookingCode: string;
+  tourName?: string | null;
+  startDate: string;
+  agencyId: string;
+  agencyName: string;
+  isHost: boolean;
+  bookingStatus: string;
+  shareAmount: number;
+  feePercent: number;
+  netShare: number;
+  customerPaid: number;
+  cancellationFeePercent: number;
+  targetPercent: number;
+  targetAmount: number;
+  advanced: number;
+  due: number;
+  nextAt?: string | null;
+  blockers: string[];
+  autoBlockers: string[];
+  advances: AdvanceDto[];
+  bankName?: string | null;
+  accountNumber?: string | null;
+  accountHolder?: string | null;
+  agencyDebt: number;
 }
 
 export interface SettlementRunResult {
@@ -100,6 +151,22 @@ export const holdSettlement = (id: number, reason: string) =>
 
 export const releaseSettlement = (id: number) =>
   http<SettlementDto>(`/admin/settlements/${id}/release`, { method: "POST" });
+
+// ------------------------------------------------------------ Ứng trước cho Agency
+
+export const listAdvancePlans = () => http<AdvancePlanDto[]>(`/admin/settlements/advances`);
+export const listMyAdvances = () => http<AdvancePlanDto[]>(`/agency/advances`);
+
+/** Ứng ngay số còn được ứng qua chi hộ payOS (tiền thật). */
+export const payoutAdvance = (bookingAgencyId: number) =>
+  http<AdvancePlanDto>(`/admin/settlements/advances/${bookingAgencyId}/payout`, { method: "POST" });
+
+/** Admin đã tự chuyển khoản số còn được ứng: ghi nhận mã giao dịch. */
+export const recordManualAdvance = (bookingAgencyId: number, transactionCode: string, note?: string | null) =>
+  http<AdvancePlanDto>(`/admin/settlements/advances/${bookingAgencyId}/manual`, json({ transactionCode, note: note || null }));
+
+export const syncAdvance = (advanceId: number) =>
+  http<AdvancePlanDto>(`/admin/settlements/advances/payouts/${advanceId}/sync`, { method: "POST" });
 
 /** Chạy lượt chuyển tự động ngay (cùng điều kiện với tác vụ chạy ngầm). */
 export const runSettlements = () => http<SettlementRunResult>(`/admin/settlements/run`, { method: "POST" });

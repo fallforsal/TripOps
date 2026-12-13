@@ -14,8 +14,8 @@ public static class GuestAssistantKnowledge
         1. Tìm tour ở mục "Khám phá tour" (lọc theo điểm đến, ngày khởi hành, số khách) và xem chi tiết lịch trình, giá theo độ tuổi.
         2. Đăng nhập (hoặc đăng ký tài khoản khách hàng), chọn ngày khởi hành, số khách, điền thông tin liên hệ và danh sách hành khách rồi gửi yêu cầu đặt tour.
         3. Công ty lữ hành (Agency) xem và duyệt yêu cầu.
-        4. Khách ký hợp đồng điện tử trên hệ thống, sau đó thanh toán theo lịch.
-        5. Theo dõi trạng thái đơn, lịch thanh toán, hợp đồng và nhắn tin với Agency trong mục "Đơn của tôi".
+        4. Khách xác nhận đặt tour trực tuyến (chữ ký và mã OTP) trên hệ thống, sau đó thanh toán theo lịch.
+        5. Theo dõi trạng thái đơn, lịch thanh toán, bản xác nhận đặt tour và nhắn tin với Agency trong mục "Đơn của tôi".
         """;
 
     public const string PricingPolicy = """
@@ -30,9 +30,9 @@ public static class GuestAssistantKnowledge
         - Tour trên TripOps không gò theo vài đợt cố định trong năm: khách tự chọn ngày khởi hành phù hợp với đoàn.
         - Vì vậy giá đang hiển thị là giá tham khảo theo bảng giá của công ty lữ hành. Giá thực tế có thể cao hơn hoặc thấp hơn một chút
           tùy ngày khởi hành (mùa cao điểm, lễ Tết), số khách và lựa chọn khách sạn, nhà hàng của đoàn.
-        - Giá chính thức được công ty lữ hành xác nhận khi duyệt đơn đặt tour và ghi trong hợp đồng; khách xem rõ trước khi ký và thanh toán.
-        - Sau khi ký hợp đồng, giá đã chốt. Nếu phát sinh điều chỉnh (đổi dịch vụ, thêm khách) thì khách được báo trên TripOps,
-          và mỗi lần giá trị hợp đồng thay đổi sẽ lập phiên bản hợp đồng mới để khách ký lại.
+        - Giá chính thức được công ty lữ hành xác nhận khi duyệt đơn đặt tour và ghi trong bản xác nhận đặt tour; khách xem rõ trước khi xác nhận và thanh toán.
+        - Sau khi xác nhận đặt tour, giá đã chốt. Nếu phát sinh điều chỉnh (đổi dịch vụ, thêm khách) thì khách được báo trên TripOps,
+          và mỗi lần tổng giá trị thay đổi sẽ lập phiên bản xác nhận mới để khách xác nhận lại.
         """;
 
     public const string PaymentPolicy = """
@@ -44,26 +44,25 @@ public static class GuestAssistantKnowledge
         """;
 
     public const string CancellationPolicy = """
-        CHÍNH SÁCH HỦY MẶC ĐỊNH CỦA NỀN TẢNG (khách chủ động hủy)
-        Mỗi công ty lữ hành có thể soạn chính sách hủy riêng trong hợp đồng: khi khách hỏi về một tour cụ thể,
-        dùng trường cancellation_policy trong chi tiết tour đó; bảng dưới chỉ áp dụng cho tour của công ty chưa soạn chính sách riêng.
+        CHÍNH SÁCH HỦY CỦA NỀN TẢNG (khách chủ động hủy, áp dụng chung cho mọi tour)
         Phí hủy tính theo % TỔNG GIÁ TRỊ TOUR, dựa trên số ngày còn lại trước ngày khởi hành tại lúc khách gửi yêu cầu hủy
-        (trong ngoặc: phần được hoàn nếu khách đã thanh toán đủ 100%):
-        - Từ 30 ngày trở lên: 0% (hoàn 100%)
-        - 15–29 ngày: 25% (hoàn 75%)
-        - 8–14 ngày: 50% (hoàn 50%)
-        - 3–7 ngày: 75% (hoàn 25%)
-        - 1–2 ngày: 90% (hoàn 10%)
+        (trong ngoặc: phần được hoàn nếu khách đã thanh toán đủ 100%). Đơn đặt trước đây giữ chính sách ghi trong
+        xác nhận đặt tour của đơn đó (trường cancellation_policy trong chi tiết tour/đơn).
+        - Từ 30 ngày trở lên: 20% (hoàn 80%)
+        - 15–29 ngày: 40% (hoàn 60%)
+        - 8–14 ngày: 60% (hoàn 40%)
+        - 3–7 ngày: 80% (hoàn 20%)
+        - 1–2 ngày: 100% (không hoàn)
         - Ngày khởi hành trở đi: 100% (không hoàn)
         - Trong 72 giờ sau lần thanh toán đầu tiên và còn ít nhất 15 ngày trước khởi hành: miễn phí hủy (0%).
-        Ví dụ tour 10.000.000đ đã trả đủ, hủy trước 2 ngày: phí 9.000.000đ, hoàn 1.000.000đ.
+        Ví dụ tour 10.000.000đ đã trả đủ, hủy khi còn 20 ngày: phí 4.000.000đ, hoàn 6.000.000đ.
         """;
 
     /// <summary>Chi tiết hoàn tiền: chỉ nêu khi khách hỏi đúng ý (cách tính, mới đặt cọc, Agency hủy), không kèm bảng phí hủy mặc định.</summary>
     public const string RefundDetails = """
         CHI TIẾT HOÀN TIỀN (CHỈ nêu khi khách hỏi đúng ý này)
         - Cách tính: tiền hoàn = số tiền đã trả − phí hủy (không âm), chuyển về tài khoản ngân hàng trong hồ sơ của khách.
-        - Mới đặt cọc 50% mà hủy trong 3–7 ngày: phí 75% lớn hơn số đã trả nên không được hoàn.
+        - Mới đặt cọc 50% mà hủy khi còn 8–14 ngày: phí 60% lớn hơn số đã trả nên không được hoàn.
         - Agency hủy tour: khách được hoàn 100% số đã trả.
         """;
 

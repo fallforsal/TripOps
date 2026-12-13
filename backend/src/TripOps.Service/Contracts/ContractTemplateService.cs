@@ -15,13 +15,12 @@ public sealed class ContractTemplateService(TripOpsDbContext db)
 {
     public const int MaxTemplates = 20;
 
-    /// <summary>Chính sách áp dụng cho tour của Agency: mẫu đang áp dụng, không có thì mặc định của TripOps.</summary>
-    public async Task<ContractTerms> TermsFor(string? agencyId, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(agencyId)) return ContractTerms.Default;
-        var row = await Active(agencyId, tracked: false, ct);
-        return row is null ? ContractTerms.Default : Of(row);
-    }
+    /// <summary>
+    /// Điều khoản áp dụng cho mọi tour: chỉ một bộ do TripOps (Admin) ban hành. Agency không còn tự soạn mẫu riêng,
+    /// nên phí hủy của mọi đơn mới giống nhau và luật ứng tiền trước cho Agency (theo phí hủy) không bị lách.
+    /// Đơn cũ vẫn giữ bản chụp điều khoản lúc đặt.
+    /// </summary>
+    public Task<ContractTerms> TermsFor(string? agencyId, CancellationToken ct) => Task.FromResult(ContractTerms.Default);
 
     // ------------------------------------------------------------ mẫu đang áp dụng (API cũ một mẫu)
 
@@ -209,7 +208,7 @@ public sealed class ContractTemplateService(TripOpsDbContext db)
                 new ContractDay(3, start.AddDays(2), "Tự do mua sắm – về điểm đón", "Sáng, Trưa", null),
             ],
             total,
-            [("Đợt 1 – đặt cọc", total / 2, "24 giờ sau khi Bên A duyệt đơn"), ("Đợt 2 – phần còn lại", total / 2, "hết ngày " + start.AddDays(-8).ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture))],
+            [("Đợt 1 – đặt cọc", total / 2, "24 giờ sau khi công ty lữ hành duyệt đơn"), ("Đợt 2 – phần còn lại", total / 2, "hết ngày " + start.AddDays(-8).ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture))],
             terms);
         return ContractPdf.Generate(data, sample: true);
     }

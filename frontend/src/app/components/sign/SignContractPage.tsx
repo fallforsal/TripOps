@@ -41,7 +41,7 @@ export function SignContractPage({ token }: { token: string }) {
       setLoadError(
         err instanceof ApiError && err.status === 404
           ? "Mã ký không hợp lệ. Vui lòng quét lại mã QR trên trang đơn đặt tour."
-          : err instanceof Error ? err.message : "Không tải được thông tin hợp đồng.",
+          : err instanceof Error ? err.message : "Không tải được thông tin đặt tour.",
       );
     }
   }, [token]);
@@ -76,7 +76,7 @@ export function SignContractPage({ token }: { token: string }) {
 
   const sign = async () => {
     if (!signature) return setError("Vui lòng ký tên vào ô ký.");
-    if (!agreed) return setError("Vui lòng xác nhận đã đọc và đồng ý nội dung hợp đồng.");
+    if (!agreed) return setError("Vui lòng xác nhận đã đọc và đồng ý điều khoản đặt tour.");
     if (otp.length !== 6) return setError("Vui lòng nhập đủ 6 số OTP.");
     setBusy("sign");
     setError("");
@@ -84,7 +84,7 @@ export function SignContractPage({ token }: { token: string }) {
       setSession(await completeWebSign(token, { signaturePng: signature, otp, agreed }));
     } catch (err) {
       setOtp("");
-      await handleError(err, "Không ký được hợp đồng.");
+      await handleError(err, "Không xác nhận được đặt tour.");
     } finally {
       setBusy("");
     }
@@ -95,7 +95,7 @@ export function SignContractPage({ token }: { token: string }) {
       <div className="mx-auto max-w-xl space-y-4">
         <div className="flex items-center gap-2 text-teal-700">
           <ShieldCheck className="w-5 h-5" />
-          <span className="text-sm font-bold">TripOps · Ký hợp đồng lữ hành</span>
+          <span className="text-sm font-bold">TripOps · Xác nhận đặt tour</span>
         </div>
         {children}
       </div>
@@ -108,15 +108,15 @@ export function SignContractPage({ token }: { token: string }) {
         <TriangleAlert className="w-5 h-5 shrink-0" /> {loadError}
       </div>,
     );
-  if (!session) return shell(<p className="text-sm text-gray-500">Đang tải hợp đồng...</p>);
+  if (!session) return shell(<p className="text-sm text-gray-500">Đang tải bản xác nhận...</p>);
 
   const summary = (
     <div className="rounded-2xl border border-gray-200 bg-white p-5 text-sm text-gray-700 space-y-1.5">
-      <p className="text-xs uppercase tracking-wider text-gray-400 font-bold">Hợp đồng số {session.contractNo} · phiên bản {session.version}</p>
+      <p className="text-xs uppercase tracking-wider text-gray-400 font-bold">Mã xác nhận {session.contractNo} · phiên bản {session.version}</p>
       <p className="text-base font-semibold text-gray-900">{session.tourName}</p>
       <p>Khởi hành: {formatDate(session.startDate)}</p>
       <p>Khách hàng: {session.customerName}</p>
-      <p>Giá trị hợp đồng: <strong>{formatVND(session.totalAmount)}</strong></p>
+      <p>Tổng giá trị: <strong>{formatVND(session.totalAmount)}</strong></p>
     </div>
   );
 
@@ -125,7 +125,7 @@ export function SignContractPage({ token }: { token: string }) {
       <>
         <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-sm text-emerald-900 space-y-2">
           <p className="flex items-center gap-2 font-bold text-base">
-            <CheckCircle2 className="w-5 h-5" /> Đã ký hợp đồng thành công
+            <CheckCircle2 className="w-5 h-5" /> Đã xác nhận đặt tour thành công
           </p>
           <p>
             Ký lúc {formatVietnamDateTime(session.completedAt)}. Bạn có thể quay lại trang đơn đặt tour trên máy tính để thanh toán.
@@ -136,7 +136,7 @@ export function SignContractPage({ token }: { token: string }) {
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 font-semibold underline"
           >
-            <FileText className="w-4 h-4" /> Xem bản hợp đồng đã ký
+            <FileText className="w-4 h-4" /> Xem bản xác nhận đã ký
           </a>
         </div>
         {summary}
@@ -148,7 +148,7 @@ export function SignContractPage({ token }: { token: string }) {
       <>
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900 flex gap-2">
           <Clock className="w-5 h-5 shrink-0" />
-          Mã ký đã hết hạn hoặc đã được thay bằng mã mới. Vui lòng bấm “Ký trực tuyến” trên trang đơn đặt tour để tạo mã QR mới.
+          Mã xác nhận đã hết hạn hoặc đã được thay bằng mã mới. Vui lòng bấm “Xác nhận trực tuyến” trên trang đơn đặt tour để tạo mã QR mới.
         </div>
         {summary}
       </>,
@@ -162,14 +162,14 @@ export function SignContractPage({ token }: { token: string }) {
       {summary}
       <div className="rounded-2xl border border-gray-200 bg-white p-5 text-sm text-gray-700 space-y-4">
         <div className="space-y-2">
-          <p className="font-bold text-gray-900">1. Đọc hợp đồng</p>
+          <p className="font-bold text-gray-900">1. Đọc điều khoản đặt tour</p>
           <a
             href={signingDocumentUrl(token)}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-gray-300 font-semibold hover:bg-gray-50"
           >
-            <FileText className="w-4 h-4" /> Mở hợp đồng (PDF)
+            <FileText className="w-4 h-4" /> Mở bản xác nhận (PDF)
           </a>
         </div>
 
@@ -204,7 +204,7 @@ export function SignContractPage({ token }: { token: string }) {
         {error && <NotificationMessage tone="error" message={error} />}
         <label className="flex items-start gap-2 cursor-pointer pt-1">
           <input type="checkbox" className="mt-0.5 w-4 h-4" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-          <span>Tôi đã đọc, hiểu và đồng ý toàn bộ nội dung hợp đồng.</span>
+          <span>Tôi đã đọc, hiểu và đồng ý toàn bộ điều khoản đặt tour.</span>
         </label>
         <Button
           type="button"
@@ -212,10 +212,10 @@ export function SignContractPage({ token }: { token: string }) {
           onClick={sign}
           className="w-full h-11 text-sm font-bold bg-teal-600 hover:bg-teal-700 text-white"
         >
-          {busy === "sign" ? "Đang ký..." : "Xác nhận ký hợp đồng"}
+          {busy === "sign" ? "Đang xác nhận..." : "Xác nhận đặt tour"}
         </Button>
         <p className="text-[11px] text-gray-400">
-          Mã ký hết hạn lúc {formatVietnamDateTime(session.expiresAt)}. Hệ thống lưu thời điểm ký, địa chỉ IP và thiết bị để làm bằng chứng.
+          Mã xác nhận hết hạn lúc {formatVietnamDateTime(session.expiresAt)}. Hệ thống lưu thời điểm xác nhận, địa chỉ IP và thiết bị để làm bằng chứng.
         </p>
       </div>
     </>,

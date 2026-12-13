@@ -464,7 +464,7 @@ public sealed partial class BookingService(BookingRepository repository, Account
         }
 
         repository.Notify(booking.CustomerId!, request.Decision == "approve"
-            ? $"Booking {booking.BookingCode} đã được Agency xác nhận. Vui lòng kiểm tra và ký hợp đồng."
+            ? $"Booking {booking.BookingCode} đã được Agency xác nhận. Vui lòng kiểm tra và xác nhận đặt tour."
             : $"Booking {booking.BookingCode} bị từ chối. Lý do: {request.Reason?.Trim() ?? "Không được cung cấp"}",
             booking.Id, agencyId);
         await repository.SaveChangesAsync(ct);

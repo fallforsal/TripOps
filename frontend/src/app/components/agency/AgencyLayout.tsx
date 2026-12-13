@@ -18,7 +18,6 @@ import {
   HandCoins,
   Star,
   MessageSquareWarning,
-  FileSignature,
 } from "lucide-react";
 import { TourCompany, User } from "@/app/types";
 import { SidebarLogoutButton } from "@/app/components/common/SidebarLogoutButton";
@@ -31,6 +30,7 @@ interface AgencyLayoutProps {
   onNavigate: (section: string, destination?: NotificationDestination) => void;
   company: TourCompany;
   currentUser: User;
+  bookingsBadgeCount?: number;
   customRequestsBadgeCount?: number;
   coHostingBadgeCount?: number;
   onLogout?: () => void;
@@ -42,6 +42,7 @@ export function AgencyLayout({
   onNavigate,
   company,
   currentUser,
+  bookingsBadgeCount,
   customRequestsBadgeCount,
   coHostingBadgeCount,
   onLogout,
@@ -52,7 +53,7 @@ export function AgencyLayout({
   const menuItems = [
     { id: "overview", label: "Tổng quan", icon: LayoutDashboard },
     { id: "tours", label: "Quản lý Tour", icon: Package },
-    { id: "bookings", label: "Đặt tour & Khách", icon: Calendar },
+    { id: "bookings", label: "Đặt tour & Khách", icon: Calendar, badge: bookingsBadgeCount },
     { id: "finance", label: "Thu chi & Hoàn tiền", icon: HandCoins },
     { id: "reviews", label: "Đánh giá từ khách", icon: Star },
     { id: "complaints", label: "Khiếu nại", icon: MessageSquareWarning },
@@ -61,7 +62,6 @@ export function AgencyLayout({
     { id: "guides", label: "Hướng dẫn viên", icon: Users },
     { id: "custom-requests", label: "Thiết kế tour", icon: PenSquare, badge: customRequestsBadgeCount },
     { id: "co-hosting", label: "Lời mời đối tác", icon: Handshake, badge: coHostingBadgeCount },
-    { id: "contract-template", label: "Mẫu hợp đồng", icon: FileSignature },
     { id: "business-account", label: "Hồ sơ doanh nghiệp", icon: Building2 },
   ];
 

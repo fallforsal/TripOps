@@ -495,7 +495,7 @@ function RegulationsTab({ tour }: { tour: Tour }) {
             CHÍNH SÁCH HỦY TOUR:
           </h3>
           <p className="text-xs text-gray-500 mb-3">
-            {tour.contractCancellationPolicy.isDefault ? "Theo chính sách chung của TripOps" : "Theo hợp đồng của công ty lữ hành"}; phí tính trên tổng giá trị tour.
+            {tour.contractCancellationPolicy.isDefault ? "Theo chính sách chung của TripOps" : "Theo điều khoản đã chốt của đơn"}; phí tính trên tổng giá trị tour.
             Hủy trong 72 giờ sau khi thanh toán và còn từ 15 ngày trở lên được miễn phí.
           </p>
           <table className="w-full max-w-lg text-sm border border-gray-200 rounded-lg overflow-hidden">
@@ -511,7 +511,7 @@ function RegulationsTab({ tour }: { tour: Tour }) {
           {tour.contractCancellationPolicy.note && <p className="mt-2 text-sm text-gray-600 italic">{tour.contractCancellationPolicy.note}</p>}
           <a href={contractSampleUrl(tour.id)} target="_blank" rel="noopener noreferrer"
             className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-[#075985] hover:underline">
-            <FileText className="w-4 h-4" />Xem mẫu hợp đồng của công ty (PDF)
+            <FileText className="w-4 h-4" />Điều khoản đặt tour (PDF)
           </a>
         </section>
       )}

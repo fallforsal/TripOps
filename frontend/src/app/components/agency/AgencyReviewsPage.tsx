@@ -3,6 +3,8 @@ import { Info, Loader2, MessageSquare, Star } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { Textarea } from "@/app/components/ui/textarea";
 import { StarRating } from "@/app/components/reviews/StarRating";
+import { ListPager } from "@/app/components/common/ListPager";
+import { pageSlice } from "@/app/lib/pagination";
 import {
   formatDate,
   getAgencyFeedbacks,
@@ -21,6 +23,7 @@ export function AgencyReviewsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<"all" | "unreplied" | "low">("all");
+  const [page, setPage] = useState(1);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -36,7 +39,7 @@ export function AgencyReviewsPage() {
   if (loading) return <div className="p-6 text-sm text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Đang tải đánh giá...</div>;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 pb-10 space-y-5">
+    <div className="w-full pb-10 space-y-5">
       {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
       {rating && (
         <div className="rounded-3xl border border-slate-200 bg-white p-5 flex flex-col sm:flex-row gap-6 items-center">
@@ -74,7 +77,7 @@ export function AgencyReviewsPage() {
           <h2 className="text-base font-bold text-slate-900 flex items-center gap-2"><MessageSquare className="w-5 h-5 text-[#075985]" /> Đánh giá của khách</h2>
           <div role="tablist" className="flex gap-1">
             {([["all", "Tất cả"], ["unreplied", "Chưa trả lời"], ["low", "1–2 sao"]] as const).map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={filter === id} onClick={() => setFilter(id)}
+              <button key={id} type="button" role="tab" aria-selected={filter === id} onClick={() => { setFilter(id); setPage(1); }}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium ${filter === id ? "bg-[#075985] text-white" : "text-slate-600 hover:bg-slate-50"}`}>
                 {label}
               </button>
@@ -85,9 +88,10 @@ export function AgencyReviewsPage() {
           <p className="text-xs text-slate-500 py-4">{items.length === 0 ? "Chưa có khách nào đánh giá tour của bạn." : "Không có đánh giá nào trong mục này."}</p>
         ) : (
           <div className="divide-y divide-slate-100">
-            {shown.map((f) => <ReviewRow key={f.id} feedback={f} onReplied={(next) => setItems((list) => list.map((x) => (x.id === next.id ? next : x)))} />)}
+            {pageSlice(shown, page).map((f) => <ReviewRow key={f.id} feedback={f} onReplied={(next) => setItems((list) => list.map((x) => (x.id === next.id ? next : x)))} />)}
           </div>
         )}
+        <ListPager page={page} total={shown.length} onPage={setPage} />
       </div>
     </div>
   );

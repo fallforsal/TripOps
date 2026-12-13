@@ -5,7 +5,7 @@ namespace TripOps.Service.Payments;
 /// tính theo ngày giờ Việt Nam tại thời điểm khách GỬI yêu cầu (Admin duyệt chậm không làm khách thiệt).
 /// <list type="bullet">
 /// <item>Trong 72 giờ sau khi trả cọc và D ≥ 15: phí 0%.</item>
-/// <item>D ≥ 30: 0% · 15–29: 25% · 8–14: 50% · 3–7: 75% · 1–2: 90% · ngày khởi hành trở đi: 100%.</item>
+/// <item>D ≥ 30: 20% · 15–29: 40% · 8–14: 60% · 3–7: 80% · 1–2 và ngày khởi hành trở đi: 100%.</item>
 /// </list>
 /// Phí = % × tổng giá trị tour; tiền hoàn = số đã trả − phí, không âm.
 /// Agency hủy: hoàn 100%. Quá hạn thanh toán mà chưa trả đủ: khách mất số đã trả.

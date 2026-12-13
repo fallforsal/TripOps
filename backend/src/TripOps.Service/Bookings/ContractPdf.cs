@@ -24,7 +24,7 @@ public sealed record ContractData(
     IReadOnlyList<(string Stage, decimal Amount, string Deadline)> Schedule,
     Contracts.ContractTerms? Terms = null);
 
-/// <summary>Chữ ký trực tuyến của Bên B (ảnh PNG khách vẽ) và thông tin xác thực ghi vào bản đã ký.</summary>
+/// <summary>Chữ ký trực tuyến của khách hàng (ảnh PNG khách vẽ) và thông tin xác thực ghi vào bản đã ký.</summary>
 public sealed record ContractSignature(byte[] Png, DateTime SignedAtVietnam, string MaskedEmail, string SessionRef);
 
 /// <summary>
@@ -68,20 +68,20 @@ public static class ContractPdf
                 {
                     header.Item().AlignCenter().Text("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM").Bold();
                     header.Item().AlignCenter().Text("Độc lập – Tự do – Hạnh phúc").Italic();
-                    header.Item().PaddingTop(8).AlignCenter().Text("HỢP ĐỒNG DỊCH VỤ DU LỊCH THEO ĐOÀN").Bold().FontSize(15);
-                    header.Item().AlignCenter().Text("(Hợp đồng lữ hành nội địa)").Italic();
+                    header.Item().PaddingTop(8).AlignCenter().Text("XÁC NHẬN ĐẶT TOUR THEO ĐOÀN").Bold().FontSize(15);
+                    header.Item().AlignCenter().Text("(Kèm điều khoản đặt tour)").Italic();
                         if (sample)
                         header.Item().PaddingTop(4).Border(0.5f).BorderColor(Colors.Red.Medium).Background(Colors.Red.Lighten5).Padding(4).AlignCenter()
                             .Text("BẢN XEM TRƯỚC – thông tin khách, giá và lịch thanh toán là dữ liệu mẫu, không có giá trị pháp lý").FontSize(9).Bold().FontColor(Colors.Red.Darken2);
-                header.Item().PaddingBottom(6).AlignCenter().Text($"Số: {d.ContractNo} · Phiên bản {d.Version.ToString(CultureInfo.InvariantCulture)} · Lập ngày {Date(d.IssuedAtVietnam)} trên nền tảng TripOps");
+                header.Item().PaddingBottom(6).AlignCenter().Text($"Mã xác nhận: {d.ContractNo} · Phiên bản {d.Version.ToString(CultureInfo.InvariantCulture)} · Lập ngày {Date(d.IssuedAtVietnam)} trên nền tảng TripOps");
                 });
                 KeyValues(col, "Thông tin đơn", [
                     ("Mã đặt chỗ", d.BookingCode),
                     ("Thời gian tạo đơn", d.BookedAtVietnam is { } booked ? DateTimeText(booked) : null),
-                    ("Thời gian lập hợp đồng (Bên A duyệt đơn)", DateTimeText(d.IssuedAtVietnam))]);
+                    ("Thời gian lập bản xác nhận (công ty lữ hành duyệt đơn)", DateTimeText(d.IssuedAtVietnam))]);
 
-                Section(col, "CÁC BÊN");
-                col.Item().Text("Bên A – Doanh nghiệp lữ hành chủ trì tour").Bold();
+                Section(col, "CÔNG TY LỮ HÀNH VÀ KHÁCH HÀNG");
+                col.Item().Text("Công ty lữ hành chủ trì tour").Bold();
                 KeyValues(col, null, [
                     ("Tên doanh nghiệp", d.AgencyName),
                     ("Mã số thuế", d.AgencyTaxCode),
@@ -92,19 +92,19 @@ public static class ContractPdf
                     col.Item().Text("Doanh nghiệp đồng tổ chức (tour liên minh)").Bold();
                     Table(col, ["Doanh nghiệp", "Mã số thuế", "Giá trị phần việc"], [3, 2, 2],
                         d.CoHosts.Select(c => new[] { c.Name, c.TaxCode ?? "", Money(c.Amount) }), alignRightLast: true);
-                    col.Item().Text("Bên A chịu trách nhiệm chính với Bên B trên toàn bộ hành trình.");
+                    col.Item().Text("Công ty chủ trì chịu trách nhiệm chính với khách hàng trên toàn bộ hành trình.");
                 }
-                col.Item().Text("Bên B – Khách du lịch (đại diện đoàn)").Bold();
+                col.Item().Text("Khách hàng (đại diện đoàn)").Bold();
                 KeyValues(col, null, [
                     ("Họ tên người đại diện", d.CustomerName),
                     ("Điện thoại / Email", Join(d.CustomerPhone, d.CustomerEmail)),
                     ("Đơn vị / cơ quan", d.CustomerOrganization),
                     ("Số khách trong đoàn", d.Guests.ToString(CultureInfo.InvariantCulture))]);
-                col.Item().Text("Bên B ký thay mặt cả đoàn và cam kết đã được các thành viên đồng ý.");
+                col.Item().Text("Khách hàng xác nhận thay mặt cả đoàn và cam kết đã được các thành viên đồng ý.");
                 col.Item().Text(t =>
                 {
                     t.Span("Nền tảng TripOps").Bold();
-                    t.Span(" là bên trung gian: thu hộ tiền tour, hoàn tiền theo chính sách và thanh toán cho Bên A sau khi tour kết thúc; " +
+                    t.Span(" là bên trung gian: thu hộ tiền tour, hoàn tiền theo chính sách và chuyển tiền cho công ty lữ hành; " +
                         "không phải bên cung cấp dịch vụ du lịch.");
                 });
 
@@ -113,7 +113,7 @@ public static class ContractPdf
                     ("Tên tour", d.TourName),
                     ("Ngày khởi hành – ngày kết thúc", $"{Date(d.StartDate)} – {Date(d.EndDate)}"),
                     ("Số khách", d.Guests.ToString(CultureInfo.InvariantCulture)),
-                    ("Hướng dẫn viên", "Bên A phân công và báo tên, số điện thoại trước ngày khởi hành")]);
+                    ("Hướng dẫn viên", "Công ty lữ hành phân công và báo tên, số điện thoại trước ngày khởi hành")]);
                 if (d.Days.Count > 0)
                 {
                     col.Item().Text("Lịch trình").Bold();
@@ -123,7 +123,7 @@ public static class ContractPdf
                 Body(col, terms.ClauseText(Contracts.ContractClauses.Program));
 
                 Section(col, Heading(2, Contracts.ContractClauses.Price));
-                col.Item().Text(t => { t.Span("Tổng giá trị hợp đồng là "); t.Span(Money(d.TotalAmount)).Bold(); t.Span(" (đã gồm các dịch vụ nêu tại Điều 1), tính theo khung giá độ tuổi tại ngày khởi hành."); });
+                col.Item().Text(t => { t.Span("Tổng giá trị đặt tour là "); t.Span(Money(d.TotalAmount)).Bold(); t.Span(" (đã gồm các dịch vụ nêu tại Điều 1), tính theo khung giá độ tuổi tại ngày khởi hành."); });
                 var groups = d.Participants.GroupBy(p => (Tier: p.Tier ?? "Khách", Price: p.Price ?? 0m))
                     .Select(g => new[] { g.Key.Tier, g.Count().ToString(CultureInfo.InvariantCulture), Number(g.Key.Price), Number(g.Key.Price * g.Count()) })
                     .ToList();
@@ -141,11 +141,11 @@ public static class ContractPdf
                 {
                     cancellation.Spacing(6);
                     Section(cancellation, Heading(4, Contracts.ContractClauses.Cancellation));
-                    cancellation.Item().Text($"Bảng phí hủy theo chính sách hủy của {(ReferenceEquals(terms, Contracts.ContractTerms.Default) ? "TripOps" : "Bên A")}:").Bold();
+                    cancellation.Item().Text("Bảng phí hủy áp dụng cho đơn này:").Bold();
                     Table(cancellation, ["Thời điểm hủy trước ngày khởi hành", "Phí hủy (% tổng giá trị tour)"], [3, 2],
                         terms.TableRows().Select(r => new[] { r.Range, r.Fee }).ToArray(), alignRightLast: true);
                     if (terms.CancellationNote is { } note)
-                        cancellation.Item().Text(t => { t.Span("Ghi chú của Bên A: ").Bold(); t.Span(note); });
+                        cancellation.Item().Text(t => { t.Span("Ghi chú của công ty lữ hành: ").Bold(); t.Span(note); });
                 });
                 Body(col, terms.ClauseText(Contracts.ContractClauses.Cancellation));
 
@@ -158,7 +158,7 @@ public static class ContractPdf
                 if (terms.AdditionalTerms is { } extra)
                 {
                     // Điều khoản riêng do Agency soạn trong mẫu hợp đồng; các điều khác giữ format chung.
-                    Section(col, "ĐIỀU 7. ĐIỀU KHOẢN BỔ SUNG CỦA BÊN A");
+                    Section(col, "ĐIỀU 7. ĐIỀU KHOẢN BỔ SUNG CỦA CÔNG TY LỮ HÀNH");
                     foreach (var line in extra.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0))
                         col.Item().Text(line);
                 }
@@ -169,30 +169,22 @@ public static class ContractPdf
                     Section(closing, Heading(terms.AdditionalTerms is null ? 7 : 8, Contracts.ContractClauses.Closing));
                     Body(closing, terms.ClauseText(Contracts.ContractClauses.Closing));
 
+                    // Bản xác nhận đặt tour chỉ cần khách hàng xác nhận; công ty lữ hành đã xác nhận khi duyệt đơn (ghi ở "Thông tin đơn").
                     closing.Item().PaddingTop(16).Row(row =>
                     {
-                        row.Spacing(10);
-                        row.RelativeItem().Column(a => Signer(a, "ĐẠI DIỆN BÊN A", $"(Đã xác nhận điện tử lúc {DateTimeText(d.IssuedAtVietnam)} bởi {d.AgencyName})", d.AgencyName));
-                        if (d.CoHosts.Count > 0)
-                            row.RelativeItem().Column(c =>
-                            {
-                                c.Item().AlignCenter().Text("ĐỒNG TỔ CHỨC").Bold();
-                                c.Item().AlignCenter().Text("(Đã xác nhận điện tử khi nhận chặng)").Italic().FontSize(8);
-                                c.Item().PaddingTop(30);
-                                foreach (var host in d.CoHosts) c.Item().AlignCenter().Text(host.Name);
-                            });
+                        row.RelativeItem();
                         row.RelativeItem().Column(b =>
                         {
-                            b.Item().AlignCenter().Text("ĐẠI DIỆN BÊN B").Bold();
-                            b.Item().AlignCenter().Text("(Trưởng đoàn, ký thay cả đoàn)").Italic().FontSize(8);
+                            b.Item().AlignCenter().Text("KHÁCH HÀNG XÁC NHẬN").Bold();
+                            b.Item().AlignCenter().Text("(Trưởng đoàn, xác nhận thay cả đoàn)").Italic().FontSize(8);
                             if (signature is null)
                             {
-                                b.Item().AlignCenter().Text("(Ký và ghi rõ họ tên)").Italic().FontSize(8);
+                                b.Item().AlignCenter().Text("(Chữ ký xác nhận và họ tên)").Italic().FontSize(8);
                                 b.Item().PaddingTop(30).AlignCenter().Text(d.CustomerName);
                             }
                             else
                             {
-                                b.Item().AlignCenter().Text("(Đã ký trực tuyến trên TripOps)").Italic().FontSize(8);
+                                b.Item().AlignCenter().Text("(Đã xác nhận trực tuyến trên TripOps)").Italic().FontSize(8);
                                 b.Item().Height(55).AlignCenter().Image(signature.Png).FitArea();
                                 b.Item().AlignCenter().Text(d.CustomerName);
                             }
@@ -203,10 +195,10 @@ public static class ContractPdf
                         closing.Item().PaddingTop(10).Border(0.5f).BorderColor(Colors.Grey.Lighten1).Background(Colors.Grey.Lighten4).Padding(8).Column(audit =>
                         {
                             audit.Spacing(2);
-                            audit.Item().Text("XÁC NHẬN KÝ ĐIỆN TỬ").Bold().FontSize(9);
-                            audit.Item().Text($"Bên B ({d.CustomerName}) đã đọc và ký hợp đồng số {d.ContractNo}, phiên bản {d.Version.ToString(CultureInfo.InvariantCulture)}, " +
+                            audit.Item().Text("XÁC NHẬN ĐIỆN TỬ").Bold().FontSize(9);
+                            audit.Item().Text($"Khách hàng {d.CustomerName} đã đọc và xác nhận đặt tour mã {d.ContractNo}, phiên bản {d.Version.ToString(CultureInfo.InvariantCulture)}, " +
                                 $"lúc {signature.SignedAtVietnam.ToString("HH:mm:ss dd/MM/yyyy", CultureInfo.InvariantCulture)} (giờ Việt Nam).").FontSize(8);
-                            audit.Item().Text($"Xác thực bằng mã OTP gửi tới email {signature.MaskedEmail}. Mã phiên ký: {signature.SessionRef}.").FontSize(8);
+                            audit.Item().Text($"Xác thực bằng mã OTP gửi tới email {signature.MaskedEmail}. Mã phiên xác nhận: {signature.SessionRef}.").FontSize(8);
                             audit.Item().Text("Chữ ký điện tử theo Luật Giao dịch điện tử 2023. Mã băm SHA-256 của file này được TripOps lưu để kiểm tra file không bị sửa.").FontSize(8);
                         });
                 });
@@ -239,13 +231,6 @@ public static class ContractPdf
 
     private static void Section(ColumnDescriptor col, string title) =>
         col.Item().PaddingTop(6).Text(title).Bold().FontSize(11);
-
-    private static void Signer(ColumnDescriptor col, string title, string note, string name)
-    {
-        col.Item().AlignCenter().Text(title).Bold();
-        col.Item().AlignCenter().Text(note).Italic().FontSize(8);
-        col.Item().PaddingTop(30).AlignCenter().Text(name);
-    }
 
     /// <summary>Bảng hai cột "nhãn – giá trị"; dòng không có giá trị thì bỏ.</summary>
     private static void KeyValues(ColumnDescriptor col, string? title, (string Label, string? Value)[] rows)

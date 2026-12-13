@@ -1,20 +1,25 @@
 import { useEffect, useState } from "react";
-import { Banknote, CheckCircle2, Clock, Landmark, Loader2 } from "lucide-react";
+import { Banknote, CheckCircle2, Clock, HandCoins, Landmark, Loader2 } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { BankCombobox } from "@/app/components/common/BankCombobox";
 import { AccountHolderInput } from "@/app/components/common/AccountHolderInput";
 import { finalHolderName, toAccountNumber } from "@/app/lib/bankAccountText";
+import { pageSlice } from "@/app/lib/pagination";
+import { ADVANCE_TONE_CLASS, advanceStatus, maxAdvance } from "@/app/lib/advanceStatus";
+import { ListPager } from "@/app/components/common/ListPager";
 import { formatVietnamDateTime } from "@/app/services/payos";
 import {
   formatVND,
   getAgencyPayoutAccount,
   getAgencyPlatformFee,
   listAgencySettlements,
+  listMyAdvances,
   saveAgencyPayoutAccount,
   SETTLEMENT_STATUS_LABEL,
   SETTLEMENT_STATUS_STYLE,
+  type AdvancePlanDto,
   type AgencyPayoutAccountDto,
   type PlatformFeeDto,
   type SettlementDto,
@@ -39,9 +44,13 @@ export function AgencyPayoutPanel() {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [platformFee, setPlatformFee] = useState<PlatformFeeDto | null>(null);
+  const [advances, setAdvances] = useState<AdvancePlanDto[]>([]);
+  const [advancePage, setAdvancePage] = useState(1);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     getAgencyPlatformFee().then(setPlatformFee).catch(() => setPlatformFee(null));
+    listMyAdvances().then(setAdvances).catch(() => setAdvances([]));
   }, []);
 
   useEffect(() => {
@@ -134,6 +143,57 @@ export function AgencyPayoutPanel() {
 
       <div className="rounded-3xl border border-slate-200 bg-white p-5 space-y-3">
         <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+          <HandCoins className="w-5 h-5 text-[#075985]" /> Tiền ứng trước khởi hành
+        </h2>
+
+        {advances.length === 0 ? (
+          <p className="text-xs text-slate-500">Chưa có đơn nào đang chờ khởi hành.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-600">
+              <thead className="bg-slate-50 text-slate-700 font-bold text-[11px] border-b border-slate-200">
+                <tr>
+                  <th className="py-2.5 px-3">Booking</th>
+                  <th className="py-2.5 px-3">Khởi hành</th>
+                  <th className="py-2.5 px-3 text-right">Được ứng (40%)</th>
+                  <th className="py-2.5 px-3 text-right">Đã ứng</th>
+                  <th className="py-2.5 px-3">Tình trạng</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {pageSlice(advances, advancePage).map((p) => (
+                  <tr key={p.bookingAgencyId} className="align-top">
+                    <td className="py-2.5 px-3">
+                      <p className="font-semibold text-slate-900">{p.bookingCode}</p>
+                      <p className="text-[11px] text-slate-500 max-w-[320px] truncate">{p.tourName}</p>
+                    </td>
+                    <td className="py-2.5 px-3">{new Date(p.startDate).toLocaleDateString("vi-VN")}</td>
+                    <td className="py-2.5 px-3 text-right">{formatVND(maxAdvance(p.netShare))}</td>
+                    <td className="py-2.5 px-3 text-right font-bold text-emerald-700">
+                      {formatVND(p.advanced)}
+                      {p.advances.filter((a) => a.status === "Paid").map((a) => (
+                        <p key={a.id} className="font-normal text-[11px] text-slate-400">
+                          {formatVND(a.amount)} · {formatVietnamDateTime(a.transferredAt)}
+                        </p>
+                      ))}
+                    </td>
+                    <td className="py-2.5 px-3 text-[11px]">
+                      {(() => {
+                        const status = advanceStatus(p, formatVietnamDateTime);
+                        return <p className={ADVANCE_TONE_CLASS[status.tone]}>{status.text}</p>;
+                      })()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <ListPager page={advancePage} total={advances.length} onPage={setAdvancePage} />
+      </div>
+
+      <div className="rounded-3xl border border-slate-200 bg-white p-5 space-y-3">
+        <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
           <Banknote className="w-5 h-5 text-emerald-600" /> Tiền nhận từ tour
         </h2>
         {platformFee !== null && (
@@ -146,7 +206,7 @@ export function AgencyPayoutPanel() {
           </p>
         )}
         <div role="tablist" aria-label="Trạng thái tiền quyết toán" className="flex flex-wrap gap-1">
-          {settlementTabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={statusFilter === tab.id} onClick={() => setStatusFilter(tab.id)} className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${statusFilter === tab.id ? "bg-[#075985] text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+          {settlementTabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={statusFilter === tab.id} onClick={() => { setStatusFilter(tab.id); setPage(1); }} className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${statusFilter === tab.id ? "bg-[#075985] text-white" : "text-slate-600 hover:bg-slate-50"}`}>
             {tab.label} <span className="ml-1 opacity-80">({items.filter(item => tab.id === "all" || item.status === tab.id).length})</span>
           </button>)}
         </div>
@@ -165,7 +225,7 @@ export function AgencyPayoutPanel() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredItems.map((s) => (
+                {pageSlice(filteredItems, page).map((s) => (
                   <tr key={s.id} className="align-top">
                     <td className="py-2.5 px-3">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -210,6 +270,7 @@ export function AgencyPayoutPanel() {
             </table>
           </div>
         )}
+        <ListPager page={page} total={filteredItems.length} onPage={setPage} />
       </div>
     </div>
   );

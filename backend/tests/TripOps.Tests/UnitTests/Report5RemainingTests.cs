@@ -29,7 +29,7 @@ public sealed partial class BookingFlowTests
         var (status, message) = await Rejects(action);
         Assert.Equal(409, status);
         Assert.StartsWith("Đơn đã quá hạn đợt cọc (", message);
-        Assert.EndsWith("), không thể ký hợp đồng nữa. Vui lòng liên hệ công ty lữ hành.", message);
+        Assert.EndsWith("), không thể xác nhận đặt tour nữa. Vui lòng liên hệ công ty lữ hành.", message);
     }
 
     [Fact]

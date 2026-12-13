@@ -84,7 +84,41 @@ public sealed record SettlementDto(
     string? BankName, string? BankBin, string? AccountNumber, string? AccountHolder,
     int OpenComplaints, bool HasOpenRefund,
     IReadOnlyList<string> PayoutBlockers, IReadOnlyList<string> AutoBlockers,
-    bool FromCancellation = false, decimal CancellationFeeRetained = 0);
+    bool FromCancellation = false, decimal CancellationFeeRetained = 0,
+    decimal AdvancePaid = 0, decimal DebtDeduction = 0);
+
+/// <summary>Một lần đã ứng (hoặc đang ứng) cho Agency.</summary>
+/// <param name="Stage">1 = lên 20%, 2 = lên 40%.</param>
+/// <param name="Status">Processing, Paid, Failed.</param>
+public sealed record AdvanceDto(int Id, int Stage, decimal Amount, string Status, string Method, string Reference,
+    DateTime? TransferredAt, string? BankReferenceCode, string? Note, DateTime CreatedAt);
+
+/// <summary>
+/// Tình trạng ứng trước của một Agency trong một booking.
+/// Mức ứng = 20% rồi 40% phần Agency được nhận (đã trừ phí sàn), nhưng không vượt quá phí hủy hiện tại của đơn,
+/// nên tiền TripOps đang giữ luôn đủ hoàn cho khách nếu khách hủy.
+/// </summary>
+/// <param name="ShareAmount">Phần giá trị tour của Agency (tour một Agency = tổng đơn).</param>
+/// <param name="NetShare">Phần Agency được nhận sau phí sàn: cơ sở tính 20% / 40%.</param>
+/// <param name="CancellationFeePercent">Phí hủy của đơn nếu khách hủy lúc này (theo điều khoản đã chốt của đơn).</param>
+/// <param name="TargetPercent">Mức được ứng lúc này: 0, 20 hoặc 40.</param>
+/// <param name="Advanced">Đã ứng (gồm lệnh đang chạy).</param>
+/// <param name="Due">Còn được ứng thêm lúc này.</param>
+/// <param name="NextAt">Lúc mức ứng tăng lên (UTC), nếu có.</param>
+/// <param name="Blockers">Lý do chưa ứng được (kể cả Admin chuyển tay).</param>
+/// <param name="AutoBlockers">Lý do hệ thống chưa tự chuyển.</param>
+public sealed record AdvancePlanDto(
+    int BookingAgencyId, int BookingId, string BookingCode, string? TourName, DateTime StartDate,
+    string AgencyId, string AgencyName, bool IsHost, string BookingStatus,
+    decimal ShareAmount, decimal FeePercent, decimal NetShare, decimal CustomerPaid, decimal CancellationFeePercent,
+    decimal TargetPercent, decimal TargetAmount, decimal Advanced, decimal Due, DateTime? NextAt,
+    IReadOnlyList<string> Blockers, IReadOnlyList<string> AutoBlockers, IReadOnlyList<AdvanceDto> Advances,
+    string? BankName, string? AccountNumber, string? AccountHolder, decimal AgencyDebt);
+
+/// <summary>Admin đã tự chuyển khoản tiền ứng bằng ngân hàng rồi ghi nhận lại (đúng số còn được ứng).</summary>
+public sealed record AdvanceManualRequest(
+    [Required, StringLength(100, MinimumLength = 3)] string TransactionCode,
+    [StringLength(500)] string? Note);
 
 /// <param name="Amount">Bỏ trống = chuyển đúng số Agency được nhận. Nhập số nhỏ hơn (VD trừ bồi thường khiếu nại) thì bắt buộc ghi chú.</param>
 /// <param name="Note">Bắt buộc khi đổi số tiền.</param>

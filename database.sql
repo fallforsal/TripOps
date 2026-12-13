@@ -5339,3 +5339,71 @@ END;
 
 COMMIT;
 GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261213135022_AddAgencyAdvances'
+)
+BEGIN
+    ALTER TABLE [booking_agencies] ADD [debt_deducted] decimal(12,2) NOT NULL DEFAULT 0.0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261213135022_AddAgencyAdvances'
+)
+BEGIN
+    CREATE TABLE [agency_advances] (
+        [id] int NOT NULL IDENTITY,
+        [booking_agency_id] int NOT NULL,
+        [booking_id] int NOT NULL,
+        [agency_id] nvarchar(36) NOT NULL,
+        [stage] int NOT NULL,
+        [amount] decimal(12,2) NOT NULL,
+        [status] nvarchar(30) NOT NULL,
+        [method] nvarchar(20) NOT NULL,
+        [reference] nvarchar(60) NOT NULL,
+        [gateway_id] nvarchar(100) NULL,
+        [bank_reference_code] nvarchar(100) NULL,
+        [bank_name] nvarchar(100) NULL,
+        [account_number] nvarchar(50) NULL,
+        [account_holder] nvarchar(150) NULL,
+        [transferred_at] datetime2 NULL,
+        [note] nvarchar(500) NULL,
+        [created_by] nvarchar(36) NULL,
+        [created_at] datetime2 NOT NULL,
+        [updated_at] datetime2 NULL,
+        CONSTRAINT [PK_agency_advances] PRIMARY KEY ([id]),
+        CONSTRAINT [FK_agency_advances_booking_agencies_booking_agency_id] FOREIGN KEY ([booking_agency_id]) REFERENCES [booking_agencies] ([id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261213135022_AddAgencyAdvances'
+)
+BEGIN
+    CREATE INDEX [IX_agency_advances_booking_agency_id_status] ON [agency_advances] ([booking_agency_id], [status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261213135022_AddAgencyAdvances'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_agency_advances_reference] ON [agency_advances] ([reference]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261213135022_AddAgencyAdvances'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261213135022_AddAgencyAdvances', N'10.0.10');
+END;
+
+COMMIT;
+GO
+

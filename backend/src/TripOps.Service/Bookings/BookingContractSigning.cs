@@ -36,7 +36,7 @@ public sealed partial class BookingService
         if (booking.CustomerId != customerId)
             throw new BookingException(403, "Bạn không phải người tạo đơn đặt này.");
         if (booking.Status is not (BookingStatus.Confirmed or BookingStatus.Paid))
-            throw new BookingException(409, "Chỉ ký hợp đồng cho đơn đã được duyệt và chưa khởi hành.");
+            throw new BookingException(409, "Chỉ xác nhận đặt tour cho đơn đã được duyệt và chưa khởi hành.");
         var now = UtcNow;
         EnsureNotOverdue(booking, now);
         var contract = EnsureContract(booking, now);
@@ -103,10 +103,10 @@ public sealed partial class BookingService
         {
             try
             {
-                await Email.Send(email, $"Mã OTP ký hợp đồng {contract.ContractNo}",
+                await Email.Send(email, $"Mã OTP xác nhận đặt tour {contract.ContractNo}",
                     $"<p>Xin chào {System.Net.WebUtility.HtmlEncode(booking.Customer?.Name ?? booking.ContactName)},</p>" +
-                    $"<p>Mã OTP để ký hợp đồng <b>{contract.ContractNo}</b> trên TripOps là: <b style=\"font-size:20px\">{otp}</b></p>" +
-                    "<p>Mã có hiệu lực 5 phút. Không chia sẻ mã này cho bất kỳ ai. Nếu bạn không thực hiện ký hợp đồng, hãy bỏ qua email này.</p>", ct);
+                    $"<p>Mã OTP để xác nhận đặt tour <b>{contract.ContractNo}</b> trên TripOps là: <b style=\"font-size:20px\">{otp}</b></p>" +
+                    "<p>Mã có hiệu lực 5 phút. Không chia sẻ mã này cho bất kỳ ai. Nếu bạn không thực hiện xác nhận đặt tour, hãy bỏ qua email này.</p>", ct);
             }
             catch (Exception exception) when (exception is System.Net.Mail.SmtpException or InvalidOperationException)
             {
@@ -132,7 +132,7 @@ public sealed partial class BookingService
     public async Task<SignSessionDto> CompleteWebSign(string token, WebSignRequest request, string? ip, string? userAgent, CancellationToken ct)
     {
         if (!request.Agreed)
-            throw new BookingException(422, "Vui lòng xác nhận đã đọc và đồng ý nội dung hợp đồng.");
+            throw new BookingException(422, "Vui lòng xác nhận đã đọc và đồng ý điều khoản đặt tour.");
         var png = DecodeSignature(request.SignaturePng);
         var bookingId = await Repo.BookingIdForSignToken(Sha256(token), ct) ?? throw new BookingException(404, "Mã ký không hợp lệ.");
         await using var transaction = await Repo.BeginPaymentChange(bookingId, ct);
@@ -176,7 +176,7 @@ public sealed partial class BookingService
         session.SignerIp = ip is null ? null : Truncate(ip, 45);
         session.SignerUserAgent = userAgent is null ? null : Truncate(userAgent, 300);
         Repo.Notify(booking.Tour!.AgencyId,
-            $"Khách đã ký hợp đồng trực tuyến cho booking {booking.BookingCode}.",
+            $"Khách đã xác nhận đặt tour trực tuyến cho booking {booking.BookingCode}.",
             booking.Id, booking.CustomerId);
         await Repo.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -200,9 +200,9 @@ public sealed partial class BookingService
     private static void EnsureWebSignable(BookingContract contract)
     {
         if (contract.Status == ContractVerified)
-            throw new BookingException(409, "Hợp đồng đã được công ty lữ hành xác nhận, không cần ký lại.");
+            throw new BookingException(409, "Bản xác nhận đặt tour đã được công ty lữ hành kiểm tra, không cần xác nhận lại.");
         if (contract.Status == ContractSigned && contract.SignMethod == SignMethodWeb)
-            throw new BookingException(409, "Bạn đã ký trực tuyến hợp đồng này.");
+            throw new BookingException(409, "Bạn đã xác nhận trực tuyến bản xác nhận đặt tour này.");
     }
 
     private void EnsureSessionOpen(BookingContract contract, ContractSignSession session, DateTime now)
@@ -212,9 +212,9 @@ public sealed partial class BookingService
         if (now >= DateTime.SpecifyKind(session.ExpiresAt, DateTimeKind.Utc))
             throw new BookingException(410, "Mã ký đã hết hạn hoặc đã được thay bằng mã mới. Vui lòng tạo mã QR mới trong trang đơn.");
         if (CurrentContract(contract.Booking) is not { } current || current.Id != contract.Id || current.TotalAmount != BaseTourAmount(contract.Booking))
-            throw new BookingException(409, "Hợp đồng đã có phiên bản mới. Vui lòng tạo mã QR mới để ký đúng phiên bản.");
+            throw new BookingException(409, "Bản xác nhận đặt tour đã có phiên bản mới. Vui lòng tạo mã QR mới để xác nhận đúng phiên bản.");
         if (contract.Booking.Status is not (BookingStatus.Confirmed or BookingStatus.Paid))
-            throw new BookingException(409, "Đơn không còn ở trạng thái ký hợp đồng.");
+            throw new BookingException(409, "Đơn không còn ở trạng thái xác nhận đặt tour.");
         EnsureNotOverdue(contract.Booking, now);
         EnsureWebSignable(contract);
     }
@@ -224,7 +224,7 @@ public sealed partial class BookingService
     {
         if (OverdueStage(booking, now) is { } overdue)
             throw new BookingException(409,
-                $"Đơn đã quá hạn {StageName(booking, overdue)} ({VietnamText(Deadline(overdue)!.Value)}), không thể ký hợp đồng nữa. Vui lòng liên hệ công ty lữ hành.");
+                $"Đơn đã quá hạn {StageName(booking, overdue)} ({VietnamText(Deadline(overdue)!.Value)}), không thể xác nhận đặt tour nữa. Vui lòng liên hệ công ty lữ hành.");
     }
 
     private SignSessionDto SessionDto(Booking booking, BookingContract contract, ContractSignSession session, string? developmentOtp)

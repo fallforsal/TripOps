@@ -28,7 +28,7 @@ public sealed record ContractTerms(IReadOnlyList<CancellationTier> Tiers, string
 
     /// <summary>Chính sách mặc định của TripOps (dùng khi Agency chưa soạn mẫu hoặc đơn đặt trước khi có tính năng này).</summary>
     public static readonly ContractTerms Default = new(
-        [new(30, 0m), new(15, 25m), new(8, 50m), new(3, 75m), new(1, 90m)], null, null);
+        [new(30, 20m), new(15, 40m), new(8, 60m), new(3, 80m)], null, null);
 
     /// <summary>Phí hủy (% tổng giá trị tour): mốc có số ngày lớn nhất mà vẫn ≤ số ngày còn lại; không có mốc nào thì 100%.</summary>
     public decimal FeePercent(int daysBeforeDeparture, bool coolingOff)

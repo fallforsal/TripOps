@@ -152,7 +152,7 @@ public sealed partial class BookingFlowTests
             new AiChatRequest([new AiChatMessage("user", FirstQuestion), new AiChatMessage("assistant", "..."),
                 new AiChatMessage("user", "Chính sách hủy tour thế nào?")], [101, 102, 103])));
         Assert.Empty(answer.Tours);
-        Assert.Contains("8–14 ngày: 50%", answer.Reply);
+        Assert.Contains("8–14 ngày: 60%", answer.Reply);
         Assert.Equal(new[] { 101, 102, 103 }, answer.ContextTourIds);
     }
 
