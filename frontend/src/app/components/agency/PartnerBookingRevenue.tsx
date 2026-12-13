@@ -17,6 +17,6 @@ export function PartnerBookingRevenue({booking,agencyId}:{booking:Booking;agency
       <div className="flex justify-between gap-3"><dt className="text-slate-500">Phụ thu chưa thanh toán</dt><dd className="tabular-nums text-amber-700">{money(share.unpaidSurchargeAmount||0)}</dd></div>
       <div className="flex justify-between gap-3 border-t pt-3"><dt className="text-slate-500">Dự kiến nhận sau phí sàn</dt><dd className="font-semibold tabular-nums">{money(share.netPayout??share.finalAmount)}</dd></div>
       <div className="flex justify-between gap-3"><dt className="text-slate-500">Quyết toán</dt><dd>{share.settlementStatus==="paid"?"Đã quyết toán":"Chờ đối soát"}</dd></div>
-    </dl><p className="text-xs leading-relaxed text-slate-500">Phần phân bổ này thuộc công ty bạn. Lịch thanh toán của khách và hợp đồng toàn đoàn do Agency chủ trì quản lý.</p>
+    </dl><p className="text-xs leading-relaxed text-slate-500">Phần phân bổ này thuộc công ty bạn. Lịch thanh toán của khách và xác nhận đặt tour của toàn đoàn do Agency chủ trì quản lý.</p>
   </section>;
 }

@@ -30,6 +30,7 @@ interface AgencyLayoutProps {
   onNavigate: (section: string, destination?: NotificationDestination) => void;
   company: TourCompany;
   currentUser: User;
+  bookingsBadgeCount?: number;
   customRequestsBadgeCount?: number;
   coHostingBadgeCount?: number;
   onLogout?: () => void;
@@ -41,6 +42,7 @@ export function AgencyLayout({
   onNavigate,
   company,
   currentUser,
+  bookingsBadgeCount,
   customRequestsBadgeCount,
   coHostingBadgeCount,
   onLogout,
@@ -51,7 +53,7 @@ export function AgencyLayout({
   const menuItems = [
     { id: "overview", label: "Tổng quan", icon: LayoutDashboard },
     { id: "tours", label: "Quản lý Tour", icon: Package },
-    { id: "bookings", label: "Đặt tour & Khách", icon: Calendar },
+    { id: "bookings", label: "Đặt tour & Khách", icon: Calendar, badge: bookingsBadgeCount },
     { id: "finance", label: "Thu chi & Hoàn tiền", icon: HandCoins },
     { id: "reviews", label: "Đánh giá từ khách", icon: Star },
     { id: "complaints", label: "Khiếu nại", icon: MessageSquareWarning },

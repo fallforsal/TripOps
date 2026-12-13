@@ -91,7 +91,7 @@ function ContractModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileText className="w-5 h-5 text-[#075985]" />
-            Hợp đồng Dịch vụ Tour – {contractNo}
+            Xác nhận đặt tour – {contractNo}
           </DialogTitle>
         </DialogHeader>
 
@@ -99,18 +99,18 @@ function ContractModal({
           <div className="text-center border-b pb-4">
             <p className="font-bold text-base text-gray-900 uppercase">{companyName}</p>
             <p className="text-xs text-gray-500">Đơn vị cung cấp dịch vụ lữ hành</p>
-            <p className="text-lg font-bold mt-2 text-blue-800">HỢP ĐỒNG DỊCH VỤ DU LỊCH</p>
+            <p className="text-lg font-bold mt-2 text-blue-800">XÁC NHẬN ĐẶT TOUR</p>
             <p className="text-xs text-gray-500">Số: {contractNo} – Ngày lập: {today}</p>
           </div>
 
           <div className="grid grid-cols-2 gap-4 text-xs bg-[#F0F9FF] p-3 rounded-lg border">
             <div>
-              <p className="font-bold text-gray-800 uppercase mb-1">BÊN CUNG CẤP (BÊN A):</p>
+              <p className="font-bold text-gray-800 uppercase mb-1">CÔNG TY LỮ HÀNH:</p>
               <p className="font-semibold text-gray-900">{companyName}</p>
               <p className="text-gray-500">Hotline: 1900 1800</p>
             </div>
             <div>
-              <p className="font-bold text-gray-800 uppercase mb-1">KHÁCH HÀNG (BÊN B):</p>
+              <p className="font-bold text-gray-800 uppercase mb-1">KHÁCH HÀNG:</p>
               <p className="font-semibold text-gray-900">{booking.contactName || booking.userName}</p>
               <p className="text-gray-500">SĐT: {booking.contactPhone || "—"}</p>
               <p className="text-gray-500">Email: {booking.contactEmail || booking.userEmail}</p>
@@ -124,18 +124,15 @@ function ContractModal({
               <li>Thời gian: <strong>{booking.tour.duration}</strong></li>
               <li>Ngày khởi hành: <strong>{formatDepartureDate(booking.tourStartDate, "Theo thỏa thuận")}</strong></li>
               <li>Số lượng khách: <strong>{booking.numberOfGuests} người</strong></li>
-              <li>Tổng giá trị hợp đồng: <strong className="text-[#075985] font-bold">{formatVND(booking.totalPrice)}</strong></li>
+              <li>Tổng giá trị đặt tour: <strong className="text-[#075985] font-bold">{formatVND(booking.totalPrice)}</strong></li>
               <li>Phương thức thanh toán: <strong>Thanh toán trực tiếp theo các đợt yêu cầu từ công ty</strong></li>
             </ul>
           </div>
 
           <div className="grid grid-cols-2 gap-6 pt-4 border-t">
+            <div />
             <div className="text-center">
-              <p className="text-xs font-semibold text-gray-700 mb-8">ĐẠI DIỆN BÊN A</p>
-              <p className="text-xs text-gray-500">{companyName}</p>
-            </div>
-            <div className="text-center">
-              <p className="text-xs font-semibold text-gray-700 mb-8">ĐẠI DIỆN BÊN B</p>
+              <p className="text-xs font-semibold text-gray-700 mb-8">KHÁCH HÀNG XÁC NHẬN</p>
               <p className="text-xs text-gray-500">{booking.contactName || booking.userName}</p>
             </div>
           </div>
@@ -145,7 +142,7 @@ function ContractModal({
           <Button variant="outline" onClick={onClose}>Đóng</Button>
           <Button className="bg-[#075985] hover:bg-[#F97316] text-white gap-2" onClick={() => window.print()}>
             <Printer className="w-4 h-4" />
-            In hợp đồng
+            In bản xác nhận
           </Button>
         </div>
       </DialogContent>

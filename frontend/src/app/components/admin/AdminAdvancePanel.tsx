@@ -17,6 +17,7 @@ import { formatVietnamDateTime } from "@/app/services/payos";
 import { ListPager } from "@/app/components/common/ListPager";
 import { SettlementStat } from "@/app/components/admin/SettlementStat";
 import { pageSlice } from "@/app/lib/pagination";
+import { ADVANCE_TONE_CLASS, advanceStatus, maxAdvance } from "@/app/lib/advanceStatus";
 import {
   formatVND,
   listAdvancePlans,
@@ -30,10 +31,10 @@ type Mode = "manual" | "payout";
 type Filter = "due" | "advanced" | "waiting" | "all";
 
 const FILTERS: { id: Filter; label: string }[] = [
+  { id: "all", label: "Tất cả" },
   { id: "due", label: "Cần ứng" },
   { id: "waiting", label: "Chưa tới mức" },
   { id: "advanced", label: "Đã ứng" },
-  { id: "all", label: "Tất cả" },
 ];
 
 const isDue = (p: AdvancePlanDto) => (p.due > 0 && p.blockers.length === 0) || p.advances.some((a) => a.status === "Processing");
@@ -45,7 +46,7 @@ const errorText = (err: unknown, fallback: string) => (err instanceof Error && e
 export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
   const [plans, setPlans] = useState<AdvancePlanDto[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<Filter>("due");
+  const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [action, setAction] = useState<{ mode: Mode; plan: AdvancePlanDto } | null>(null);
@@ -181,8 +182,8 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
               <tr className="text-left text-xs text-gray-500 border-b border-gray-100">
                 <th className="py-2 pr-3 font-semibold">Booking · Agency</th>
                 <th className="py-2 pr-3 font-semibold">Khởi hành</th>
-                <th className="py-2 pr-3 font-semibold text-right">Agency được nhận</th>
-                <th className="py-2 pr-3 font-semibold">Mức ứng lúc này</th>
+                <th className="py-2 pr-3 font-semibold text-right">Được ứng (40%)</th>
+                <th className="py-2 pr-3 font-semibold">Tình trạng</th>
                 <th className="py-2 pr-3 font-semibold text-right">Đã ứng</th>
                 <th className="py-2 pr-3 font-semibold text-right">Còn được ứng</th>
                 <th className="py-2 font-semibold text-right">Thao tác</th>
@@ -205,16 +206,13 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
                       {new Date(p.startDate).toLocaleDateString("vi-VN")}
                     </td>
                     <td className="py-3 pr-3 text-right">
-                      <p className="font-semibold text-gray-900">{formatVND(p.netShare)}</p>
-                      <p className="text-[11px] text-gray-400">
-                        {formatVND(p.shareAmount)} − phí sàn {p.feePercent}%
-                      </p>
+                      <p className="font-semibold text-gray-900">{formatVND(maxAdvance(p.netShare))}</p>
                     </td>
                     <td className="py-3 pr-3 text-xs">
-                      <p className="font-semibold text-gray-900">{p.targetPercent}%</p>
-                      <p className="text-gray-500">Phí hủy hiện tại {p.cancellationFeePercent}%</p>
-                      {p.blockers.length > 0 && <p className="mt-1 text-amber-700 max-w-[260px]">{p.blockers[0]}</p>}
-                      {p.nextAt && <p className="text-gray-400">Mức tiếp theo từ {formatVietnamDateTime(p.nextAt)}</p>}
+                      {(() => {
+                        const status = advanceStatus(p, formatVietnamDateTime);
+                        return <p className={ADVANCE_TONE_CLASS[status.tone]}>{status.text}</p>;
+                      })()}
                     </td>
                     <td className="py-3 pr-3 text-right">
                       <p className="font-semibold text-gray-900">{formatVND(p.advanced)}</p>
@@ -276,8 +274,7 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
               <DialogHeader>
                 <DialogTitle>{action.mode === "manual" ? "Ghi nhận đã chuyển tiền ứng" : "Ứng tiền qua chi hộ payOS"}</DialogTitle>
                 <DialogDescription>
-                  {action.plan.bookingCode} · {action.plan.agencyName}: ứng <strong>{formatVND(action.plan.due)}</strong> (lên{" "}
-                  {action.plan.targetPercent}% của {formatVND(action.plan.netShare)}).
+                  {action.plan.bookingCode} · {action.plan.agencyName}: ứng <strong>{formatVND(action.plan.due)}</strong>.
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-3 text-sm">

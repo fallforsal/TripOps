@@ -3012,7 +3012,7 @@ export function TourFormPage(props: TourFormPageProps) {
         "Người cao tuổi, phụ nữ mang thai hoặc quý khách có bệnh lý vui lòng báo trước khi đặt tour.",
         "Thứ tự điểm tham quan có thể thay đổi do thời tiết, giao thông nhưng vẫn đảm bảo đủ các điểm trong chương trình.",
         "Dịch vụ không sử dụng trong chương trình không được hoàn lại.",
-        "Thanh toán, đổi/hủy tour và hoàn tiền thực hiện theo hợp đồng và chính sách hiển thị khi đặt tour.",
+        "Thanh toán, đổi/hủy tour và hoàn tiền thực hiện theo điều khoản đặt tour và chính sách hiển thị khi đặt tour.",
       ],
       "pol",
       defaultTextOwnerId,

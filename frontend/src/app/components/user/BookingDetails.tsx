@@ -145,7 +145,7 @@ export function BookingDetails({
                   Đang chờ công ty du lịch duyệt booking
                 </p>
                 <p className="leading-relaxed text-amber-800">
-                  Công ty lữ hành đang xem xét thông tin booking của đoàn. Sau khi booking được duyệt, bạn ký hợp đồng và thanh toán theo lịch của booking. Giá thanh toán theo tổng tiền tour đã đặt.
+                  Công ty lữ hành đang xem xét thông tin booking của đoàn. Sau khi booking được duyệt, bạn xác nhận đặt tour và thanh toán theo lịch của booking. Giá thanh toán theo tổng tiền tour đã đặt.
                 </p>
               </div>
             </div>

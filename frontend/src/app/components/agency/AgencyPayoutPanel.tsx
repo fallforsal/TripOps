@@ -7,6 +7,7 @@ import { BankCombobox } from "@/app/components/common/BankCombobox";
 import { AccountHolderInput } from "@/app/components/common/AccountHolderInput";
 import { finalHolderName, toAccountNumber } from "@/app/lib/bankAccountText";
 import { pageSlice } from "@/app/lib/pagination";
+import { ADVANCE_TONE_CLASS, advanceStatus, maxAdvance } from "@/app/lib/advanceStatus";
 import { ListPager } from "@/app/components/common/ListPager";
 import { formatVietnamDateTime } from "@/app/services/payos";
 import {
@@ -154,7 +155,7 @@ export function AgencyPayoutPanel() {
                 <tr>
                   <th className="py-2.5 px-3">Booking</th>
                   <th className="py-2.5 px-3">Khởi hành</th>
-                  <th className="py-2.5 px-3 text-right">Bạn được nhận</th>
+                  <th className="py-2.5 px-3 text-right">Được ứng (40%)</th>
                   <th className="py-2.5 px-3 text-right">Đã ứng</th>
                   <th className="py-2.5 px-3">Tình trạng</th>
                 </tr>
@@ -167,7 +168,7 @@ export function AgencyPayoutPanel() {
                       <p className="text-[11px] text-slate-500 max-w-[320px] truncate">{p.tourName}</p>
                     </td>
                     <td className="py-2.5 px-3">{new Date(p.startDate).toLocaleDateString("vi-VN")}</td>
-                    <td className="py-2.5 px-3 text-right">{formatVND(p.netShare)}</td>
+                    <td className="py-2.5 px-3 text-right">{formatVND(maxAdvance(p.netShare))}</td>
                     <td className="py-2.5 px-3 text-right font-bold text-emerald-700">
                       {formatVND(p.advanced)}
                       {p.advances.filter((a) => a.status === "Paid").map((a) => (
@@ -177,12 +178,10 @@ export function AgencyPayoutPanel() {
                       ))}
                     </td>
                     <td className="py-2.5 px-3 text-[11px]">
-                      {p.due > 0 && p.blockers.length === 0 ? (
-                        <p className="text-[#075985] font-semibold">Đang chờ TripOps ứng {formatVND(p.due)} ({p.targetPercent}%)</p>
-                      ) : (
-                        <p className="text-slate-500">{p.blockers[0]}</p>
-                      )}
-                      {p.nextAt && <p className="text-slate-400">Mức tiếp theo từ {formatVietnamDateTime(p.nextAt)}</p>}
+                      {(() => {
+                        const status = advanceStatus(p, formatVietnamDateTime);
+                        return <p className={ADVANCE_TONE_CLASS[status.tone]}>{status.text}</p>;
+                      })()}
                     </td>
                   </tr>
                 ))}

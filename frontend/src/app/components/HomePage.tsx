@@ -616,7 +616,7 @@ export function HomePage({
                 <div className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
                   <Check className="w-2.5 h-2.5 stroke-[3]" />
                 </div>
-                <span>Hỗ trợ hợp đồng du lịch, xuất hóa đơn VAT và bảo hiểm đầy đủ</span>
+                <span>Xác nhận đặt tour điện tử, xuất hóa đơn VAT và bảo hiểm đầy đủ</span>
               </div>
             </div>
 

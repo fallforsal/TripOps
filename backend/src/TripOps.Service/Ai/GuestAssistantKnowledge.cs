@@ -14,8 +14,8 @@ public static class GuestAssistantKnowledge
         1. Tìm tour ở mục "Khám phá tour" (lọc theo điểm đến, ngày khởi hành, số khách) và xem chi tiết lịch trình, giá theo độ tuổi.
         2. Đăng nhập (hoặc đăng ký tài khoản khách hàng), chọn ngày khởi hành, số khách, điền thông tin liên hệ và danh sách hành khách rồi gửi yêu cầu đặt tour.
         3. Công ty lữ hành (Agency) xem và duyệt yêu cầu.
-        4. Khách ký hợp đồng điện tử trên hệ thống, sau đó thanh toán theo lịch.
-        5. Theo dõi trạng thái đơn, lịch thanh toán, hợp đồng và nhắn tin với Agency trong mục "Đơn của tôi".
+        4. Khách xác nhận đặt tour trực tuyến (chữ ký và mã OTP) trên hệ thống, sau đó thanh toán theo lịch.
+        5. Theo dõi trạng thái đơn, lịch thanh toán, bản xác nhận đặt tour và nhắn tin với Agency trong mục "Đơn của tôi".
         """;
 
     public const string PricingPolicy = """
@@ -30,9 +30,9 @@ public static class GuestAssistantKnowledge
         - Tour trên TripOps không gò theo vài đợt cố định trong năm: khách tự chọn ngày khởi hành phù hợp với đoàn.
         - Vì vậy giá đang hiển thị là giá tham khảo theo bảng giá của công ty lữ hành. Giá thực tế có thể cao hơn hoặc thấp hơn một chút
           tùy ngày khởi hành (mùa cao điểm, lễ Tết), số khách và lựa chọn khách sạn, nhà hàng của đoàn.
-        - Giá chính thức được công ty lữ hành xác nhận khi duyệt đơn đặt tour và ghi trong hợp đồng; khách xem rõ trước khi ký và thanh toán.
-        - Sau khi ký hợp đồng, giá đã chốt. Nếu phát sinh điều chỉnh (đổi dịch vụ, thêm khách) thì khách được báo trên TripOps,
-          và mỗi lần giá trị hợp đồng thay đổi sẽ lập phiên bản hợp đồng mới để khách ký lại.
+        - Giá chính thức được công ty lữ hành xác nhận khi duyệt đơn đặt tour và ghi trong bản xác nhận đặt tour; khách xem rõ trước khi xác nhận và thanh toán.
+        - Sau khi xác nhận đặt tour, giá đã chốt. Nếu phát sinh điều chỉnh (đổi dịch vụ, thêm khách) thì khách được báo trên TripOps,
+          và mỗi lần tổng giá trị thay đổi sẽ lập phiên bản xác nhận mới để khách xác nhận lại.
         """;
 
     public const string PaymentPolicy = """

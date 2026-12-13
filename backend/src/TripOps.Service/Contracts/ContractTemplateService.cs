@@ -208,7 +208,7 @@ public sealed class ContractTemplateService(TripOpsDbContext db)
                 new ContractDay(3, start.AddDays(2), "Tự do mua sắm – về điểm đón", "Sáng, Trưa", null),
             ],
             total,
-            [("Đợt 1 – đặt cọc", total / 2, "24 giờ sau khi Bên A duyệt đơn"), ("Đợt 2 – phần còn lại", total / 2, "hết ngày " + start.AddDays(-8).ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture))],
+            [("Đợt 1 – đặt cọc", total / 2, "24 giờ sau khi công ty lữ hành duyệt đơn"), ("Đợt 2 – phần còn lại", total / 2, "hết ngày " + start.AddDays(-8).ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture))],
             terms);
         return ContractPdf.Generate(data, sample: true);
     }

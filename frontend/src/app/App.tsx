@@ -812,7 +812,7 @@ function Application() {
     try {
       return await startSignSession(Number(bookingId));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không tạo được mã ký hợp đồng.");
+      toast.error(err instanceof Error ? err.message : "Không tạo được mã xác nhận đặt tour.");
       return null;
     }
   };

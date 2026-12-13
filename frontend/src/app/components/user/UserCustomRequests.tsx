@@ -417,7 +417,7 @@ export function UserCustomRequests({
                     </div>
 
                     <p className="text-gray-700 text-xs leading-relaxed">
-                      Để mang đến trải nghiệm tuyệt vời nhất cho đoàn, chuyến đi được hợp tác điều phối giữa <strong>Đơn vị chủ trì</strong> (chịu trách nhiệm ký kết hợp đồng, bảo hiểm và xe vận chuyển chính) cùng <strong>Công ty bản địa chuyên tuyến</strong> (cung cấp HDV am hiểu phong tục và dịch vụ chuyên sâu tại chỗ).
+                      Để mang đến trải nghiệm tuyệt vời nhất cho đoàn, chuyến đi được hợp tác điều phối giữa <strong>Đơn vị chủ trì</strong> (chịu trách nhiệm chính với đoàn, bảo hiểm và xe vận chuyển chính) cùng <strong>Công ty bản địa chuyên tuyến</strong> (cung cấp HDV am hiểu phong tục và dịch vụ chuyên sâu tại chỗ).
                     </p>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

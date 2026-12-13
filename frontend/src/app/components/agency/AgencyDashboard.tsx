@@ -166,6 +166,9 @@ export function AgencyDashboard({
     (r) => r.status === "pending" && r.targetCompanyId === company.id,
   ).length;
 
+  // Đơn đặt tour đang chờ Agency duyệt (cùng cách đếm với tab "Chờ duyệt" ở trang Đặt tour & Khách).
+  const pendingBookingsCount = companyBookings.filter((b) => b.status === "pending").length;
+
   // Count incoming pending co-host invitations for this company
   const pendingCoHostInvitesCount = countPendingCoHostInvites(customTourRequests,tours,company.id);
 
@@ -342,6 +345,7 @@ export function AgencyDashboard({
       onNavigate={handleNavigateSection}
       company={company}
       currentUser={currentUser}
+      bookingsBadgeCount={pendingBookingsCount}
       customRequestsBadgeCount={pendingCustomRequestsCount}
       coHostingBadgeCount={pendingCoHostInvitesCount}
       onLogout={onLogout}
