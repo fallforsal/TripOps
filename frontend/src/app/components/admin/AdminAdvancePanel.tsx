@@ -80,11 +80,9 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
   const stats = useMemo(() => {
     const paid = plans.flatMap((p) => p.advances.filter((a) => a.status === "Paid"));
     return {
-      dueCount: plans.filter((p) => p.due > 0 && p.blockers.length === 0).length,
       dueAmount: plans.reduce((sum, p) => sum + (p.blockers.length === 0 ? p.due : 0), 0),
       processing: plans.filter((p) => p.advances.some((a) => a.status === "Processing")).length,
       paidAmount: paid.reduce((sum, a) => sum + a.amount, 0),
-      paidCount: paid.length,
     };
   }, [plans]);
   const choose = (next: Filter) => {
@@ -130,9 +128,9 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <SettlementStat label="Cần ứng" value={formatVND(stats.dueAmount)} hint={`${stats.dueCount} đơn đã tới mức ứng`} tone="text-amber-600" />
-        <SettlementStat label="Đang chuyển" value={String(stats.processing)} hint="Chờ payOS báo kết quả" tone="text-sky-700" />
-        <SettlementStat label="Đã ứng cho Agency" value={formatVND(stats.paidAmount)} hint={`${stats.paidCount} lần ứng`} tone="text-emerald-700" />
+        <SettlementStat label="Cần ứng" value={formatVND(stats.dueAmount)} tone="text-amber-600" />
+        <SettlementStat label="Đang chuyển" value={String(stats.processing)} tone="text-sky-700" />
+        <SettlementStat label="Đã ứng cho Agency" value={formatVND(stats.paidAmount)} tone="text-emerald-700" />
       </div>
 
     <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">

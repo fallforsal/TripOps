@@ -66,7 +66,7 @@ export function AgencyComplaintsPage() {
 
   if (detail) {
     return (
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 pb-10 space-y-4">
+      <div className="w-full pb-10 space-y-4">
         <button type="button" onClick={back} className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-[#075985]">
           <ArrowLeft className="w-3.5 h-3.5" /> Quay lại danh sách
         </button>
@@ -103,7 +103,7 @@ export function AgencyComplaintsPage() {
   const shown = items.filter((c) => filter === "all" || (filter === "open") === isComplaintOpen(c.status));
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 pb-10 space-y-4">
+    <div className="w-full pb-10 space-y-4">
       <div>
         <h1 className="text-xl font-bold text-slate-900">Khiếu nại</h1>
         <p className="text-sm text-slate-500">Khiếu nại khách gửi về các booking của bạn. Admin TripOps xử lý và sẽ nhắn cho bạn khi cần.</p>

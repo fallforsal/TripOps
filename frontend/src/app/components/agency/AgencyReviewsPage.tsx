@@ -36,7 +36,7 @@ export function AgencyReviewsPage() {
   if (loading) return <div className="p-6 text-sm text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Đang tải đánh giá...</div>;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 pb-10 space-y-5">
+    <div className="w-full pb-10 space-y-5">
       {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
       {rating && (
         <div className="rounded-3xl border border-slate-200 bg-white p-5 flex flex-col sm:flex-row gap-6 items-center">
