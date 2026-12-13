@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { HandCoins, Loader2, RefreshCw, Send } from "lucide-react";
+import { Loader2, RefreshCw, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
@@ -14,6 +14,9 @@ import {
   DialogTitle,
 } from "@/app/components/ui/dialog";
 import { formatVietnamDateTime } from "@/app/services/payos";
+import { ListPager } from "@/app/components/common/ListPager";
+import { SettlementStat } from "@/app/components/admin/SettlementStat";
+import { pageSlice } from "@/app/lib/pagination";
 import {
   formatVND,
   listAdvancePlans,
@@ -24,6 +27,17 @@ import {
 } from "@/app/services/settlements";
 
 type Mode = "manual" | "payout";
+type Filter = "due" | "advanced" | "waiting" | "all";
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "due", label: "Cần ứng" },
+  { id: "waiting", label: "Chưa tới mức" },
+  { id: "advanced", label: "Đã ứng" },
+  { id: "all", label: "Tất cả" },
+];
+
+const isDue = (p: AdvancePlanDto) => (p.due > 0 && p.blockers.length === 0) || p.advances.some((a) => a.status === "Processing");
+const groupOf = (p: AdvancePlanDto): Exclude<Filter, "all"> => (isDue(p) ? "due" : p.advanced > 0 ? "advanced" : "waiting");
 
 const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
@@ -31,7 +45,9 @@ const errorText = (err: unknown, fallback: string) => (err instanceof Error && e
 export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
   const [plans, setPlans] = useState<AdvancePlanDto[]>([]);
   const [loading, setLoading] = useState(true);
-  const [onlyDue, setOnlyDue] = useState(true);
+  const [filter, setFilter] = useState<Filter>("due");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [action, setAction] = useState<{ mode: Mode; plan: AdvancePlanDto } | null>(null);
   const [code, setCode] = useState("");
   const [note, setNote] = useState("");
@@ -52,11 +68,29 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
     void load();
   }, [load]);
 
-  const visible = useMemo(
-    () => (onlyDue ? plans.filter((p) => p.due > 0 || p.advances.some((a) => a.status === "Processing")) : plans),
-    [plans, onlyDue],
-  );
-  const dueTotal = plans.reduce((sum, p) => sum + (p.blockers.length === 0 ? p.due : 0), 0);
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return plans.filter(
+      (p) =>
+        (filter === "all" || groupOf(p) === filter) &&
+        (!q || [p.bookingCode, p.tourName, p.agencyName].some((v) => v?.toLowerCase().includes(q))),
+    );
+  }, [plans, filter, search]);
+  const rows = pageSlice(visible, page);
+  const stats = useMemo(() => {
+    const paid = plans.flatMap((p) => p.advances.filter((a) => a.status === "Paid"));
+    return {
+      dueCount: plans.filter((p) => p.due > 0 && p.blockers.length === 0).length,
+      dueAmount: plans.reduce((sum, p) => sum + (p.blockers.length === 0 ? p.due : 0), 0),
+      processing: plans.filter((p) => p.advances.some((a) => a.status === "Processing")).length,
+      paidAmount: paid.reduce((sum, a) => sum + a.amount, 0),
+      paidCount: paid.length,
+    };
+  }, [plans]);
+  const choose = (next: Filter) => {
+    setFilter(next);
+    setPage(1);
+  };
 
   const open = (mode: Mode, plan: AdvancePlanDto) => {
     setAction({ mode, plan });
@@ -94,25 +128,41 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
   };
 
   return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <SettlementStat label="Cần ứng" value={formatVND(stats.dueAmount)} hint={`${stats.dueCount} đơn đã tới mức ứng`} tone="text-amber-600" />
+        <SettlementStat label="Đang chuyển" value={String(stats.processing)} hint="Chờ payOS báo kết quả" tone="text-sky-700" />
+        <SettlementStat label="Đã ứng cho Agency" value={formatVND(stats.paidAmount)} hint={`${stats.paidCount} lần ứng`} tone="text-emerald-700" />
+      </div>
+
     <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="space-y-1">
-          <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2">
-            <HandCoins className="w-4 h-4 text-[#075985]" /> Ứng trước cho Agency (trước ngày khởi hành)
-          </h2>
-          <p className="text-xs text-gray-500">
-            Hết 72 giờ sau khi khách trả cọc: ứng 20% phần Agency được nhận (đã trừ phí sàn). Khi phí hủy của đơn đạt 40%: ứng
-            thêm, tổng 40%. Không bao giờ ứng quá phí hủy lúc đó. Quyết toán sau tour trừ phần đã ứng.
-          </p>
+        <div className="flex flex-wrap gap-1.5">
+          {FILTERS.map((f) => {
+            const count = f.id === "all" ? plans.length : plans.filter((p) => groupOf(p) === f.id).length;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => choose(f.id)}
+                className={`h-8 px-3 rounded-lg text-xs font-semibold border ${filter === f.id ? "bg-[#075985] text-white border-[#075985]" : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"}`}
+              >
+                {f.label} ({count})
+              </button>
+            );
+          })}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs text-gray-600">
-            Cần ứng: <strong className="text-[#075985]">{formatVND(dueTotal)}</strong>
-          </span>
-          <Button variant="outline" onClick={() => setOnlyDue((v) => !v)} className="h-8 text-xs">
-            {onlyDue ? "Xem tất cả đơn" : "Chỉ đơn cần ứng"}
-          </Button>
-          <Button variant="outline" onClick={() => void load()} className="h-8 gap-1.5 text-xs">
+        <div className="flex items-center gap-2">
+          <Input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Tìm mã booking, tour, Agency..."
+            className="h-9 text-xs md:w-64"
+          />
+          <Button variant="outline" onClick={() => void load()} className="h-9 gap-1.5 text-xs">
             <RefreshCw className="w-3.5 h-3.5" /> Tải lại
           </Button>
         </div>
@@ -124,7 +174,7 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
         </div>
       ) : visible.length === 0 ? (
         <p className="py-6 text-center text-sm text-gray-500">
-          {onlyDue ? "Chưa có đơn nào tới mức ứng tiền." : "Chưa có đơn nào đang chờ khởi hành."}
+          {filter === "due" ? "Chưa có đơn nào tới mức ứng tiền." : "Không có đơn nào trong mục này."}
         </p>
       ) : (
         <div className="overflow-x-auto">
@@ -141,7 +191,7 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
               </tr>
             </thead>
             <tbody>
-              {visible.map((p) => {
+              {rows.map((p) => {
                 const processing = p.advances.find((a) => a.status === "Processing");
                 return (
                   <tr key={p.bookingAgencyId} className="border-b border-gray-50 align-top">
@@ -218,6 +268,8 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
           </table>
         </div>
       )}
+      <ListPager page={page} total={visible.length} onPage={setPage} />
+    </div>
 
       <Dialog open={!!action} onOpenChange={(value) => !value && setAction(null)}>
         <DialogContent className="max-w-md">

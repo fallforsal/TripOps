@@ -26,11 +26,14 @@ public sealed partial class AgencySettlementService
         decimal TargetPercent, decimal Target, decimal Advanced, decimal Due, DateTime? NextAt,
         List<string> Blockers, List<string> AutoBlockers, string? BankName, string? BankBin, string? Account, string? Holder);
 
-    /// <summary>Các đơn đang chờ khởi hành (hoặc đã có khoản ứng) và tình trạng ứng trước. agencyId = null: mọi Agency (Admin).</summary>
+    /// <summary>
+    /// Các đơn đang chờ khởi hành, và đơn đã nhận tiền ứng (để thấy số đã ứng, công nợ). Đơn đã hủy mà chưa ứng đồng nào thì không hiện.
+    /// agencyId = null: mọi Agency (Admin).
+    /// </summary>
     public async Task<IReadOnlyList<AdvancePlanDto>> AdvancePlans(string? agencyId, CancellationToken ct)
     {
         var query = AdvanceRows().Where(a => a.Booking.Status == BookingStatus.Deposited || a.Booking.Status == BookingStatus.Confirmed
-            || a.Booking.Status == BookingStatus.Paid || a.Advances.Any());
+            || a.Booking.Status == BookingStatus.Paid || a.Advances.Any(x => x.Status == SettlementStatus.Paid));
         if (agencyId is not null) query = query.Where(a => a.AgencyId == agencyId);
         var rows = await query.ToListAsync(ct);
         var debts = await Debts(rows.Select(r => r.AgencyId).Distinct().ToList(), ct);

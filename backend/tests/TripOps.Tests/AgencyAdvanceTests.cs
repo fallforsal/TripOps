@@ -127,6 +127,9 @@ public sealed partial class BookingFlowTests
             await db.SaveChangesAsync();
         }
 
+        // Đơn hủy đã nhận tiền ứng vẫn hiện (để thấy công nợ); đơn hủy chưa ứng đồng nào thì không hiện.
+        Assert.Contains((await admin.GetFromJsonAsync<List<AdvancePlanDto>>("/api/v1/admin/settlements/advances"))!, p => p.BookingId == cancelled.Id);
+
         // Còn nợ thì đơn khác của Agency chưa được ứng.
         var (_, _, blocked) = await DepositedBooking(app, clock, days: 40);
         clock.Fixed = clock.Fixed!.Value.AddDays(4);
@@ -147,5 +150,22 @@ public sealed partial class BookingFlowTests
         var fresh = await Advance(admin, blocked.Id);
         Assert.Equal(0m, fresh.AgencyDebt);
         Assert.Equal(1800000m, fresh.Due);
+    }
+
+    [Fact]
+    public async Task Cancelled_booking_without_an_advance_is_not_listed()
+    {
+        var clock = new TestClock { Fixed = Now() };
+        using var app = SettlementApp(new FakePayout(), clock); await app.Initialize();
+        var (admin, agency, booking) = await DepositedBooking(app, clock, days: 40);
+        Assert.Contains((await agency.GetFromJsonAsync<List<AdvancePlanDto>>("/api/v1/agency/advances"))!, p => p.BookingId == booking.Id);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TripOpsDbContext>();
+            (await db.Bookings.SingleAsync(b => b.Id == booking.Id)).Status = BookingStatus.Cancelled;
+            await db.SaveChangesAsync();
+        }
+        Assert.DoesNotContain((await agency.GetFromJsonAsync<List<AdvancePlanDto>>("/api/v1/agency/advances"))!, p => p.BookingId == booking.Id);
+        Assert.DoesNotContain((await admin.GetFromJsonAsync<List<AdvancePlanDto>>("/api/v1/admin/settlements/advances"))!, p => p.BookingId == booking.Id);
     }
 }

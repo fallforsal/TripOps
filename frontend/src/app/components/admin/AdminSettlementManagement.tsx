@@ -45,6 +45,10 @@ import {
 } from "@/app/services/settlements";
 import { toast } from "sonner";
 import { AdminAdvancePanel } from "@/app/components/admin/AdminAdvancePanel";
+import { SettlementStat } from "@/app/components/admin/SettlementStat";
+import { ListPager } from "@/app/components/common/ListPager";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/tabs";
+import { pageSlice } from "@/app/lib/pagination";
 
 type Filter = "all" | SettlementStatus;
 type ActionMode = "payout" | "manual" | "hold";
@@ -73,6 +77,7 @@ function friendlyNote(text: string): string {
  * Thủ công: Admin chuyển qua payOS ngay, hoặc tự chuyển khoản rồi ghi nhận mã giao dịch.
  */
 // Nút "Chạy chuyển tự động ngay" đang ẩn (chuyển tiền thật qua payOS).
+const TAB = "rounded-none border-b-2 border-transparent data-[state=active]:border-[#075985] data-[state=active]:bg-transparent data-[state=active]:shadow-none px-0 py-2 font-medium";
 const SHOW_RUN_AUTO_PAYOUT = false;
 
 export function AdminSettlementManagement() {
@@ -80,6 +85,7 @@ export function AdminSettlementManagement() {
   const [account, setAccount] = useState<PayoutAccountDto | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
@@ -295,13 +301,6 @@ export function AdminSettlementManagement() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Stat label="Chờ chuyển" value={formatVND(stats.waitingAmount)} hint={`${stats.waitingCount} khoản (gồm lỗi / tạm giữ)`} tone="text-amber-600" />
-        <Stat label="Đang chuyển" value={String(stats.processing)} hint="Chờ payOS báo kết quả" tone="text-sky-700" />
-        <Stat label="Đã chuyển cho Agency" value={formatVND(stats.paidAmount)} hint="Tổng số đã trả" tone="text-emerald-700" />
-        <Stat label="Phí sàn đã thu" value={formatVND(stats.fees)} hint="Từ các khoản đã trả" tone="text-[#EA580C]" />
-      </div>
-
       <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-sm font-bold text-gray-900">Phí sàn</h2>
@@ -341,7 +340,25 @@ export function AdminSettlementManagement() {
         </div>
       </div>
 
-      <AdminAdvancePanel onChanged={() => void load()} />
+      <Tabs defaultValue="advances" className="space-y-5">
+        <TabsList className="w-full justify-start border-b rounded-none bg-transparent h-auto p-0 space-x-6">
+          <TabsTrigger value="advances" className={TAB}>
+            Ứng trước khởi hành
+          </TabsTrigger>
+          <TabsTrigger value="settlements" className={TAB}>
+            Quyết toán sau tour
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="advances" className="mt-0">
+          <AdminAdvancePanel onChanged={() => void load()} />
+        </TabsContent>
+        <TabsContent value="settlements" className="mt-0 space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <SettlementStat label="Chờ chuyển" value={formatVND(stats.waitingAmount)} hint={`${stats.waitingCount} khoản (gồm lỗi / tạm giữ)`} tone="text-amber-600" />
+        <SettlementStat label="Đang chuyển" value={String(stats.processing)} hint="Chờ payOS báo kết quả" tone="text-sky-700" />
+        <SettlementStat label="Đã chuyển cho Agency" value={formatVND(stats.paidAmount)} hint="Tổng số đã trả" tone="text-emerald-700" />
+        <SettlementStat label="Phí sàn đã thu" value={formatVND(stats.fees)} hint="Từ các khoản đã trả" tone="text-[#EA580C]" />
+      </div>
 
       <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -352,7 +369,10 @@ export function AdminSettlementManagement() {
                 <button
                   key={f.id}
                   type="button"
-                  onClick={() => setFilter(f.id)}
+                  onClick={() => {
+                    setFilter(f.id);
+                    setPage(1);
+                  }}
                   className={`h-8 px-3 rounded-lg text-xs font-semibold border ${filter === f.id ? "bg-[#075985] text-white border-[#075985]" : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"}`}
                 >
                   {f.label} ({count})
@@ -360,7 +380,15 @@ export function AdminSettlementManagement() {
               );
             })}
           </div>
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm mã booking, tour, Agency..." className="h-9 text-xs md:w-64" />
+          <Input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Tìm mã booking, tour, Agency..."
+            className="h-9 text-xs md:w-64"
+          />
         </div>
 
         {loading ? (
@@ -388,7 +416,7 @@ export function AdminSettlementManagement() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {visible.map((s) => (
+                {pageSlice(visible, page).map((s) => (
                   <tr key={s.id} className="align-top">
                     <td className="py-3 px-3">
                       <p className="font-bold text-gray-900">{s.bookingCode}</p>
@@ -516,7 +544,10 @@ export function AdminSettlementManagement() {
             </table>
           </div>
         )}
+        <ListPager page={page} total={visible.length} onPage={setPage} />
       </div>
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={Boolean(action)} onOpenChange={(o) => !o && !submitting && setAction(null)}>
         <DialogContent className="sm:max-w-lg">
@@ -597,16 +628,6 @@ export function AdminSettlementManagement() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-function Stat({ label, value, hint, tone }: { label: string; value: string; hint: string; tone: string }) {
-  return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-1">
-      <span className="text-xs text-gray-500 font-medium">{label}</span>
-      <p className={`text-2xl font-extrabold ${tone}`}>{value}</p>
-      <p className="text-[11px] text-gray-400">{hint}</p>
     </div>
   );
 }

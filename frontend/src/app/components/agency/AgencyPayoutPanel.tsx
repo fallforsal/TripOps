@@ -6,6 +6,8 @@ import { Label } from "@/app/components/ui/label";
 import { BankCombobox } from "@/app/components/common/BankCombobox";
 import { AccountHolderInput } from "@/app/components/common/AccountHolderInput";
 import { finalHolderName, toAccountNumber } from "@/app/lib/bankAccountText";
+import { pageSlice } from "@/app/lib/pagination";
+import { ListPager } from "@/app/components/common/ListPager";
 import { formatVietnamDateTime } from "@/app/services/payos";
 import {
   formatVND,
@@ -42,6 +44,8 @@ export function AgencyPayoutPanel() {
   const [saved, setSaved] = useState(false);
   const [platformFee, setPlatformFee] = useState<PlatformFeeDto | null>(null);
   const [advances, setAdvances] = useState<AdvancePlanDto[]>([]);
+  const [advancePage, setAdvancePage] = useState(1);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     getAgencyPlatformFee().then(setPlatformFee).catch(() => setPlatformFee(null));
@@ -140,11 +144,7 @@ export function AgencyPayoutPanel() {
         <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
           <HandCoins className="w-5 h-5 text-[#075985]" /> Tiền ứng trước khởi hành
         </h2>
-        <p className="text-xs text-slate-600 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-          Hết 72 giờ sau khi khách đặt cọc, TripOps ứng trước 20% số bạn được nhận (đã trừ phí sàn); khi phí hủy của đơn đạt 40%
-          thì ứng thêm, tổng 40%. Phần còn lại được quyết toán sau khi tour kết thúc. Nếu công ty tự hủy tour, số đã ứng sẽ
-          được trừ vào các lần quyết toán sau.
-        </p>
+
         {advances.length === 0 ? (
           <p className="text-xs text-slate-500">Chưa có đơn nào đang chờ khởi hành.</p>
         ) : (
@@ -160,7 +160,7 @@ export function AgencyPayoutPanel() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {advances.map((p) => (
+                {pageSlice(advances, advancePage).map((p) => (
                   <tr key={p.bookingAgencyId} className="align-top">
                     <td className="py-2.5 px-3">
                       <p className="font-semibold text-slate-900">{p.bookingCode}</p>
@@ -190,6 +190,7 @@ export function AgencyPayoutPanel() {
             </table>
           </div>
         )}
+        <ListPager page={advancePage} total={advances.length} onPage={setAdvancePage} />
       </div>
 
       <div className="rounded-3xl border border-slate-200 bg-white p-5 space-y-3">
@@ -206,7 +207,7 @@ export function AgencyPayoutPanel() {
           </p>
         )}
         <div role="tablist" aria-label="Trạng thái tiền quyết toán" className="flex flex-wrap gap-1">
-          {settlementTabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={statusFilter === tab.id} onClick={() => setStatusFilter(tab.id)} className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${statusFilter === tab.id ? "bg-[#075985] text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+          {settlementTabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={statusFilter === tab.id} onClick={() => { setStatusFilter(tab.id); setPage(1); }} className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${statusFilter === tab.id ? "bg-[#075985] text-white" : "text-slate-600 hover:bg-slate-50"}`}>
             {tab.label} <span className="ml-1 opacity-80">({items.filter(item => tab.id === "all" || item.status === tab.id).length})</span>
           </button>)}
         </div>
@@ -225,7 +226,7 @@ export function AgencyPayoutPanel() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredItems.map((s) => (
+                {pageSlice(filteredItems, page).map((s) => (
                   <tr key={s.id} className="align-top">
                     <td className="py-2.5 px-3">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -270,6 +271,7 @@ export function AgencyPayoutPanel() {
             </table>
           </div>
         )}
+        <ListPager page={page} total={filteredItems.length} onPage={setPage} />
       </div>
     </div>
   );
