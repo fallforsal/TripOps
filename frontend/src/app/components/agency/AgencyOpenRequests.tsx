@@ -91,10 +91,7 @@ export function AgencyOpenRequests({ onDetailChange, onChosen }: { onDetailChang
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-3xl text-sm text-slate-600">
-          Khách lên phương án với AI rồi gửi cho mọi công ty. Bấm <b>Xem &amp; chat với khách</b> để trao đổi, sau đó gửi <b>báo giá sơ bộ</b>.
-          Khách chỉ chọn được công ty đã báo giá, trong 3 ngày kể từ lúc gửi.
-        </p>
+
         <div className="flex flex-wrap gap-1.5">
           {FILTERS.map((f) => {
             const count = rows.filter((r) => f.match(r.state)).length;
@@ -311,8 +308,9 @@ function OpenRequestDetail({ request: r, onBack, onChanged }: { request: OpenReq
               <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900"><Wallet className="h-4 w-4 text-[#075985]" />Báo giá sơ bộ</h3>
               <label className="block text-xs font-semibold text-slate-700">
                 Giá mỗi khách (đ) <span className="text-rose-600">*</span>
-                <input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, "").slice(0, 10))}
-                  placeholder={r.referencePricePerGuest ? String(r.referencePricePerGuest) : "Ví dụ: 2000000"}
+                <input inputMode="numeric" value={price ? Number(price).toLocaleString("vi-VN") : ""}
+                  onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, "").replace(/^0+/, "").slice(0, 10))}
+                  placeholder={r.referencePricePerGuest ? `Ví dụ: ${r.referencePricePerGuest.toLocaleString("vi-VN")}` : "Ví dụ: 2.000.000"}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal outline-none focus:border-[#075985]" />
               </label>
               {Number(price) > 0 && <p className="text-xs text-slate-500">Tổng đoàn ~{formatVnd(Number(price) * r.numberOfPeople)}</p>}

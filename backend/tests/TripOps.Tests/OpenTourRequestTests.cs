@@ -17,7 +17,7 @@ public sealed partial class TourFlowTests
     private static Task<HttpResponseMessage> SendOpen(HttpClient customer, int guests = 20) =>
         customer.PostAsJsonAsync(OpenRoot, new CreateOpenRequestInput("Khách đoàn", "customer@example.test", "0900000000",
             DateTime.UtcNow.Date.AddDays(20), guests, Complete() with { BasePrice = 1m }, BudgetPerPerson: 2000000m,
-            AdditionalInfo: "Thích đi biển", BusinessName: "Công ty ABC"));
+            AdditionalInfo: "Thích đi biển", BusinessName: "Công ty ABC", HotelStars: "3 sao"));
 
     [Fact]
     public async Task Open_request_is_seen_by_every_agency_and_customer_chooses_one_quoted_agency()
@@ -37,9 +37,13 @@ public sealed partial class TourFlowTests
         {
             var seen = Assert.Single(await Read<OpenRequestDto[]>(await client.GetAsync(AgencyOpen)), r => r.Id == request.Id);
             Assert.Equal(("new", 20, "Công ty ABC"), (seen.State, seen.NumberOfPeople, seen.BusinessName));
-            Assert.True(seen.ReferencePricePerGuest is null or > 1m, "Giá tham khảo phải do hệ thống tính lại.");
+            Assert.True(seen.ReferencePricePerGuest > 1m, "Giá tham khảo phải do hệ thống tính lại.");
+            Assert.Equal("3 sao", seen.HotelStars);
         }
         var raw = await (await agency.GetAsync($"{AgencyOpen}/{request.Id}")).Content.ReadAsStringAsync();
+        // Phương án gửi đi không mang khách sạn, nhà hàng cụ thể: Agency được chọn tự chọn nhà cung cấp.
+        Assert.DoesNotContain("Restaurant", raw);
+        Assert.DoesNotContain("Premium", raw);
         Assert.DoesNotContain("0900000000", raw);
         Assert.DoesNotContain("customer@example.test", raw);
         Assert.Contains("Da Lat tour", raw);
@@ -108,7 +112,55 @@ public sealed partial class TourFlowTests
 
         // Ngày đi quá gần thì các công ty không kịp báo giá.
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await customer.PostAsJsonAsync(OpenRoot, new CreateOpenRequestInput("Khách", "customer@example.test",
-            "0900000000", DateTime.UtcNow.Date.AddDays(2), 4, Complete()))).StatusCode);
+            "0900000000", DateTime.UtcNow.Date.AddDays(2), 4, Complete(), BudgetPerPerson: 2000000m))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await customer.PostAsJsonAsync(OpenRoot, new CreateOpenRequestInput("Khách", "customer@example.test",
+            "0900000000", DateTime.UtcNow.Date.AddDays(20), 4, Complete()))).StatusCode);
+    }
+
+    [Fact]
+    public void Plan_price_is_a_full_package_and_is_squeezed_into_the_budget()
+    {
+        var plan = new TourConfiguration("Nha Trang", Destination: "Nha Trang", DurationDays: 3, DurationNights: 2, Timelines:
+        [
+            new(1, "Biển", Activities: [new("Tháp Bà Ponagar", TicketPriceKind: "estimated", TicketPricePerPerson: 30000m), new("Biển Trần Phú", TicketPriceKind: "free")]),
+            new(2, "Đảo", Activities: [new("Vinpearl", TicketPriceKind: "estimated", TicketPricePerPerson: 470000m)]),
+            new(3, "Về", Meals: [new("lunch", "Nhà hàng X")], Accommodations: [new("Khách sạn Y", "Nha Trang")]),
+        ]);
+        var rooms = CustomerPlanPricing.RoomRates([]);
+        // 20 khách, 3 ngày 2 đêm, khách sạn 3 sao: phòng 800.000đ/2 khách × 2 đêm, 5 bữa × 150.000đ, vé 500.000đ, xe 29 chỗ 2tr × 3 ngày / 20, bảo hiểm 30.000đ.
+        var full = CustomerPlanPricing.Price(plan, 20, rooms[3], CustomerPlanPricing.MealRate([]));
+        Assert.Equal((800000m, 750000m, 500000m, 300000m, 30000m, "Xe 29 chỗ"), (full.Hotel, full.Meals, full.Tickets, full.Transport, full.Insurance, full.Vehicle));
+        Assert.Equal(2856000m, full.Total);
+        Assert.Equal(full.Total, full.Hotel + full.Meals + full.Tickets + full.Transport + full.Insurance + full.Organization);
+
+        // Ngân sách 2tr, giữ 3 ngày: khách sạn 2 sao → bữa ăn tiết kiệm 120.000đ → bỏ điểm vé đắt nhất (Vinpearl) → 1.752.000đ.
+        var fit = CustomerPlanPricing.Fit(plan, 20, 2000000m, 3, rooms, 150000m);
+        Assert.True(fit.Within);
+        Assert.Equal((2, 120000m, 1752000m), (fit.Stars, fit.Meal, fit.Breakdown.Total));
+        Assert.Equal(3, fit.Adjustments.Count);
+        Assert.Equal(3, fit.Plan.DurationDays);
+        Assert.DoesNotContain(fit.Plan.Timelines!.SelectMany(d => d.Activities ?? []), a => a.Name == "Vinpearl");
+        Assert.Contains(fit.Plan.Timelines!.SelectMany(d => d.Activities ?? []), a => a.Name == "Tháp Bà Ponagar");
+
+        // Nhà hàng trên sàn đắt (trung vị 280.000đ) thì trước hết chuyển sang nhà hàng bình dân.
+        var pricey = CustomerPlanPricing.Fit(plan, 20, 3000000m, 3, rooms, 280000m);
+        Assert.Equal((3, 150000m), (pricey.Stars, pricey.Meal));
+        Assert.Equal(280000m, CustomerPlanPricing.MealRate([
+            new("P1", "P", 1, "restaurant", "A", null, PriceFrom: 120000m), new("P2", "P", 2, "restaurant", "B", null, PriceFrom: 280000m),
+            new("P3", "P", 3, "restaurant", "C", null, PriceFrom: 900000m)]));
+
+        // Ngân sách 3tr cho 2 ngày 1 đêm: còn dư nhiều thì nâng bữa ăn, khách sạn tới sát ngân sách (bước nâng kế tiếp sẽ vượt thì dừng).
+        var short2 = plan with { DurationDays = 2, DurationNights = 1, Timelines = plan.Timelines!.Take(2).ToArray() };
+        var low = CustomerPlanPricing.Fit(short2, 20, 3000000m, 3, rooms, 150000m);
+        Assert.True(low.Within);
+        var filled = CustomerPlanPricing.Fill(low.Plan, 20, 3000000m, low.Stars, rooms, low.Meal, low.Adjustments);
+        Assert.InRange(filled.Breakdown.Total, 2600000m, 3000000m);
+        Assert.True(filled.Stars > 3 || filled.Meal > 150000m);
+        Assert.Single(filled.Adjustments, a => a.StartsWith("Bữa ăn"));
+
+        // Khách không thấy khách sạn, nhà hàng cụ thể.
+        Assert.All(CustomerPlanPricing.AttractionsOnly(plan).Timelines!, d => { Assert.Empty(d.Meals!); Assert.Empty(d.Accommodations!); });
+        Assert.Equal(("Xe 16 chỗ", "2 xe 45 chỗ"), (CustomerPlanRates.Vehicle(12).Name, CustomerPlanRates.Vehicle(41).Name));
     }
 
     private static async Task<bool> CanChat(App app, string from, string to)

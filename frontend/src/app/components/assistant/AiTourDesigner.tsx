@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { BedDouble, CalendarDays, CheckCircle2, Loader2, MapPin, RefreshCw, Send, SquarePen, Users, UtensilsCrossed } from "lucide-react";
+import { BedDouble, CalendarDays, Loader2, MapPin, RefreshCw, SquarePen, Users, UtensilsCrossed } from "lucide-react";
 import type { TourConfiguration } from "@/app/services/wf02Tours";
 import { AI_TOUR_MAX_DAYS, AI_TOUR_MAX_GUESTS, type AiTourDraftRequest } from "@/app/services/aiTourDraft";
 import { briefViolations } from "@/app/lib/aiTourBrief";
@@ -117,13 +117,7 @@ export function AiTourDraftCard({
   estimate,
   onOpen,
   onRegenerate,
-  audience = "agency",
-  sent = false,
 }: {
-  /** "customer": khách xem phương án, bấm gửi cho các công ty lữ hành thay vì tạo tour. */
-  audience?: "agency" | "customer";
-  /** Khách đã gửi phương án này thành yêu cầu mở. */
-  sent?: boolean;
   draft: TourConfiguration;
   /** "Mô tả thêm" đã gửi cho AI, để cảnh báo mục bắt buộc còn thiếu / mục cần tránh vẫn có. */
   style?: string | null;
@@ -192,16 +186,6 @@ export function AiTourDraftCard({
           .reduce((sum, item) => sum + item.total, 0) / (scenario?.guests || 1);
         const parts = [["Chỗ ở", part("Khách sạn")], ["Ăn uống", part("Ăn uống")], ["Vé tham quan", part("Vé tham quan")]]
           .filter(([, amount]) => Number(amount) > 0).map(([label, amount]) => `${label} ${formatVnd(Number(amount))}`);
-        if (audience === "customer") return scenario && scenario.suggestedPricePerGuest > 0 ? (
-          <div className="ai-draft-cost">
-            <b>Giá tham khảo: {formatVnd(scenario.suggestedPricePerGuest)}/khách</b>
-            <small>{parts.join(" + ")}/khách, đã cộng chi phí tổ chức.</small>
-            <small>Hệ thống tính từ giá dịch vụ trên TripOps. Các công ty lữ hành sẽ gửi báo giá thực tế để bạn chọn.</small>
-            {estimate.missing.length > 0 && <small>Chưa tính: {estimate.missing.map((item) => item.name).join(", ")}.</small>}
-          </div>
-        ) : (
-          <div className="ai-draft-cost"><small>Chưa đủ giá dịch vụ để tính giá tham khảo. Các công ty lữ hành sẽ báo giá cho bạn.</small></div>
-        );
         return scenario && scenario.costPerGuest > 0 ? (
           <div className="ai-draft-cost">
             <b>Chi phí đã tính: {formatVnd(scenario.costPerGuest)}/khách</b>
@@ -216,17 +200,7 @@ export function AiTourDraftCard({
       })()}
 
       <div className="ai-draft-actions">
-        {audience === "customer" ? (
-          sent ? (
-            <button type="button" className="primary" disabled>
-              <CheckCircle2 size={14} aria-hidden="true" /> Đã gửi cho các công ty
-            </button>
-          ) : (
-            <button type="button" className="primary" onClick={onOpen} disabled={busy || saving}>
-              <Send size={14} aria-hidden="true" /> Gửi phương án này cho các công ty lữ hành
-            </button>
-          )
-        ) : savedTourId ? (
+        {savedTourId ? (
           <button type="button" className="primary" onClick={onOpen}>
             <SquarePen size={14} aria-hidden="true" /> Đã lưu nháp, mở lại
           </button>
@@ -236,7 +210,7 @@ export function AiTourDraftCard({
             Tạo tour
           </button>
         )}
-        <button type="button" onClick={onRegenerate} disabled={busy || saving || sent}>
+        <button type="button" onClick={onRegenerate} disabled={busy || saving}>
           <RefreshCw size={14} aria-hidden="true" /> Tạo lại
         </button>
       </div>

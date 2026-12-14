@@ -52,8 +52,9 @@ export function CustomerOpenRequest({ request, onBack, onChanged, onCancel }: {
     if (!offer.pricePerGuest) return;
     const total = offer.pricePerGuest * Number(request.numberOfPeople);
     if (!(await confirmAction(
-      `Chọn ${offer.agencyName} với báo giá sơ bộ ${formatVnd(offer.pricePerGuest)}/khách (~${formatVnd(total)} cả đoàn)? Các công ty khác sẽ được báo là bạn đã chọn công ty khác. Công ty được chọn sẽ thiết kế tour chi tiết để bạn xem và đặt.`,
-      { title: "Chọn công ty lữ hành", confirmLabel: "Chọn công ty này" },
+      `${offer.agencyName}\nBáo giá sơ bộ: ${formatVnd(offer.pricePerGuest)}/khách (~${formatVnd(total)} cả đoàn)\n\n` +
+      "Công ty này sẽ thiết kế tour chi tiết để bạn xem và đặt. Các công ty còn lại sẽ được báo là bạn đã chọn công ty khác.",
+      { title: "Chọn công ty lữ hành", confirmLabel: "Chọn công ty này", tone: "info" },
     ))) return;
     setBusy(offer.agencyId);
     try {

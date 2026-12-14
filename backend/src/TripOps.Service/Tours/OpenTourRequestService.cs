@@ -13,7 +13,7 @@ namespace TripOps.Service.Tours;
 /// các Agency còn lại tự nhận "khách đã chọn công ty khác". Sau khi chọn, yêu cầu đi tiếp như yêu cầu gửi trực tiếp.
 /// </summary>
 public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService accounts, TourService tours,
-    TourReviewService review, AgencyDiscoveryService discovery, CloudinaryStorage storage)
+    AgencyDiscoveryService discovery, CloudinaryStorage storage)
 {
     public const int OpenDays = 3;
     public const string ExpiredReason = "Hết 3 ngày mà chưa chọn công ty lữ hành nào.";
@@ -29,21 +29,64 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
 
     // ------------------------------------------------------------ khách: AI lên phương án
 
-    public async Task<CustomerTourPlanDto> Plan(string actor, AiDraftRequest request, CancellationToken ct)
+    /// <summary>
+    /// AI lên khung lịch trình, code tính giá trọn gói và ép vừa ngân sách khách nói:
+    /// hạ hạng khách sạn, bỏ điểm có vé đắt, rồi nếu vẫn vượt thì nhờ AI lên lại với ít ngày hơn.
+    /// </summary>
+    public async Task<CustomerPlanDto> Plan(string actor, CustomerPlanRequest request, CancellationToken ct)
     {
-        var plan = await tours.CustomerAiPreview(actor, request, ct);
-        return await Priced(actor, plan, request.GroupSize ?? plan.MaxGuests, ct);
+        var days = request.DurationDays;
+        var notes = new List<string>();
+        CustomerPlanDto? result = null;
+        // Khách đã nói rõ số ngày thì giữ nguyên số ngày; chưa nói thì được rút bớt ngày khi không vừa ngân sách.
+        var attempts = request.KeepDays ? 1 : 3;
+        var richer = false;
+        for (var attempt = 0; attempt < attempts && days >= 1; attempt++, days--)
+        {
+            var style = richer ? $"{request.Style}\nNgân sách còn dư: thêm 1–2 hoạt động có vé đặc sắc của điểm đến (ví dụ tour đảo, tắm bùn, cáp treo, show diễn)." : request.Style;
+            var outline = await tours.CustomerAiPreview(actor, new AiDraftRequest(request.Destination, days, style, request.GroupSize), ct);
+            var sources = await tours.PlanRateSources(outline, request.GroupSize, ct);
+            var rooms = CustomerPlanPricing.RoomRates(sources);
+            var fit = CustomerPlanPricing.Fit(outline, request.GroupSize, request.BudgetPerPerson, request.HotelStars, rooms, CustomerPlanPricing.MealRate(sources));
+            var extra = new List<string>(fit.Adjustments);
+            var (stars, price) = (fit.Stars, fit.Breakdown);
+            if (fit.Within)
+                (stars, _, price, extra) = CustomerPlanPricing.Fill(fit.Plan, request.GroupSize, request.BudgetPerPerson, fit.Stars, rooms, fit.Meal, extra);
+            else if (days == 1 || attempt + 1 == attempts)
+                extra.Add($"Đi {days} ngày thì thấp nhất khoảng {TourReviewService.Vnd(fit.Breakdown.Total)}/khách; bạn có thể tăng ngân sách hoặc bớt ngày");
+            var candidate = Dto(fit.Plan, request.GroupSize, request.BudgetPerPerson, stars, price, notes.Concat(extra));
+            // Giữ phương án sát ngân sách hơn (không vượt).
+            if (result is null || !result.WithinBudget || candidate.WithinBudget && candidate.Breakdown.Total > result.Breakdown.Total) result = candidate;
+            if (fit.Within)
+            {
+                // Nâng hết bữa ăn, khách sạn mà vẫn dư nhiều: nhờ AI lên lại một lần với thêm hoạt động có vé, cùng số ngày.
+                if (richer || price.Total >= request.BudgetPerPerson * CustomerPlanRates.TargetShare) break;
+                richer = true; days++; attempts++;
+                continue;
+            }
+            if (richer) break; // Bản thêm hoạt động không vừa: giữ bản trước.
+            if (days > 1 && attempt + 1 < attempts) notes.Add($"Rút còn {days - 1} ngày cho vừa ngân sách");
+        }
+        return result!;
     }
 
-    /// <summary>Tính lại giá tham khảo bằng code (không tin giá gửi từ trình duyệt).</summary>
-    private async Task<CustomerTourPlanDto> Priced(string actor, TourConfiguration plan, int? guests, CancellationToken ct)
+    /// <summary>Tính lại sau khi khách đổi/bỏ điểm tham quan hoặc đổi hạng khách sạn. Không tự cắt bớt: vượt thì báo vượt.</summary>
+    public async Task<CustomerPlanDto> Price(string actor, CustomerPlanPriceRequest request, CancellationToken ct)
     {
-        var size = guests is > 0 ? guests.Value : 1;
-        var estimate = (await review.Review(actor, new TourReviewRequest(plan with { MaxGuests = size }, [size], Explain: false), ct)).Estimate;
-        var scenario = estimate.Scenarios.FirstOrDefault(s => s.Guests == size) ?? estimate.Scenarios.FirstOrDefault();
-        var price = scenario is { SuggestedPricePerGuest: > 0 } ? scenario.SuggestedPricePerGuest : (decimal?)null;
-        return new(price is { } p ? TourService.WithReferencePrice(plan, p) : plan with { BasePrice = 0, PricingTiers = null }, estimate, price);
+        await Customer(actor, ct);
+        var plan = CustomerPlanPricing.AttractionsOnly(request.Plan);
+        var sources = await tours.PlanRateSources(plan, request.GroupSize, ct);
+        // Giữ mức ăn khách đang xem (có thể đã hạ cho vừa ngân sách), không quay về giá trung bình.
+        var price = CustomerPlanPricing.Price(plan, request.GroupSize, CustomerPlanPricing.RoomRates(sources)[request.HotelStars],
+            request.MealPerPerson ?? CustomerPlanPricing.MealRate(sources));
+        return Dto(plan, request.GroupSize, request.BudgetPerPerson, request.HotelStars, price, []);
     }
+
+    public Task<ActivityInput> Attraction(string actor, AiAttractionOptionRequest request, CancellationToken ct) =>
+        tours.CustomerAttraction(actor, request, ct);
+
+    private static CustomerPlanDto Dto(TourConfiguration plan, int guests, decimal budget, int stars, PlanBreakdown price, IEnumerable<string> notes) =>
+        new(TourService.WithReferencePrice(plan with { MaxGuests = guests }, price.Total), guests, budget, stars, price, price.Total <= budget, notes.ToArray());
 
     // ------------------------------------------------------------ khách: gửi, xem báo giá, chọn
 
@@ -58,8 +101,11 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
         Require(input.Plan.DurationDays is >= 1 and <= Ai.OpenAiItineraryDraftGenerator.MaxDays, "Số ngày của phương án không hợp lệ.");
         Require(await db.TourDesignRequests.CountAsync(r => r.CustomerId == actor && r.Status == CustomRequestStatus.Open, ct) < 3,
             "Bạn đang có 3 yêu cầu mở. Hãy chọn công ty hoặc hủy bớt trước khi gửi thêm.");
-        var priced = await Priced(actor, input.Plan, input.NumberOfPeople, ct);
-        var plan = priced.Plan with { MaxGuests = input.NumberOfPeople };
+        // Giá tham khảo tính lại ở máy chủ, không lấy giá trình duyệt gửi lên.
+        Require(input.BudgetPerPerson is >= 100000, "Vui lòng cho biết ngân sách mỗi khách.");
+        var stars = input.HotelStars is { Length: > 0 } h && int.TryParse(h.Trim()[..1], out var s) && s is >= 2 and <= 5 ? s : 3;
+        var priced = await Price(actor, new CustomerPlanPriceRequest(input.Plan, input.NumberOfPeople, input.BudgetPerPerson!.Value, stars, input.MealPerPerson), ct);
+        var plan = priced.Plan;
         var request = new TourDesignRequest
         {
             CustomerId = actor, AgencyId = null, ContactName = input.ContactName.Trim(),
@@ -68,7 +114,7 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
             DepartureProvinceCode = departure?.Code,
             StartDate = input.DepartureDate.Date, EndDate = input.DepartureDate.Date.AddDays(plan.DurationDays - 1),
             NumberOfGuests = input.NumberOfPeople, BudgetPerPerson = input.BudgetPerPerson,
-            HotelRatingRequirement = input.HotelStars, SpecialRequirements = input.AdditionalInfo?.Trim(),
+            HotelRatingRequirement = $"{stars} sao", SpecialRequirements = OpenNote(input.AdditionalInfo, priced),
             BusinessName = string.IsNullOrWhiteSpace(input.BusinessName) ? null : input.BusinessName.Trim(),
             // Phương án AI lưu như "tour mẫu" của yêu cầu: Agency được chọn mở ra thiết kế tiếp từ đây.
             SourceSnapshotJson = JsonSerializer.Serialize(plan, Json),
@@ -83,6 +129,18 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
                 Message = $"Có yêu cầu mở mới: {request.Destination}, {request.NumberOfGuests} khách. Khách chọn công ty trong {OpenDays} ngày." });
         await db.SaveChangesAsync(ct);
         return DesignRequestService.MapPublic(request, null, null);
+    }
+
+    /// <summary>Ghi chú cho Agency: mong muốn của khách + tiêu chuẩn và giá tham khảo hệ thống đã tính.</summary>
+    private static string OpenNote(string? note, CustomerPlanDto p)
+    {
+        var b = p.Breakdown;
+        var lines = new List<string>();
+        if (!string.IsNullOrWhiteSpace(note)) lines.Add(note.Trim());
+        lines.Add($"Tiêu chuẩn: khách sạn {p.HotelStars} sao, {CustomerPlanRates.GuestsPerRoom} khách/phòng; {b.MealCount} bữa chính ~{TourReviewService.Vnd(b.MealPerPerson)}/người; {b.Vehicle}.");
+        lines.Add($"Giá tham khảo hệ thống tính: {TourReviewService.Vnd(b.Total)}/khách (chỗ ở {TourReviewService.Vnd(b.Hotel)} + ăn {TourReviewService.Vnd(b.Meals)} + vé {TourReviewService.Vnd(b.Tickets)} + xe {TourReviewService.Vnd(b.Transport)} + bảo hiểm {TourReviewService.Vnd(b.Insurance)} + tổ chức {TourReviewService.Vnd(b.Organization)}).");
+        var text = string.Join("\n", lines);
+        return text.Length > 10000 ? text[..10000] : text;
     }
 
     public async Task<OpenRequestOffersDto> Offers(string actor, int id, CancellationToken ct)
@@ -223,7 +281,7 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
         offer.QuotedAt = DateTime.UtcNow; offer.UpdatedAt = DateTime.UtcNow;
         var agencyName = await db.Users.Where(u => u.Id == actor).Select(u => u.BusinessProfile != null ? u.BusinessProfile.BusinessName : u.Name).SingleAsync(ct);
         db.WorkflowNotifications.Add(new WorkflowNotification { UserId = request.CustomerId!, RequestId = id,
-            Message = $"{agencyName} {(first ? "đã gửi" : "đã cập nhật")} báo giá sơ bộ {offer.PricePerGuest:N0}đ/khách cho yêu cầu #{id}." });
+            Message = $"{agencyName} {(first ? "đã gửi" : "đã cập nhật")} báo giá sơ bộ {TourReviewService.Vnd(offer.PricePerGuest ?? 0)}/khách cho yêu cầu #{id}." });
         await db.SaveChangesAsync(ct);
         return ToAgency(request, offer, actor, true);
     }

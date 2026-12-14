@@ -6,8 +6,7 @@ import { askAgencyAssistant, askGuestAssistant, type AiTourCard } from "@/app/se
 import type { TourConfiguration } from "@/app/services/wf02Tours";
 import { aiAttractionOption, aiHotelOptions, aiMealOptions, openAiDraftEditor, previewAiTour, reviewAiDraft, saveAiTour, withAiSuggestedPrices, type AiHotelOption, type AiMealOption, type AiTourDraftRequest } from "@/app/services/aiTourDraft";
 import { AiTourDesignForm, AiTourDraftCard } from "./AiTourDesigner";
-import { OpenRequestSendForm, type OpenRequestSendValues } from "./OpenRequestSendForm";
-import { customerAiPlan, sendOpenRequest } from "@/app/services/openRequests";
+import { useCustomerPlanner, type PlannerTurn } from "./useCustomerPlanner";
 import { mealChangeTarget, mealTypeReply, replaceDraftMeal, selectedMealOption, type MealTarget } from "@/app/lib/aiDraftMealEdit";
 import { attractionChangeTarget, replaceAttractionReference, replaceDraftAttraction, type AttractionChange } from "@/app/lib/aiDraftAttractionEdit";
 import type { TourCostEstimate } from "@/app/lib/tourReview";
@@ -22,24 +21,23 @@ interface Turn {
   /** Lượt thuộc phần soạn tour: chỉ hiển thị, không gửi vào chatbot. */
   local?: boolean;
   /** UC-038 (chỉ Agency): ô nhập thông tin tour, hoặc khung tour AI vừa soạn. Không gửi vào chatbot. */
-  design?: { kind: "form"; initial?: AiTourDraftRequest }
-    | { kind: "draft"; request: AiTourDraftRequest; draft: TourConfiguration; estimate?: TourCostEstimate; savedTourId?: number; sentRequestId?: number }
-    /** Khách: form xác nhận gửi phương án (turn nguồn ở sourceId) thành yêu cầu mở. */
-    | { kind: "send"; sourceId: number };
-  /** Khách đã gửi yêu cầu mở: nút xem yêu cầu. */
-  openRequestId?: number;
+  design?: { kind: "form"; initial?: AiTourDraftRequest } | { kind: "draft"; request: AiTourDraftRequest; draft: TourConfiguration; estimate?: TourCostEstimate; savedTourId?: number };
   hotelOptions?: AiHotelOption[];
   mealOptions?: AiMealOption[];
   mealChoiceDay?: number;
   targetMeal?: MealTarget;
   targetDraftId?: number;
+  /** Khách: phương án AI lên cho đoàn, nút trả lời nhanh, yêu cầu mở đã gửi. */
+  plan?: PlannerTurn["plan"];
+  chips?: string[];
+  openRequestId?: number;
 }
 
 const WELCOME =
   "Xin chào! Mình là Trợ lý TripOps. Mình có thể gợi ý tour theo điểm đến, ngân sách, số người và giải thích cách đặt tour, thanh toán, chính sách hủy.";
 
 const CUSTOMER_WELCOME =
-  "Xin chào! Mình có thể gợi ý tour có sẵn, giải thích đặt tour, thanh toán, chính sách hủy. Đi theo đoàn mà chưa thấy tour hợp? Bấm \"Lên phương án tour cho đoàn\": mình lên lịch trình kèm giá tham khảo, bạn ưng thì gửi cho các công ty lữ hành báo giá.";
+  "Xin chào! Mình gợi ý tour có sẵn theo điểm đến, ngân sách, số người. Nếu chưa có tour hợp ý, mình sẽ lên phương án riêng cho đoàn kèm giá trọn gói vừa ngân sách, bạn ưng thì gửi cho các công ty lữ hành báo giá.";
 
 const SUGGESTIONS = [
   "Tour Đà Lạt 3 ngày dưới 5 triệu",
@@ -49,10 +47,6 @@ const SUGGESTIONS = [
 ];
 
 const DESIGN_TOUR = "Lên thiết kế tour";
-const PLAN_TOUR = "Lên phương án tour cho đoàn";
-const CUSTOMER_SUGGESTIONS = [PLAN_TOUR, ...SUGGESTIONS.slice(0, 3)];
-/** Khách gõ "lên lịch trình", "thiết kế tour"...: mở form để AI lên phương án. */
-const PLAN_INTENT = /(thiết kế|tạo|soạn|lên)\s+(1\s+|một\s+)?(khung\s+|phương án\s+|lịch trình\s*)?(tour|lịch trình|phương án)/i;
 const AGENCY_WELCOME =
   "Xin chào! Mình có thể giúp bạn lên tour, chọn dịch vụ, rà tour và ước tính giá (gõ mã tour hoặc “kiểm tra tour này”), tra cứu booking và giải đáp chính sách.";
 const AGENCY_SUGGESTIONS = [DESIGN_TOUR, "Kiểm tra & tính giá tạm một tour của tôi", "Booking nào sắp khởi hành trong 7 ngày tới?", "Booking nào còn chưa thanh toán đủ?"];
@@ -147,6 +141,11 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
   const request = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const planner = useCustomerPlanner<Turn>({
+    enabled: isCustomer, turns, setTurns, nextId: () => ++sequence.current,
+    setBusy: (busy, designing = false) => { setSending(busy); setDesigning(designing); },
+    setError,
+  });
 
   const reset = () => {
     request.current?.abort();
@@ -159,6 +158,7 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
     setSavingTurn(null);
     retry.current = null;
     contextTourIds.current = [];
+    planner.reset();
   };
 
   // Đổi tài khoản (đăng nhập/đăng xuất) thì bắt đầu cuộc trò chuyện mới.
@@ -216,20 +216,6 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
     // Soạn lịch trình nhiều ngày lâu hơn trả lời chat; backend tự thử lại khi AI quá tải.
     const timer = setTimeout(() => controller.abort(), 240000);
     try {
-      if (isCustomer) {
-        // Khách: AI lên phương án, giá tham khảo do máy chủ tính từ giá dịch vụ trên TripOps.
-        const planned = await customerAiPlan(input, controller.signal);
-        if (request.current !== controller) return;
-        retry.current = null;
-        setTurns((old) => [...old, {
-          id: ++sequence.current,
-          role: "assistant",
-          content: "Mình đã lên phương án và tính giá tham khảo. Nếu ưng, bấm \"Gửi phương án này cho các công ty lữ hành\" để các công ty báo giá; chưa ưng thì bấm Tạo lại hoặc sửa mô tả.",
-          design: { kind: "draft", request: input, draft: planned.plan, estimate: planned.estimate },
-          local: true,
-        }]);
-        return;
-      }
       const result = await previewAiTour(input, controller.signal);
       if (request.current !== controller) return;
       const estimate = (await reviewAiDraft(result, input.groupSize, controller.signal)).estimate;
@@ -269,46 +255,6 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
         setSending(false);
         setDesigning(false);
       }
-    }
-  };
-
-  /** Khách bấm "Gửi phương án này…": hiện form xác nhận ngày đi, liên hệ, ngân sách. */
-  const showSendForm = (turn: Turn) => {
-    if (turn.design?.kind !== "draft" || turn.design.sentRequestId) return;
-    if (turns.some((t) => t.design?.kind === "send" && t.design.sourceId === turn.id)) return;
-    setError("");
-    setTurns((old) => [...old, {
-      id: ++sequence.current, role: "assistant", local: true,
-      content: "Bạn cho mình thêm vài thông tin để gửi cho các công ty lữ hành nhé:",
-      design: { kind: "send", sourceId: turn.id },
-    }]);
-  };
-
-  const submitOpenRequest = async (formTurn: Turn, values: OpenRequestSendValues) => {
-    if (formTurn.design?.kind !== "send" || sending) return;
-    const source = turns.find((t) => t.id === (formTurn.design as { sourceId: number }).sourceId);
-    if (source?.design?.kind !== "draft") return;
-    const { draft: plan, request: brief } = source.design;
-    setSending(true);
-    setError("");
-    retry.current = () => void submitOpenRequest(formTurn, values);
-    try {
-      const created = await sendOpenRequest({
-        ...values,
-        numberOfPeople: brief.groupSize || plan.maxGuests || 1,
-        plan,
-        additionalInfo: [brief.style, values.note].filter(Boolean).join("\n") || null,
-      });
-      retry.current = null;
-      setTurns((old) => [
-        ...old.filter((t) => t.id !== formTurn.id).map((t) => (t.id === source.id && t.design?.kind === "draft" ? { ...t, design: { ...t.design, sentRequestId: created.id } } : t)),
-        { id: ++sequence.current, role: "assistant", local: true, openRequestId: created.id,
-          content: `Đã gửi yêu cầu #${created.id} cho các công ty lữ hành. Trong 3 ngày, các công ty sẽ nhắn bạn và gửi báo giá; bạn so sánh rồi bấm "Chọn công ty này" ở mục Yêu cầu thiết kế tour.` },
-      ]);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setSending(false);
     }
   };
 
@@ -582,7 +528,8 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
     }
     if (isAgency && existingDraft && HOTEL_CHANGE_INTENT.test(question)) return void suggestHotels(question, existingDraft);
     if (isAgency && (question === DESIGN_TOUR || DESIGN_INTENT.test(question))) return showDesignForm(question);
-    if (isCustomer && (question === PLAN_TOUR || PLAN_INTENT.test(question))) return showDesignForm(question);
+    // Khách: chê tour có sẵn, sửa phương án, trả lời câu hỏi dở của trợ lý → lên phương án, không gửi chatbot.
+    if (planner.intercept(question)) { setDraft(""); return; }
     retry.current = () => void send(question);
     const history = [...turns, { id: ++sequence.current, role: "user" as const, content: question }];
     setTurns(history);
@@ -607,6 +554,7 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
       // Giữ ID danh sách tour gợi ý gần nhất (máy chủ đã kiểm tra lại) cho câu hỏi tiếp theo.
       if (!isAgency) contextTourIds.current = nextTourContext(contextTourIds.current, answer);
       setTurns((old) => [...old, { id: ++sequence.current, role: "assistant", content: answer.reply, tours: answer.tours, offline: !answer.aiConfigured }]);
+      if (isCustomer) setTimeout(() => planner.afterAnswer(question, answer.reply, answer.tours), 0);
     } catch (e) {
       if (request.current !== controller) return;
       // Bỏ câu hỏi vừa gửi khỏi lịch sử để "Thử lại" không bị lặp.
@@ -659,7 +607,7 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
         </div>
         {turns.length === 0 && (
           <div className="ai-suggestions" aria-label="Câu hỏi gợi ý">
-            {(isAgency ? AGENCY_SUGGESTIONS : isCustomer ? CUSTOMER_SUGGESTIONS : SUGGESTIONS).map((s) => (
+            {(isAgency ? AGENCY_SUGGESTIONS : SUGGESTIONS).map((s) => (
               <button key={s} type="button" onClick={() => void send(s)} disabled={sending}>{s}</button>
             ))}
           </div>
@@ -710,6 +658,7 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
                 }}>Bữa tối ngày {turn.mealChoiceDay}</button>
               </div>
             )}
+            {isCustomer && planner.render(turn, sending, (text) => void send(text), () => { if (window.matchMedia("(max-width: 640px)").matches) onClose(); })}
             {turn.design?.kind === "form" && (
               <AiTourDesignForm initial={turn.design.initial} disabled={sending} onSubmit={(r) => void designTour(r, turn.id)} />
             )}
@@ -721,33 +670,16 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
                 saving={savingTurn === turn.id}
                 savedTourId={turn.design.savedTourId}
                 estimate={turn.design.estimate}
-                onOpen={() => (isCustomer ? showSendForm(turn) : void openDraft(turn))}
+                onOpen={() => void openDraft(turn)}
                 onRegenerate={() => { if (turn.design?.kind === "draft") void designTour(turn.design.request); }}
-                audience={isCustomer ? "customer" : "agency"}
-                sent={Boolean(turn.design.sentRequestId)}
               />
-            )}
-            {turn.design?.kind === "send" && (
-              <OpenRequestSendForm
-                disabled={sending}
-                initial={{ contactName: user?.name, contactEmail: user?.email, contactPhone: user?.phone }}
-                onSubmit={(values) => void submitOpenRequest(turn, values)}
-              />
-            )}
-            {turn.openRequestId && (
-              <div className="ai-suggestions">
-                <button type="button" onClick={() => {
-                  window.location.hash = `#/my-requests?requestId=${turn.openRequestId}`;
-                  if (window.matchMedia("(max-width: 640px)").matches) onClose();
-                }}>Xem yêu cầu #{turn.openRequestId}</button>
-              </div>
             )}
           </div>
         ))}
         {sending && (
           <div className="ai-turn assistant">
             {designing ? (
-              <p className="ai-bubble ai-progress">Đang soạn lịch trình và chọn chỗ ở, ăn uống cho đoàn. Việc này mất khoảng 30–60 giây…</p>
+              <p className="ai-bubble ai-progress">{isCustomer ? "Đang lên lịch trình và tính giá trọn gói cho đoàn. Việc này mất khoảng 30–60 giây…" : "Đang soạn lịch trình và chọn chỗ ở, ăn uống cho đoàn. Việc này mất khoảng 30–60 giây…"}</p>
             ) : (
               <p className="ai-bubble ai-typing" aria-label="Trợ lý đang trả lời"><span /><span /><span /></p>
             )}

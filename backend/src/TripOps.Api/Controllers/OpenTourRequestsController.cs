@@ -15,9 +15,20 @@ public sealed class CustomerOpenRequestsController(OpenTourRequestService open) 
 
     [HttpPost("ai-plan")]
     [EnableRateLimiting("ai-chat")]
-    [EndpointSummary("Let AI draft a tour plan for the customer with a system-computed reference price (not saved)")]
-    [ProducesResponseType<CustomerTourPlanDto>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Plan(AiDraftRequest request, CancellationToken ct) => Ok(await open.Plan(Actor, request, ct));
+    [EndpointSummary("Let AI draft attractions and a day plan within the customer's budget; the system prices it as a full package (not saved)")]
+    [ProducesResponseType<CustomerPlanDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Plan(CustomerPlanRequest request, CancellationToken ct) => Ok(await open.Plan(Actor, request, ct));
+
+    [HttpPost("ai-plan/price")]
+    [EndpointSummary("Re-price an edited plan (attractions changed, hotel class changed)")]
+    [ProducesResponseType<CustomerPlanDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Price(CustomerPlanPriceRequest request, CancellationToken ct) => Ok(await open.Price(Actor, request, ct));
+
+    [HttpPost("ai-plan/attraction")]
+    [EnableRateLimiting("ai-chat")]
+    [EndpointSummary("Estimate the ticket of an attraction the customer wants instead")]
+    [ProducesResponseType<ActivityInput>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Attraction(AiAttractionOptionRequest request, CancellationToken ct) => Ok(await open.Attraction(Actor, request, ct));
 
     [HttpPost]
     [EndpointSummary("Send the AI plan as an open request that every approved Agency can quote for 3 days")]

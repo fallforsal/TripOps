@@ -3,29 +3,38 @@ namespace TripOps.Service.Tours;
 public sealed partial class TourService
 {
     /// <summary>
-    /// Khách lên phương án tour với AI: cùng bước soạn khung + chọn chỗ ở, ăn uống như Agency,
-    /// nhưng chỉ dùng dịch vụ đã duyệt trên TripOps (không có danh bạ riêng). Chỉ xem trước, không lưu.
+    /// Khách lên phương án tour với AI: khung lịch trình và điểm tham quan. Chỉ xem trước, không lưu.
     /// </summary>
     public async Task<TourConfiguration> CustomerAiPreview(string actor, AiDraftRequest request, CancellationToken ct)
     {
-        if ((await accounts.Current(actor, ct)).Role != TripOps.Data.Enums.UserRole.Customer)
-            throw new TourException(403, "Cần tài khoản khách hàng.");
+        await RequireCustomer(actor, ct);
         ValidateObject(request);
         Require(request.DurationDays <= Ai.OpenAiItineraryDraftGenerator.MaxDays,
             $"AI chỉ lên phương án tối đa {Ai.OpenAiItineraryDraftGenerator.MaxDays} ngày.");
         Require(IsKnownDestination(request.Destination),
             $"Không nhận ra điểm đến \"{request.Destination.Trim()}\". Vui lòng nhập tên tỉnh/thành hoặc địa danh du lịch ở Việt Nam, ví dụ: Đà Lạt, Hội An, Phú Quốc.");
+        // Chỉ soạn khung lịch trình + điểm tham quan; khách sạn, ăn uống chỉ ghi tiêu chuẩn (không chọn nơi cụ thể).
         var outline = await generator.Generate(request, ct);
         if (request.GroupSize is { } size) outline = outline with { MaxGuests = size };
-        outline = outline with { MinGuests = outline.MinGuests is > 0 ? outline.MinGuests : 1 };
-        // Khách không có danh bạ nhà cung cấp: actor rỗng để chỉ lấy dịch vụ trên sàn.
-        var candidates = await AiServiceCandidates("", outline, request.GroupSize, ct);
-        var plan = AiServicePlan.Empty;
-        try { plan = await generator.PlanServices(outline, request, candidates, ct); }
-        catch (TourException) { }
-        var config = ApplyServicePlan(outline, plan, candidates) with { CoHosts = null, AgencyPricing = null };
-        await Validate(config, false, ct, null);
-        return config;
+        return CustomerPlanPricing.AttractionsOnly(outline with { MinGuests = outline.MinGuests is > 0 ? outline.MinGuests : 1 });
+    }
+
+    /// <summary>Khách sạn, nhà hàng trên TripOps quanh điểm đến (chỉ để tính giá trung bình, không gửi tên cho khách).</summary>
+    public Task<IReadOnlyList<AiServiceCandidate>> PlanRateSources(TourConfiguration plan, int guests, CancellationToken ct) =>
+        AiServiceCandidates("", plan, guests, ct);
+
+    /// <summary>Khách đổi điểm tham quan: AI ước tính giá vé của điểm mới.</summary>
+    public async Task<ActivityInput> CustomerAttraction(string actor, AiAttractionOptionRequest request, CancellationToken ct)
+    {
+        await RequireCustomer(actor, ct);
+        ValidateObject(request);
+        return await generator.SuggestAttraction(request, ct);
+    }
+
+    private async Task RequireCustomer(string actor, CancellationToken ct)
+    {
+        if ((await accounts.Current(actor, ct)).Role != TripOps.Data.Enums.UserRole.Customer)
+            throw new TourException(403, "Cần tài khoản khách hàng.");
     }
 
     /// <summary>Gắn giá tham khảo (do hệ thống tính) vào phương án: người lớn, trẻ em giảm 20%, em bé miễn phí.</summary>

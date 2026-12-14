@@ -2,9 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace TripOps.Service.Tours;
 
-/// <summary>Phương án AI lên cho khách, kèm giá tham khảo do hệ thống tính.</summary>
-public sealed record CustomerTourPlanDto(TourConfiguration Plan, TourCostEstimate Estimate, decimal? ReferencePricePerGuest);
-
 public sealed record CreateOpenRequestInput(
     [Required, StringLength(150)] string ContactName,
     [Required, EmailAddress, StringLength(191)] string ContactEmail,
@@ -16,7 +13,8 @@ public sealed record CreateOpenRequestInput(
     [StringLength(10000)] string? AdditionalInfo = null,
     [StringLength(255)] string? BusinessName = null,
     [StringLength(30)] string? DepartureProvinceCode = null,
-    [StringLength(50)] string? HotelStars = null);
+    [StringLength(50)] string? HotelStars = null,
+    [Range(typeof(decimal), "50000", "5000000", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] decimal? MealPerPerson = null);
 
 /// <summary>
 /// Yêu cầu mở nhìn từ phía Agency. Không có email/số điện thoại của khách cho tới khi khách chọn Agency này.

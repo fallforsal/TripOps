@@ -1,7 +1,6 @@
 import { http } from "@/app/lib/http";
-import type { TourCostEstimate } from "@/app/lib/tourReview";
 import type { TourConfiguration } from "@/app/services/wf02Tours";
-import type { AiTourDraftRequest } from "@/app/services/aiTourDraft";
+import type { AiAttractionOption } from "@/app/services/aiTourDraft";
 
 /**
  * Yêu cầu mở: khách lên phương án với AI rồi gửi cho mọi công ty lữ hành.
@@ -9,11 +8,33 @@ import type { AiTourDraftRequest } from "@/app/services/aiTourDraft";
  */
 export const OPEN_REQUEST_DAYS = 3;
 
-export interface CustomerTourPlan {
+/** Khách nhờ AI lên phương án: ngân sách mỗi khách bắt buộc, phương án phải vừa ngân sách. */
+export interface CustomerPlanRequest {
+  destination: string;
+  durationDays: number;
+  groupSize: number;
+  budgetPerPerson: number;
+  style?: string | null;
+  hotelStars?: number;
+  /** Khách đã nói rõ số ngày: giữ nguyên, không tự rút ngày cho vừa ngân sách. */
+  keepDays?: boolean;
+}
+
+/** Giá trọn gói mỗi khách, chia theo khoản (cộng lại đúng bằng total). */
+export interface PlanBreakdown {
+  hotel: number; meals: number; tickets: number; transport: number; insurance: number; organization: number; total: number;
+  vehicle: string; roomPerNight: number; mealPerPerson: number; mealCount: number; nights: number;
+}
+
+/** Phương án khách thấy: chỉ điểm tham quan + lịch từng ngày; khách sạn, ăn uống chỉ ghi tiêu chuẩn. */
+export interface CustomerPlan {
   plan: TourConfiguration;
-  estimate: TourCostEstimate;
-  /** Giá tham khảo/khách do hệ thống tính từ giá dịch vụ trên TripOps (null khi chưa đủ dữ liệu). */
-  referencePricePerGuest: number | null;
+  groupSize: number;
+  budgetPerPerson: number;
+  hotelStars: number;
+  breakdown: PlanBreakdown;
+  withinBudget: boolean;
+  adjustments: string[];
 }
 
 export interface OpenRequestInput {
@@ -28,6 +49,8 @@ export interface OpenRequestInput {
   businessName?: string | null;
   departureProvinceCode?: string | null;
   hotelStars?: string | null;
+  /** Mức ăn khách đang xem (đã hạ cho vừa ngân sách nếu cần). */
+  mealPerPerson?: number | null;
 }
 
 export type OpenRequestState = "new" | "talking" | "quoted" | "selected" | "lost" | "expired" | "cancelled";
@@ -81,8 +104,14 @@ export interface OpenRequestOffers {
 }
 
 // ------------------------------------------------------------ khách
-export const customerAiPlan = (request: AiTourDraftRequest, signal?: AbortSignal) =>
-  http<CustomerTourPlan>("/tour-design-requests/open/ai-plan", { method: "POST", body: JSON.stringify(request), signal });
+export const customerAiPlan = (request: CustomerPlanRequest, signal?: AbortSignal) =>
+  http<CustomerPlan>("/tour-design-requests/open/ai-plan", { method: "POST", body: JSON.stringify(request), signal });
+
+export const priceCustomerPlan = (plan: TourConfiguration, groupSize: number, budgetPerPerson: number, hotelStars: number, mealPerPerson?: number, signal?: AbortSignal) =>
+  http<CustomerPlan>("/tour-design-requests/open/ai-plan/price", { method: "POST", body: JSON.stringify({ plan, groupSize, budgetPerPerson, hotelStars, mealPerPerson }), signal });
+
+export const customerAttraction = (name: string, destination: string, signal?: AbortSignal) =>
+  http<AiAttractionOption>("/tour-design-requests/open/ai-plan/attraction", { method: "POST", body: JSON.stringify({ name, destination }), signal });
 
 export const sendOpenRequest = (input: OpenRequestInput) =>
   http<{ id: number; status: string }>("/tour-design-requests/open", { method: "POST", body: JSON.stringify(input) });
