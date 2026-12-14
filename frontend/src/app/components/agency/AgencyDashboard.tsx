@@ -1,5 +1,6 @@
 import { countPendingCoHostInvites } from "@/app/lib/designAlliance";
 import { AgencyDesignWorkspace } from "./AgencyDesignWorkspace";
+import { useOpenRequestBadge } from "./AgencyOpenRequests";
 import { useEffect, useState } from "react";
 import {
   Tour,
@@ -162,9 +163,11 @@ export function AgencyDashboard({
       r.targetCompanyId === company.id ||
       r.coHosts?.some((ch) => ch.companyId === company.id)
   );
+  // Yêu cầu mở mới (chưa xem) cũng tính vào chấm đỏ của menu Thiết kế tour.
+  const newOpenRequests = useOpenRequestBadge(company.status === "approved");
   const pendingCustomRequestsCount = companyCustomRequests.filter(
     (r) => r.status === "pending" && r.targetCompanyId === company.id,
-  ).length;
+  ).length + newOpenRequests;
 
   // Đơn đặt tour đang chờ Agency duyệt (cùng cách đếm với tab "Chờ duyệt" ở trang Đặt tour & Khách).
   const pendingBookingsCount = companyBookings.filter((b) => b.status === "pending").length;

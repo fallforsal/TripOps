@@ -45,6 +45,7 @@ public sealed partial class TourService
     public async Task<DesignCoHostDto[]> CoHosts(int id,CancellationToken ct,int? number=null,bool includeHistory=false)
     {
         var request=await db.TourDesignRequests.AsNoTracking().SingleAsync(r=>r.Id==id,ct);
+        if(request.AgencyId is null) return []; // Yêu cầu mở chưa chọn công ty: chưa có chủ trì.
         var version=await VersionRow(id,number,ct);
         var rows=version==null ? [] : await db.TourVersionAgencies.AsNoTracking().Where(a=>a.TourVersionId==version.Id).ToListAsync(ct);
         var global=await db.TourDesignRequestAgencies.AsNoTracking().Where(a=>a.TourDesignRequestId==id).ToListAsync(ct);

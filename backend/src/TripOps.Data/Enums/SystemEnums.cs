@@ -82,7 +82,9 @@ public enum CustomRequestStatus
     Cancelled,
     Rejected,
     Booked,
-    Closed
+    Closed,
+    /// <summary>Yêu cầu mở: mọi Agency xem và báo giá, khách chọn một công ty trong 3 ngày.</summary>
+    Open
 }
 
 public enum BookingStatus

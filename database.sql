@@ -5407,3 +5407,55 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261214085606_AddTourRequestOffers'
+)
+BEGIN
+    CREATE TABLE [tour_request_offers] (
+        [id] int NOT NULL IDENTITY,
+        [tour_design_request_id] int NOT NULL,
+        [agency_id] nvarchar(36) NOT NULL,
+        [price_per_guest] decimal(12,2) NULL,
+        [note] nvarchar(2000) NULL,
+        [quoted_at] datetime2 NULL,
+        [status] varchar(20) NOT NULL DEFAULT 'active',
+        [created_at] datetime2 NOT NULL,
+        [updated_at] datetime2 NOT NULL,
+        CONSTRAINT [PK_tour_request_offers] PRIMARY KEY ([id]),
+        CONSTRAINT [CK_tour_request_offers_status] CHECK ([status] IN ('active', 'selected', 'declined', 'expired', 'cancelled')),
+        CONSTRAINT [FK_tour_request_offers_tour_design_requests_tour_design_request_id] FOREIGN KEY ([tour_design_request_id]) REFERENCES [tour_design_requests] ([id]) ON DELETE CASCADE,
+        CONSTRAINT [FK_tour_request_offers_users_agency_id] FOREIGN KEY ([agency_id]) REFERENCES [users] ([id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261214085606_AddTourRequestOffers'
+)
+BEGIN
+    CREATE INDEX [IX_tour_request_offers_agency_id_status] ON [tour_request_offers] ([agency_id], [status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261214085606_AddTourRequestOffers'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_tour_request_offers_tour_design_request_id_agency_id] ON [tour_request_offers] ([tour_design_request_id], [agency_id]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261214085606_AddTourRequestOffers'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261214085606_AddTourRequestOffers', N'10.0.10');
+END;
+
+COMMIT;
+GO
+
+

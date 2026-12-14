@@ -8,7 +8,7 @@ using TripOps.Service.Accounts;
 
 namespace TripOps.Service.Tours;
 
-public sealed partial class DesignRequestService(TripOpsDbContext db, AccountService accounts, TourService tours, CloudinaryStorage storage, AgencyDiscoveryService discovery)
+public sealed partial class DesignRequestService(TripOpsDbContext db, AccountService accounts, TourService tours, CloudinaryStorage storage, AgencyDiscoveryService discovery, OpenTourRequestService openRequests)
 {
     private static void Require(bool ok, string message) { if (!ok) throw new TourException(422, message); }
     private async Task Customer(string actor, CancellationToken ct)
@@ -74,6 +74,7 @@ public sealed partial class DesignRequestService(TripOpsDbContext db, AccountSer
     public async Task<IReadOnlyList<DesignRequestDto>> List(string actor, bool agencyView, CancellationToken ct)
     {
         if (agencyView) await tours.Agency(actor, ct); else await Customer(actor, ct);
+        await openRequests.ExpireDue(ct);
         var requests = await db.TourDesignRequests.AsNoTracking()
             .Where(r => agencyView ? r.AgencyId == actor || db.TourDesignRequestAgencies.Any(a => a.TourDesignRequestId == r.Id && a.AgencyId == actor && !a.IsHost) : r.CustomerId == actor)
             .OrderByDescending(r => r.CreatedAt).Take(200).ToListAsync(ct);
@@ -124,6 +125,14 @@ public sealed partial class DesignRequestService(TripOpsDbContext db, AccountSer
         await Customer(actor, ct);
         var request = await db.TourDesignRequests.SingleOrDefaultAsync(r => r.Id == id && r.CustomerId == actor, ct)
             ?? throw new TourException(404, "Yêu cầu không tồn tại.");
+        if (request.Status == CustomRequestStatus.Open)
+        {
+            // Yêu cầu mở chưa có Agency phụ trách: hủy và báo các Agency đang trao đổi.
+            request.Status = CustomRequestStatus.Cancelled; request.UpdatedAt = DateTime.UtcNow;
+            await openRequests.CancelOffers(id, ct);
+            await db.SaveChangesAsync(ct);
+            return Map(request, null, null);
+        }
         Require(request.Status is CustomRequestStatus.Pending or CustomRequestStatus.InProgress, "Yêu cầu không thể hủy lúc này.");
         Require(!await db.Tours.AnyAsync(t => t.DesignRequestId == id && t.Status != TourStatus.Deleted, ct),
             "Agency đã bắt đầu thiết kế tour; hãy liên hệ agency.");
@@ -132,6 +141,7 @@ public sealed partial class DesignRequestService(TripOpsDbContext db, AccountSer
         var agency = await db.Users.Include(u => u.BusinessProfile).SingleAsync(u => u.Id == request.AgencyId, ct);
         return Map(request, agency, null);
     }
+    internal static DesignRequestDto MapPublic(TourDesignRequest r, User? agency, Tour? tour) => Map(r, agency, tour);
     public async Task<DesignRequestDto> Act(string actor, int id, DesignRequestAction action, CancellationToken ct)
     {
         await tours.Agency(actor, ct);
@@ -167,6 +177,7 @@ public sealed partial class DesignRequestService(TripOpsDbContext db, AccountSer
     private static DesignRequestDto Map(TourDesignRequest r, User? agency, Tour? tour)
     {
         var status = r.Status switch {
+            CustomRequestStatus.Open => "open",
             CustomRequestStatus.Closed => "closed",
             CustomRequestStatus.Booked => "booked",
             CustomRequestStatus.Cancelled => "cancelled",
@@ -180,12 +191,13 @@ public sealed partial class DesignRequestService(TripOpsDbContext db, AccountSer
             && System.Text.Json.JsonDocument.Parse(tour.ConfigurationData).RootElement.TryGetProperty("shareAllVersions", out var sa)
             && sa.ValueKind == System.Text.Json.JsonValueKind.True;
         return new DesignRequestDto(r.Id, r.CustomerId ?? "", r.AgencyId ?? "",
-            agency?.BusinessProfile?.BusinessName ?? agency?.Name ?? "Agency",
+            agency?.BusinessProfile?.BusinessName ?? agency?.Name ?? (r.AgencyId is null ? "Chưa chọn công ty" : "Agency"),
             r.ContactName, r.ContactEmail, r.ContactPhone, r.Destination,
             r.StartDate, r.EndDate, r.NumberOfGuests ?? 0, r.BudgetPerPerson,
             r.HotelRatingRequirement, r.SpecialRequirements, r.BusinessName, status, TourService.SpecifyUtc(r.CreatedAt ?? DateTime.UnixEpoch),
             tour?.Id, tour?.Version, null, r.RejectionReason, TourService.SpecifyUtc(r.RespondedAt), tour?.SharedVersion, ShareAllVersions: shareAll,
             DepartureProvinceCode: r.DepartureProvinceCode,
-            DepartureProvinceName: VietnamProvinceCatalog.Find(r.DepartureProvinceCode)?.Name);
+            DepartureProvinceName: VietnamProvinceCatalog.Find(r.DepartureProvinceCode)?.Name,
+            OpenUntil: r.Status == CustomRequestStatus.Open ? OpenTourRequestService.ExpiresAt(r) : null);
     }
 }

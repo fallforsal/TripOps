@@ -27,6 +27,9 @@ export function notificationDestination(
     message.includes("incident report") || message.includes("báo cáo sự cố");
   if (notice.requestId != null && Number.isSafeInteger(notice.requestId) && notice.requestId > 0) {
     const id = notice.requestId;
+    // Yêu cầu mở (mọi Agency báo giá): mở tab "Yêu cầu mở" thay vì danh sách yêu cầu của riêng Agency.
+    if (role === "agency" && message.includes("yêu cầu mở"))
+      return { section: "custom-requests", href: `#/agency/custom-requests?tab=open&requestId=${id}`, requestId: id };
     if (role === "agency")
       return { section: "custom-requests", href: `#/agency/custom-requests?requestId=${id}`, requestId: id };
     if (role === "user")
