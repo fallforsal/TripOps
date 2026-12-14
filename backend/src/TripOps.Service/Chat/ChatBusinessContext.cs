@@ -74,7 +74,10 @@ public sealed partial class ChatService
         await Db.Users.AnyAsync(u => u.Id == userId && u.Role == UserRole.Admin, ct) ||
         await Db.TourDesignRequests.AnyAsync(r => r.Id == id && (r.CustomerId == userId || r.AgencyId == userId), ct) ||
         await Db.TourDesignRequestAgencies.AnyAsync(a => a.TourDesignRequestId == id && a.AgencyId == userId &&
-            (a.Status == "accepted" || a.Status == "pending"), ct);
+            (a.Status == "accepted" || a.Status == "pending"), ct) ||
+        // Yêu cầu mở: Agency đã bấm trao đổi (hoặc được khách chọn) chat được với khách.
+        await Db.TourRequestOffers.AnyAsync(o => o.TourDesignRequestId == id && o.AgencyId == userId &&
+            (o.Status == "active" || o.Status == "selected"), ct);
 
     async Task<ChatContextDto> ResolveContext(string actor, string recipient, ChatContextInput context, CancellationToken ct)
     {
@@ -113,7 +116,8 @@ public sealed partial class ChatService
             if (!await DesignContextAccess(actor, context.Id, ct) || !await DesignContextAccess(recipient, context.Id, ct))
                 throw new AccountException(403, "Người nhận không thuộc yêu cầu thiết kế này.");
             var request = await Db.TourDesignRequests.AsNoTracking().SingleAsync(r => r.Id == context.Id, ct);
-            return new("design-request", request.Id, $"Yêu cầu thiết kế #{request.Id}", Subtitle: request.Destination);
+            var label = request.Status == CustomRequestStatus.Open ? "Yêu cầu mở" : "Yêu cầu thiết kế";
+            return new("design-request", request.Id, $"{label} #{request.Id}", Subtitle: request.Destination);
         }
         if (context.Kind == "service")
         {

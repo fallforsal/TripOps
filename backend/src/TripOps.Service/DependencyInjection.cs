@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<Tours.TourService>();
         services.AddScoped<Tours.AgencyDiscoveryService>();
         services.AddScoped<Tours.DesignRequestService>();
+        services.AddScoped<Tours.OpenTourRequestService>();
         services.AddScoped<Notifications.WorkflowNotificationService>();
         services.AddScoped<Bookings.BookingQuotationService>();
         // Đọc cấu hình lúc dựng service (không đọc sớm) để appsettings/user-secrets/test override đều có hiệu lực.

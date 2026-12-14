@@ -27,6 +27,13 @@ test("Agency design request deep link keeps the requestId", () => {
     "#/agency/custom-requests?requestId=21");
 });
 
+test("Agency open-request notices open the Yêu cầu mở tab", () => {
+  assert.equal(notificationDestination({ message: "Có yêu cầu mở mới: Đà Nẵng, 20 khách.", bookingId: null, requestId: 34 }, "agency")?.href,
+    "#/agency/custom-requests?tab=open&requestId=34");
+  assert.equal(notificationDestination({ message: "Khách đã chọn công ty bạn cho yêu cầu #34 (Đà Nẵng).", bookingId: null, requestId: 34 }, "agency")?.href,
+    "#/agency/custom-requests?requestId=34");
+});
+
 test("A notice without a valid booking id falls back to a safe section", () => {
   assert.equal(notificationDestination({ message: "Thông tin khác", bookingId: 0, requestId: null }, "agency")?.href,
     "#/agency/overview");

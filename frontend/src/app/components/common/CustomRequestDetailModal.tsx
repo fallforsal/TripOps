@@ -56,6 +56,7 @@ const STATUS_CONFIG: Record<
   CustomTourRequest["status"],
   { label: string; bg: string; text: string; border: string; icon: React.ReactNode }
 > = {
+  open: { label: "Đang nhận báo giá", bg: "bg-sky-50", text: "text-[#075985]", border: "border-sky-200", icon: <Clock className="w-3.5 h-3.5" /> },
   booked: { label: "Đã đặt tour", bg: "bg-emerald-50", text: "text-emerald-800", border: "border-emerald-200", icon: <CheckCircle2 className="w-3.5 h-3.5" /> },
   closed: { label: "Đã đóng", bg: "bg-slate-100", text: "text-slate-600", border: "border-slate-200", icon: <XCircle className="w-3.5 h-3.5" /> },
   pending: {

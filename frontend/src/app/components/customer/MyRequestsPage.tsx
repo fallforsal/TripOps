@@ -25,6 +25,8 @@ import { customerDesignRequests, customerRequestPlans } from "@/app/services/cus
 import { Button } from "@/app/components/ui/button";
 import { CustomRequestDetailModal } from "@/app/components/common/CustomRequestDetailModal";
 import { StatusBadge } from "@/app/components/customer/StatusBadge";
+import { CustomerOpenRequest } from "@/app/components/customer/CustomerOpenRequest";
+import { timeLeft } from "@/app/services/openRequests";
 
 interface Props {
   onViewBooking?: (id: string) => void;
@@ -123,6 +125,7 @@ export function MyRequestsPage({
 
   const groups = [
     { id: "all", label: "Tất cả" },
+    { id: "open", label: "Đang nhận báo giá" },
     { id: "pending", label: "Chờ tiếp nhận" },
     { id: "reviewing", label: "Đang thiết kế" },
     { id: "designed", label: "Đang xem phương án" },
@@ -199,6 +202,19 @@ export function MyRequestsPage({
       setBusy(false);
     }
   };
+
+  if (selected?.status === "open") {
+    return (
+      <CustomerOpenRequest
+        request={selected}
+        onBack={() => setSelectedId(null)}
+        onCancel={async (id) => { await onCancelRequest(id); setSelectedId(null); }}
+        onChanged={async () => {
+          try { setRequests(await customerDesignRequests()); } catch { /* lượt tải nền kế tiếp sẽ cập nhật */ }
+        }}
+      />
+    );
+  }
 
   if (selected) {
     const budget = Number(selected.budgetPerPerson);
@@ -575,7 +591,12 @@ export function MyRequestsPage({
                         <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-600">
                           #{request.id}
                         </span>
-                        <span className="text-xs font-medium text-slate-500">{request.targetCompanyName}</span>
+                        <span className="text-xs font-medium text-slate-500">{request.status === "open" ? "Gửi mọi công ty lữ hành" : request.targetCompanyName}</span>
+                        {request.status === "open" && request.openUntil && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                            <Clock className="h-3 w-3" />{timeLeft(request.openUntil)}
+                          </span>
+                        )}
                         <span className="text-xs text-slate-400">· Gửi {date(request.createdAt)}</span>
                       </div>
                       <h2 className="mt-1.5 text-base font-bold text-slate-900">
@@ -609,12 +630,12 @@ export function MyRequestsPage({
                     Chat với Agency
                   </ChatWithButton>
                   <Button
-                    variant={request.status === "designed" ? "default" : "outline"}
-                    className={request.status === "designed" ? "bg-[#075985] text-white hover:bg-[#0369a1]" : ""}
+                    variant={request.status === "designed" || request.status === "open" ? "default" : "outline"}
+                    className={request.status === "designed" || request.status === "open" ? "bg-[#075985] text-white hover:bg-[#0369a1]" : ""}
                     onClick={() => setSelectedId(request.id)}
                   >
                     <Eye className="h-4 w-4" />
-                    {request.status === "designed" ? "Xem & Chọn phương án" : "Xem chi tiết"}
+                    {request.status === "designed" ? "Xem & Chọn phương án" : request.status === "open" ? "Xem báo giá & chọn công ty" : "Xem chi tiết"}
                   </Button>
                 </div>
               </div>

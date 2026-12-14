@@ -3709,6 +3709,66 @@ namespace TripOps.Data.Migrations
                     b.ToTable("tour_provinces", (string)null);
                 });
 
+            modelBuilder.Entity("TripOps.Data.Entities.TourRequestOffer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AgencyId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)")
+                        .HasColumnName("agency_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("note");
+
+                    b.Property<decimal?>("PricePerGuest")
+                        .HasColumnType("decimal(12, 2)")
+                        .HasColumnName("price_per_guest");
+
+                    b.Property<DateTime?>("QuotedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("quoted_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("active")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TourDesignRequestId")
+                        .HasColumnType("int")
+                        .HasColumnName("tour_design_request_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AgencyId", "Status");
+
+                    b.HasIndex("TourDesignRequestId", "AgencyId")
+                        .IsUnique();
+
+                    b.ToTable("tour_request_offers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_tour_request_offers_status", "[status] IN ('active', 'selected', 'declined', 'expired', 'cancelled')");
+                        });
+                });
+
             modelBuilder.Entity("TripOps.Data.Entities.TourTimeline", b =>
                 {
                     b.Property<int>("Id")
@@ -4912,6 +4972,25 @@ namespace TripOps.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Tour");
+                });
+
+            modelBuilder.Entity("TripOps.Data.Entities.TourRequestOffer", b =>
+                {
+                    b.HasOne("TripOps.Data.Entities.User", "Agency")
+                        .WithMany()
+                        .HasForeignKey("AgencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TripOps.Data.Entities.TourDesignRequest", "TourDesignRequest")
+                        .WithMany()
+                        .HasForeignKey("TourDesignRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Agency");
+
+                    b.Navigation("TourDesignRequest");
                 });
 
             modelBuilder.Entity("TripOps.Data.Entities.TourTimeline", b =>

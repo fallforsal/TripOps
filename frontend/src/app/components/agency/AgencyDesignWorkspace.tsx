@@ -1,7 +1,8 @@
-import { useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { CheckCircle2, Clock, Eye, Handshake, PenSquare, XCircle } from "lucide-react";
 import { AgencyCustomRequests } from "./AgencyCustomRequests";
 import { AgencyDesignCoHosting } from "./DesignCollaborationPanel";
+import { AgencyOpenRequests, useOpenRequestBadge } from "./AgencyOpenRequests";
 
 type Props = ComponentProps<typeof AgencyCustomRequests> & {
   mode: "customers" | "partners";
@@ -9,6 +10,14 @@ type Props = ComponentProps<typeof AgencyCustomRequests> & {
 
 export function AgencyDesignWorkspace({ mode, ...props }: Props) {
   const [focused, setFocused] = useState(false);
+  // "Yêu cầu gửi trực tiếp" (khách chọn sẵn công ty) | "Yêu cầu mở" (mọi công ty báo giá, khách chọn).
+  const [tab, setTab] = useState<"direct" | "open">(() => window.location.hash.includes("tab=open") ? "open" : "direct");
+  const openBadge = useOpenRequestBadge(mode === "customers");
+  useEffect(() => {
+    const onHash = () => { if (window.location.hash.includes("tab=open")) setTab("open"); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   const customers = props.requests.filter(request => request.targetCompanyId === props.company.id);
   const partners = props.requests.filter(request => request.targetCompanyId !== props.company.id);
@@ -60,7 +69,23 @@ export function AgencyDesignWorkspace({ mode, ...props }: Props) {
           </header>
         )}
 
-        <AgencyCustomRequests {...props} requests={customers} embedded onDetailChange={setFocused} />
+        {!focused && (
+          <div className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs sm:w-fit" role="tablist" aria-label="Loại yêu cầu">
+            {([["direct", "Yêu cầu gửi trực tiếp", pendingCustomers], ["open", "Yêu cầu mở", openBadge]] as const).map(([id, label, badge]) => (
+              <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${tab === id ? "bg-[#075985] text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+                {label}
+                {badge > 0 && <span className={`min-w-5 rounded-full px-1.5 text-[11px] font-bold leading-5 ${tab === id ? "bg-white text-[#075985]" : "bg-rose-600 text-white"}`}>{badge > 99 ? "99+" : badge}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tab === "open" ? (
+          <AgencyOpenRequests onDetailChange={setFocused} onChosen={() => void props.onUpdateRequest("", {})} />
+        ) : (
+          <AgencyCustomRequests {...props} requests={customers} embedded onDetailChange={setFocused} />
+        )}
       </div>
     );
   }

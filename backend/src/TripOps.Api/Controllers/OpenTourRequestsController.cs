@@ -1,0 +1,75 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using TripOps.Service.Tours;
+
+namespace TripOps.Api.Controllers;
+
+/// <summary>Khách lên phương án với AI rồi gửi thành yêu cầu mở cho mọi Agency; khách chọn một Agency đã báo giá.</summary>
+[ApiController, Route("api/v1/tour-design-requests/open"), Authorize(Roles = "user")]
+[Tags("Custom Tour Requests")]
+public sealed class CustomerOpenRequestsController(OpenTourRequestService open) : ControllerBase
+{
+    private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+
+    [HttpPost("ai-plan")]
+    [EnableRateLimiting("ai-chat")]
+    [EndpointSummary("Let AI draft attractions and a day plan within the customer's budget; the system prices it as a full package (not saved)")]
+    [ProducesResponseType<CustomerPlanDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Plan(CustomerPlanRequest request, CancellationToken ct) => Ok(await open.Plan(Actor, request, ct));
+
+    [HttpPost("ai-plan/price")]
+    [EndpointSummary("Re-price an edited plan (attractions changed, hotel class changed)")]
+    [ProducesResponseType<CustomerPlanDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Price(CustomerPlanPriceRequest request, CancellationToken ct) => Ok(await open.Price(Actor, request, ct));
+
+    [HttpPost("ai-plan/attraction")]
+    [EnableRateLimiting("ai-chat")]
+    [EndpointSummary("Estimate the ticket of an attraction the customer wants instead")]
+    [ProducesResponseType<ActivityInput>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Attraction(AiAttractionOptionRequest request, CancellationToken ct) => Ok(await open.Attraction(Actor, request, ct));
+
+    [HttpPost]
+    [EndpointSummary("Send the AI plan as an open request that every approved Agency can quote for 3 days")]
+    [ProducesResponseType<DesignRequestDto>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> Create(CreateOpenRequestInput input, CancellationToken ct) =>
+        StatusCode(StatusCodes.Status201Created, await open.Create(Actor, input, ct));
+
+    [HttpGet("{id:int}/offers")]
+    [EndpointSummary("List Agencies talking about or quoting the customer's open request")]
+    [ProducesResponseType<OpenRequestOffersDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Offers(int id, CancellationToken ct) => Ok(await open.Offers(Actor, id, ct));
+
+    [HttpPost("{id:int}/choose")]
+    [EndpointSummary("Choose one quoted Agency; the other Agencies are declined automatically")]
+    [ProducesResponseType<DesignRequestDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Choose(int id, ChooseOfferInput input, CancellationToken ct) => Ok(await open.Choose(Actor, id, input, ct));
+}
+
+[ApiController, Route("api/v1/agency/open-requests"), Authorize(Roles = "agency")]
+[Tags("Custom Tour Requests")]
+public sealed class AgencyOpenRequestsController(OpenTourRequestService open) : ControllerBase
+{
+    private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+
+    [HttpGet]
+    [EndpointSummary("List open requests (all Agencies see them) and the ones this Agency joined")]
+    [ProducesResponseType<IReadOnlyList<OpenRequestDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> List(CancellationToken ct) => Ok(await open.AgencyList(Actor, ct));
+
+    [HttpGet("{id:int}")]
+    [EndpointSummary("View an open request with the customer's AI plan (contact hidden until chosen)")]
+    [ProducesResponseType<OpenRequestDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Detail(int id, CancellationToken ct) => Ok(await open.AgencyDetail(Actor, id, ct));
+
+    [HttpPost("{id:int}/join")]
+    [EndpointSummary("Start talking with the customer about an open request")]
+    [ProducesResponseType<OpenRequestDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Join(int id, CancellationToken ct) => Ok(await open.Join(Actor, id, ct));
+
+    [HttpPut("{id:int}/quote")]
+    [EndpointSummary("Send or update the preliminary quote per guest")]
+    [ProducesResponseType<OpenRequestDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Quote(int id, OpenQuoteInput input, CancellationToken ct) => Ok(await open.Quote(Actor, id, input, ct));
+}

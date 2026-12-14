@@ -19,6 +19,7 @@ type RequestDto = {
   status: CustomTourRequest["status"]; createdAt: string;
   designedTourId: number | null; currentVersion: number | null;
   quotedPricePerPerson: number | null;
+  openUntil?: string | null;
 };
 type AgencyChoice = { id: string; name: string; address: string; phone: string; email: string; logoUrl?: string | null; description?: string | null; evidence: AgencyEvidence };
 
@@ -39,6 +40,7 @@ const fromDto = (r: RequestDto): CustomTourRequest => ({
   designedTourId: r.designedTourId == null ? undefined : String(r.designedTourId),
   currentVersion: r.currentVersion || undefined,
   quotedPricePerPerson: r.quotedPricePerPerson || undefined,
+  openUntil: r.openUntil || undefined,
 });
 export const requestAgencies = async (provinceCodes: string[] = [], signal?: AbortSignal): Promise<TourCompany[]> =>
   (await http<AgencyChoice[]>(`/tour-design-requests/agencies${provinceCodes.length ? `?provinceCode=${encodeURIComponent(provinceCodes.join(','))}` : ''}`, { signal })).map((a) => ({

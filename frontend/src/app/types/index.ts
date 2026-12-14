@@ -1022,8 +1022,10 @@ export interface CustomTourRequest {
   targetCompanyId: string;
   targetCompanyName: string;
   // Lifecycle
-  status: "pending" | "reviewing" | "designed" | "quoted" | "accepted" | "rejected" | "cancelled" | "closed" | "booked";
+  status: "open" | "pending" | "reviewing" | "designed" | "quoted" | "accepted" | "rejected" | "cancelled" | "closed" | "booked";
   createdAt: string;
+  /** Yêu cầu mở: hạn khách chọn công ty (3 ngày sau khi gửi). */
+  openUntil?: string;
   // Company response & Designed tour
   companyNote?: string;
   quotedPricePerPerson?: number;

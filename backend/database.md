@@ -684,6 +684,18 @@ Table tour_provinces {
   tour_id int [not null]
 }
 
+Table tour_request_offers {
+  agency_id nvarchar(36) [not null]
+  created_at datetime2 [not null]
+  id int [not null]
+  note nvarchar(2000)
+  price_per_guest decimal(12,2)
+  quoted_at datetime2
+  status varchar(20) [not null]
+  tour_design_request_id int [not null]
+  updated_at datetime2 [not null]
+}
+
 Table tour_restaurants {
   agency_id nvarchar(36)
   agency_supplier_id int
