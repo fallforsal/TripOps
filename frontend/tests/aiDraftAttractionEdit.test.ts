@@ -38,3 +38,16 @@ test("replaces only that attraction and clears its old ticket price", () => {
   assert.equal(updated.name, "Tour Nhà thờ Con Gà - Chợ đêm");
   assert.equal(updated.timelines[1].activities[0].name, "Khởi hành về TP.HCM");
 });
+
+test("replacing with a place already in the itinerary is refused with the day it is on", () => {
+  const withChurch = { ...tour, timelines: [tour.timelines[0], { ...tour.timelines[1], activities: [
+    { name: "Chiêm ngưỡng Nhà thờ Con Gà", estimatedTime: "09:00" }, ...tour.timelines[1].activities] }] } as TourConfiguration;
+  const result = attractionChangeTarget("Thay Ga Đà Lạt bằng Nhà thờ Con Gà.", withChurch);
+  assert.equal(result?.change, undefined);
+  assert.match(result?.error ?? "", /Nhà thờ Con Gà đã có trong lịch trình ngày 2/);
+});
+
+test("trailing punctuation is not kept in the new attraction name, and meals are left to the meal edit", () => {
+  assert.equal(attractionChangeTarget("Thay Ga Đà Lạt bằng Hồ Tuyền Lâm.", tour)?.change?.newName, "Hồ Tuyền Lâm");
+  assert.equal(attractionChangeTarget("Thay bữa tối bằng nhà hàng khác.", tour), null);
+});

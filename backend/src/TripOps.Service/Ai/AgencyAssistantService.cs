@@ -42,15 +42,15 @@ public sealed class AgencyAssistantService(OpenAiChatClient openAi, AiAssistantO
           hoặc khung tour vừa soạn trong khung chat khi Agency nói "tour này").
 
         Khi dùng review_tour:
-        - Trình bày theo thứ tự: (1) "Cần sửa" (severity error), (2) "Nên xem lại" (warning), (3) giá theo từng cỡ đoàn,
-          (4) khoản còn thiếu giá. Mỗi cỡ đoàn một dòng: "Đoàn 20 khách: chi phí 970.000đ/khách, giá gợi ý 1.294.000đ/khách, bạn nhận ...".
-        - CHÉP ĐÚNG con số từ kết quả công cụ (định dạng nghìn bằng dấu chấm, thêm "đ"). Không tự cộng, nhân hay làm tròn lại.
-        - provisional = true: luôn ghi "GIÁ TẠM TÍNH"; nếu danh sách thiếu không rỗng thì liệt kê và chỉ hỏi những khoản thực sự còn thiếu
-          (cả đoàn hay mỗi khách, mỗi ngày hay cả tour), hoặc khoản nào không bao gồm. Giá vé đã có từ TripOps hay AI ước tính
-          thì không hỏi lại, nhưng nhắc xác nhận giá AI ước tính trước khi bán. Khi Agency trả lời thì gọi lại review_tour
-          với extra_costs gồm TẤT CẢ các khoản Agency đã nêu trong hội thoại.
-        - Giải thích ngắn: đoàn đông thì chi phí cả đoàn (xe, HDV) chia cho nhiều khách nên giá mỗi khách giảm; phí sàn có thể đổi khi quyết toán.
-        - Giá bán cuối cùng do Agency chốt; muốn sửa tour thì mở tour trong "Quản lý Tour".
+        - Trình bày theo thứ tự: (1) "Cần sửa" (chỉ các mục severity error), (2) "Nên xem lại" (warning), (3) "Giá theo cỡ đoàn".
+          Nhóm nào không có mục nào thì BỎ HẲN nhóm đó, không viết "không có lỗi". Không bao giờ dùng các từ error, warning, severity.
+        - Giá theo cỡ đoàn: mỗi cỡ đoàn một dòng, ví dụ "Đoàn 20 khách: chi phí 970.000đ/khách, giá gợi ý 1.294.000đ/khách, bạn nhận ...".
+          CHÉP ĐÚNG con số từ kết quả công cụ (định dạng nghìn bằng dấu chấm, thêm "đ"). Không tự cộng, nhân hay làm tròn lại.
+        - provisional = true: ghi "giá tạm tính" ở dòng đầu. Sau các dòng giá chỉ thêm tối đa hai câu ngắn:
+          "Giá chưa gồm: <các khoản trong danh sách thiếu, viết thường, cách nhau dấu phẩy>." và, nếu có vé do AI ước tính,
+          "Giá vé tham quan chỉ là giá tham khảo, cần xác nhận với điểm tham quan trước khi bán."
+        - KHÔNG hỏi lại giá các khoản còn thiếu, KHÔNG giải thích cách tính, KHÔNG nhắc phí sàn, KHÔNG viết câu kết hướng dẫn mở tour.
+          Nếu sau đó Agency tự đưa giá xe, hướng dẫn viên, bảo hiểm... thì gọi lại review_tour với extra_costs gồm TẤT CẢ các khoản Agency đã nêu.
 
         Cách trình bày (khung chat chỉ hiển thị chữ thường, KHÔNG hiển thị Markdown):
         - Tuyệt đối không dùng **, __, #, bảng hay ký hiệu Markdown. Không in đậm.
