@@ -17,11 +17,16 @@ export function attractionChangeTarget(question: string, tour: TourConfiguration
   const match = question.trim().match(/(?:^|\s)(?:thay|đổi|doi)\s+(?:(?:điểm|địa điểm)\s+)?(.+?)\s+(?:bằng|bang|sang|thành|thanh)\s+(.+?)(?:\s+(?:đi|cho tôi))?\s*$/iu);
   if (!match) return null;
   const oldName = match[1].trim();
-  const newName = match[2].trim().replace(/^./u, (first) => first.toLocaleUpperCase("vi-VN"));
-  if (/\b(?:quán ăn|nhà hàng|bữa ăn|khách sạn)\b/i.test(oldName) || oldName.length < 4 || newName.length < 4) return null;
+  const newName = match[2].trim().replace(/[.!?,;:]+$/u, "").trim().replace(/^./u, (first) => first.toLocaleUpperCase("vi-VN"));
+  // Bữa ăn, nhà hàng, khách sạn: để phần đổi bữa ăn / khách sạn xử lý.
+  if (/(?:quán|nhà hàng|bữa\s*(?:ăn|sáng|trưa|tối)|khách sạn)/iu.test(oldName) || oldName.length < 4 || newName.length < 4) return null;
   const needle = fold(oldName);
-  const matches = tour.timelines.flatMap((day) => day.activities.map((activity, index) => ({ day: day.dayNumber, index, name: activity.name })))
-    .filter((activity) => fold(activity.name).includes(needle) || needle.includes(fold(activity.name)) || fold(placeOnly(activity.name)) === needle);
+  const all = tour.timelines.flatMap((day) => day.activities.map((activity, index) => ({ day: day.dayNumber, index, name: activity.name })));
+  const matches = all.filter((activity) => fold(activity.name).includes(needle) || needle.includes(fold(activity.name)) || fold(placeOnly(activity.name)) === needle);
+  // Điểm mới đã có trong lịch trình (ví dụ đã ghi trong mô tả lúc soạn): báo lại, không thay.
+  const wanted = fold(placeOnly(newName));
+  const existing = wanted.length >= 4 ? all.find((activity) => fold(activity.name).includes(wanted)) : undefined;
+  if (existing) return { error: `${placeOnly(newName)} đã có trong lịch trình ngày ${existing.day} (“${existing.name}”). Bạn muốn thay ${oldName} bằng điểm khác không?` };
   if (matches.length === 0) return { error: `Mình không thấy điểm “${oldName}” trong bản nháp. Hãy ghi đúng tên điểm đang có trong lịch trình.` };
   if (matches.length > 1) return { error: `Điểm “${oldName}” xuất hiện nhiều lần. Hãy ghi rõ ngày cần thay.` };
   return { change: { day: matches[0].day, index: matches[0].index, oldName: matches[0].name, newName } };
