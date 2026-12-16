@@ -113,25 +113,3 @@ html:not(.dark) :is(input, textarea, select) {
     font-size: 16px;
   }
 }
-
-/* Nút hành động viết tay (không dùng component Button): di chuột vào nổi lên 1px kèm bóng, bấm giữ hạ xuống.
-   Component Button tự có hiệu ứng này (ui/button.tsx). */
-:is(button[type="submit"]:not([data-slot="button"]), .btn-lift, .ai-draft-actions button, .ai-design-form > button) {
-  transition-property: transform, box-shadow, background-color, border-color, color, opacity;
-  transition-duration: 150ms;
-}
-
-:is(button[type="submit"]:not([data-slot="button"]), .btn-lift, .ai-draft-actions button, .ai-design-form > button):not(:disabled):hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 14px -4px rgba(7, 89, 133, 0.35);
-}
-
-:is(button[type="submit"]:not([data-slot="button"]), .btn-lift, .ai-draft-actions button, .ai-design-form > button):not(:disabled):active {
-  transform: translateY(0);
-  box-shadow: 0 2px 4px -2px rgba(7, 89, 133, 0.3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :is(button[type="submit"], .btn-lift, .ai-draft-actions button, .ai-design-form > button) { transition: none; }
-  :is(button[type="submit"], .btn-lift, .ai-draft-actions button, .ai-design-form > button):not(:disabled):hover { transform: none; }
-}

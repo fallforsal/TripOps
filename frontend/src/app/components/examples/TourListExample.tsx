@@ -86,7 +86,7 @@ export function TourListWithHook() {
         />
         <button
           onClick={handleSearch}
-          className="btn-lift px-6 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] flex items-center gap-2"
+          className="px-6 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] flex items-center gap-2"
         >
           <Search className="w-4 h-4" />
           Tìm
@@ -195,7 +195,7 @@ function TourCard({ tour }: { tour: Tour }) {
               {tour.price.toLocaleString("vi-VN")}đ
             </p>
           </div>
-          <button className="btn-lift px-4 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors text-sm font-semibold">
+          <button className="px-4 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors text-sm font-semibold">
             Đặt ngay
           </button>
         </div>
@@ -280,7 +280,7 @@ export function TourSearchExample() {
         </div>
         <button
           onClick={handleSearch}
-          className="btn-lift mt-4 px-6 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316]"
+          className="mt-4 px-6 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316]"
         >
           Tìm kiếm
         </button>

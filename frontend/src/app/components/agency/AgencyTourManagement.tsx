@@ -7,7 +7,6 @@ import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
 import { toast } from "@/app/lib/notifications";
 import * as XLSX from "xlsx";
 import { ATTRACTION_TEMPLATE_ROWS, parseAttractionRows } from "@/app/lib/attractionImport";
-import { parsePolicySheets, POLICY_TEMPLATE } from "@/app/lib/policyImport";
 import { confirmAction } from "@/app/lib/notificationDialogs";
 import { validateTourForm, tourSaveErrorMessage, tourFormTabLabels, type TourFormIssue } from "@/app/lib/tourFormValidation";
 import { VietnameseMoneyInput } from "@/app/components/ui/VietnameseMoneyInput";
@@ -1220,8 +1219,6 @@ export interface TourFormPageProps {
   customerMode?: boolean;
   customerContent?: import("react").ReactNode;
   customerSubmitLabel?: string;
-  /** Tab mở sẵn (ví dụ yêu cầu mở: vào thẳng tab Lộ trình để chỉnh giờ, thêm khách sạn, nhà hàng). */
-  initialTab?: "general" | "itinerary" | "pricing" | "regulations" | "preview";
 }
 
 type TabType = "general" | "itinerary" | "pricing" | "regulations" | "preview";
@@ -1281,7 +1278,7 @@ export function TourFormPage(props: TourFormPageProps) {
   const isCustom =
     props.customerMode || isCustomTour || !!customRequest || tour?.tourType === "custom_request";
   const [switchingVersion, setSwitchingVersion] = useState(false);
-  const [activeTab, setActiveTab] = useState<TabType>(props.initialTab ?? (props.customerMode ? "itinerary" : "general"));
+  const [activeTab, setActiveTab] = useState<TabType>(props.customerMode ? "itinerary" : "general");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Tab 1: General Info
@@ -3256,53 +3253,6 @@ export function TourFormPage(props: TourFormPageProps) {
       }
     };
     reader.onerror = () => setAttractionImportError("Không thể đọc file đã chọn.");
-    reader.readAsArrayBuffer(file);
-  };
-
-  // Tab 4: nhập "Giá bao gồm / không bao gồm / Lưu ý" từ 1 file Excel 3 sheet (hoặc 1 sheet 3 cột).
-  const [policyImportError, setPolicyImportError] = useState<string | null>(null);
-  const policyFileRef = useRef<HTMLInputElement | null>(null);
-
-  const downloadPolicyTemplate = () => {
-    const book = XLSX.utils.book_new();
-    for (const [name, items] of Object.entries(POLICY_TEMPLATE)) {
-      const sheet = XLSX.utils.aoa_to_sheet([[name], ...items.map((item) => [item])]);
-      sheet["!cols"] = [{ wch: 90 }];
-      XLSX.utils.book_append_sheet(book, sheet, name);
-    }
-    XLSX.writeFile(book, "Mau_Quy_Dinh_Chinh_Sach.xlsx");
-  };
-
-  const importPolicies = (file: File) => {
-    setPolicyImportError(null);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const book = XLSX.read(event.target?.result as ArrayBuffer, { type: "array" });
-        const sheets = Object.fromEntries(book.SheetNames.map((name) =>
-          [name, XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[name], { header: 1, defval: "" })]));
-        const result = parsePolicySheets(sheets);
-        if (result.errors.length) throw new Error(`File có ${result.errors.length} dòng lỗi, vui lòng sửa rồi tải lại: ${result.errors.join("; ")}.`);
-        const fold = (value: string) => value.trim().toLowerCase();
-        let added = 0;
-        const merge = (current: OwnedTextItem[], texts: string[], prefix: string) => {
-          const fresh = texts.filter((text) => !current.some((item) => fold(item.text) === fold(text)));
-          added += fresh.length;
-          return [...current, ...fresh.map((text) => ({ id: `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text, agencyId: company.id }))];
-        };
-        if (!result.included.length && !result.excluded.length && !result.notes.length)
-          throw new Error('Không tìm thấy mục nào. File cần các sheet "Bao gồm", "Không bao gồm", "Lưu ý" (hoặc 3 cột cùng tên).');
-        setInclusionItems((items) => merge(items, result.included, "inc"));
-        setExclusionItems((items) => merge(items, result.excluded, "exc"));
-        setRegulationItems((items) => merge(items, result.notes, "reg"));
-        toast.success(`Đã nhập từ ${file.name}: ${result.included.length} mục bao gồm, ${result.excluded.length} mục không bao gồm, ${result.notes.length} lưu ý (bỏ qua mục đã có).`);
-      } catch (error) {
-        setPolicyImportError(error instanceof Error ? error.message : "Không đọc được file Excel.");
-      } finally {
-        if (policyFileRef.current) policyFileRef.current.value = "";
-      }
-    };
-    reader.onerror = () => setPolicyImportError("Không thể đọc file đã chọn.");
     reader.readAsArrayBuffer(file);
   };
 
@@ -7837,24 +7787,6 @@ export function TourFormPage(props: TourFormPageProps) {
                 </span>
               </div>
             )}
-            {!props.customerMode && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-                <p className="text-xs text-slate-600">Nhập nhanh cả 3 mục từ một file Excel (3 sheet: Bao gồm, Không bao gồm, Lưu ý). Mục đã có sẽ được bỏ qua.</p>
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={downloadPolicyTemplate}
-                    className="px-3 py-1.5 text-xs rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 font-medium flex items-center gap-1.5 shadow-2xs cursor-pointer">
-                    <Download className="w-3.5 h-3.5" /> File mẫu Excel
-                  </button>
-                  <button type="button" onClick={() => policyFileRef.current?.click()}
-                    className="px-3 py-1.5 text-xs rounded-lg border border-emerald-600/40 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-medium flex items-center gap-1.5 shadow-2xs cursor-pointer">
-                    <FileSpreadsheet className="w-3.5 h-3.5" /> Nhập từ Excel
-                  </button>
-                  <input ref={policyFileRef} type="file" accept=".xlsx,.xls" className="hidden"
-                    onChange={(event) => { const file = event.target.files?.[0]; if (file) importPolicies(file); }} />
-                </div>
-              </div>
-            )}
-            {policyImportError && <NotificationMessage tone="error" message={policyImportError} />}
             {/* GIÁ BAO GỒM */}
             <div className="space-y-2">
               <Label className="text-xs font-bold text-emerald-800 flex items-center gap-1.5 uppercase">

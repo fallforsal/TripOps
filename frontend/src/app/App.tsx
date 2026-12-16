@@ -1,4 +1,3 @@
-import { clearFormDrafts } from "@/app/lib/formDraft";
 import { isTravelStyle } from "@/app/data/travelStyles";
 import { ChatTourPage } from "@/app/components/chat/ChatTourPage";
 import { getAllAgencyGuides } from "@/app/services/agencyGuides";
@@ -114,8 +113,6 @@ import {
 } from "@/app/components/customer/tour-search";
 import { useHistoryScroll } from "@/app/components/customer/useHistoryScroll";
 import { MyRequestsPage } from "@/app/components/customer/MyRequestsPage";
-import { AiTourDesignPage, readAiDesignPrefill, type AiDesignPrefill } from "@/app/components/customer/AiTourDesignPage";
-import { DesignTourTabs } from "@/app/components/customer/DesignTourTabs";
 import { MyComplaintsPage } from "@/app/components/customer/MyComplaintsPage";
 import {
   User,
@@ -165,8 +162,6 @@ function Application() {
   const [showLogin, setShowLogin] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
   const [currentPage, setCurrentPage] = useState<string>("home");
-  /** Trang "Thiết kế tour với AI": thông tin điền sẵn từ khung chat (#/ai-design?dest=...). */
-  const [aiDesignPrefill, setAiDesignPrefill] = useState<AiDesignPrefill>({});
   const [previousPage, setPreviousPage] = useState<string>("home");
   const [tours, setTours] = useState<Tour[]>([]);
   const [toursLoaded, setToursLoaded] = useState(false);
@@ -368,7 +363,6 @@ function Application() {
       setSessionError(e instanceof Error ? e.message : "Không thể đăng xuất");
       return;
     }
-    clearFormDrafts();
     setUsers([]);
     setCompanies([]);
     setCurrentUser(null);
@@ -491,9 +485,6 @@ function Application() {
         setCurrentPage("custom-tour");
       } else if (rawHash === "my-requests") {
         setCurrentPage("my-requests");
-      } else if (rawHash === "ai-design") {
-        setAiDesignPrefill(readAiDesignPrefill(query));
-        setCurrentPage("ai-design");
       } else if (rawHash === "my-complaints") {
         setCurrentPage("my-complaints");
       } else if (rawHash === "messages") {
@@ -1609,12 +1600,7 @@ function Application() {
             : "flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-6"
         }
       >
-        {currentPage === "custom-tour" || currentPage === "ai-design" ? (
-          <>
-          <DesignTourTabs active={currentPage === "ai-design" ? "ai" : "request"}
-            onChange={(tab) => { window.location.hash = tab === "ai" ? "#/ai-design" : "#/custom-tour"; }}
-            onBack={() => goBack(() => handleNavigate("home"))} />
-          {currentPage === "custom-tour" ? (
+        {currentPage === "custom-tour" ? (
           <CustomTourRequestPage
             sourceTour={sourceDesignTour}
             companies={companies}
@@ -1623,20 +1609,7 @@ function Application() {
             onSubmit={handleSubmitCustomTourRequest}
             onShowLogin={() => setShowLogin(true)}
             onViewMyRequests={() => handleNavigate("my-requests")}
-            hideBack
           />
-          ) : (
-          <AiTourDesignPage
-            key={JSON.stringify(aiDesignPrefill)}
-            currentUser={currentUser}
-            prefill={aiDesignPrefill}
-            onBack={() => goBack(() => handleNavigate("home"))}
-            onShowLogin={() => setShowLogin(true)}
-            onSent={(id) => { window.location.hash = `#/my-requests?requestId=${id}`; }}
-            hideBack
-          />
-          )}
-          </>
         ) : currentPage === "booking-form" && bookingTour ? (
           <ErrorBoundary fallbackTitle="Không thể tải form đặt tour">
             <BookingFormPage

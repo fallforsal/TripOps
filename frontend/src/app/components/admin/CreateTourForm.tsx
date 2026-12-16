@@ -533,7 +533,7 @@ export function CreateTourForm({
               <button
                 type="button"
                 onClick={handleAddHighlight}
-                className="btn-lift px-3 py-1 bg-[#F97316] text-white rounded-lg hover:bg-[#EA580C] transition-colors text-sm flex items-center gap-1"
+                className="px-3 py-1 bg-[#F97316] text-white rounded-lg hover:bg-[#EA580C] transition-colors text-sm flex items-center gap-1"
               >
                 <Plus className="w-4 h-4" />
                 Thêm
@@ -577,7 +577,7 @@ export function CreateTourForm({
               <button
                 type="button"
                 onClick={handleAddDay}
-                className="btn-lift px-3 py-1 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm flex items-center gap-1"
+                className="px-3 py-1 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm flex items-center gap-1"
               >
                 <Plus className="w-4 h-4" />
                 Thêm ngày
@@ -807,7 +807,7 @@ export function CreateTourForm({
             </button>
             <button
               type="submit"
-              className="btn-lift flex-1 px-6 py-3 bg-[#075985] text-white rounded-xl hover:from-blue-700 hover:to-purple-700 transition-colors font-semibold shadow-lg"
+              className="flex-1 px-6 py-3 bg-[#075985] text-white rounded-xl hover:from-blue-700 hover:to-purple-700 transition-colors font-semibold shadow-lg"
             >
               Tạo Tour
             </button>

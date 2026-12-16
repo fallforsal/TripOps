@@ -1,29 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowLeft, BedDouble, Building2, CalendarDays, CheckCircle2, Clock, Loader2, MapPin, RefreshCw, Route, Sparkles, Star, Users,
+  ArrowLeft, BedDouble, Building2, CalendarDays, CheckCircle2, Clock, Loader2, MapPin, RefreshCw, Sparkles, Star, Users,
   UtensilsCrossed, Wallet,
 } from "lucide-react";
-import type { CustomTourRequest, Service, Tour } from "@/app/types";
-import { TourDetailPage } from "@/app/components/user/TourDetailPage";
+import type { CustomTourRequest } from "@/app/types";
 import { Button } from "@/app/components/ui/button";
 import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
 import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
 import { confirmAction } from "@/app/lib/notificationDialogs";
 import { toast } from "@/app/lib/notifications";
 import { formatVnd } from "@/app/lib/tourReview";
-import { chooseOpenOffer, openRequestOffers, planToTour, timeLeft, type OpenOffer, type OpenRequestOffers } from "@/app/services/openRequests";
+import { chooseOpenOffer, openRequestOffers, timeLeft, type OpenOffer, type OpenRequestOffers } from "@/app/services/openRequests";
 
 const date = (value: string) => new Date(value).toLocaleDateString("vi-VN");
 const MEAL: Record<string, string> = { breakfast: "Sáng", lunch: "Trưa", dinner: "Tối" };
 
 /**
- * Khách xem yêu cầu mở: lộ trình AI của mình, các công ty đã nhận yêu cầu; công ty đã gửi thì có lộ trình riêng
- * (khách sạn, nhà hàng, giờ của công ty đó) và giá mỗi khách. Khách chọn một công ty đã gửi.
+ * Khách xem yêu cầu mở: phương án AI, các công ty đang trao đổi/báo giá, chọn một công ty đã báo giá.
  * Chọn xong, yêu cầu đi tiếp như yêu cầu gửi trực tiếp cho công ty đó.
  */
-export function CustomerOpenRequest({ request, services, onBack, onChanged, onCancel }: {
+export function CustomerOpenRequest({ request, onBack, onChanged, onCancel }: {
   request: CustomTourRequest;
-  services: Service[];
   onBack: () => void;
   onChanged: () => Promise<void> | void;
   onCancel: (id: string) => Promise<void>;
@@ -32,8 +29,6 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  /** Đang xem lộ trình của một công ty (hiển thị như trang tour). */
-  const [viewing, setViewing] = useState<{ offer: OpenOffer; tour: Tour } | null>(null);
 
   const load = useCallback(async (background = false) => {
     if (!background) setLoading(true);
@@ -57,8 +52,8 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
     if (!offer.pricePerGuest) return;
     const total = offer.pricePerGuest * Number(request.numberOfPeople);
     if (!(await confirmAction(
-      `${offer.agencyName}\nGiá: ${formatVnd(offer.pricePerGuest)}/khách (~${formatVnd(total)} cả đoàn)\n\n` +
-      "Công ty này sẽ hoàn thiện tour theo lộ trình đã gửi để bạn xem và đặt. Các công ty còn lại sẽ được báo là bạn đã chọn công ty khác.",
+      `${offer.agencyName}\nBáo giá sơ bộ: ${formatVnd(offer.pricePerGuest)}/khách (~${formatVnd(total)} cả đoàn)\n\n` +
+      "Công ty này sẽ thiết kế tour chi tiết để bạn xem và đặt. Các công ty còn lại sẽ được báo là bạn đã chọn công ty khác.",
       { title: "Chọn công ty lữ hành", confirmLabel: "Chọn công ty này", tone: "info" },
     ))) return;
     setBusy(offer.agencyId);
@@ -77,36 +72,8 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
   const plan = data?.plan;
   const days = [...(plan?.timelines ?? [])].sort((a, b) => a.dayNumber - b.dayNumber);
   const offers = data?.offers ?? [];
-  const quoted = offers.filter((o) => o.sent);
+  const quoted = offers.filter((o) => o.pricePerGuest);
   const expiresAt = data?.expiresAt ?? request.openUntil;
-
-  if (viewing) {
-    const o = offers.find((x) => x.id === viewing.offer.id) ?? viewing.offer;
-    return (
-      <div className="mx-auto max-w-6xl space-y-3 pb-12">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-          <div>
-            <button type="button" onClick={() => setViewing(null)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#075985]">
-              <ArrowLeft className="h-3.5 w-3.5" /> Quay lại yêu cầu #{request.id}
-            </button>
-            <h1 className="mt-1 text-lg font-bold text-slate-900">Lộ trình của {o.agencyName}</h1>
-            {o.pricePerGuest ? <p className="text-sm text-slate-600">Giá {formatVnd(o.pricePerGuest)}/khách · ~{formatVnd(o.pricePerGuest * Number(request.numberOfPeople))} cả đoàn</p> : null}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <ChatWithButton userId={o.agencyId} context={{ kind: "design-request", id: Number(request.id), title: `Yêu cầu mở #${request.id}`, subtitle: request.destinations }}>
-              Chat với công ty
-            </ChatWithButton>
-            {o.sent && o.status === "active" && (
-              <Button disabled={busy !== null} className="bg-[#075985] text-white hover:bg-[#0369a1]" onClick={() => void choose(o)}>
-                {busy === o.agencyId ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Chọn công ty này
-              </Button>
-            )}
-          </div>
-        </div>
-        <TourDetailPage tour={viewing.tour} services={services} previewOnly onBack={() => setViewing(null)} />
-      </div>
-    );
-  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 pb-12">
@@ -124,7 +91,7 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
               </span>
             )}
           </div>
-          <p className="text-sm text-slate-500">Các công ty lữ hành nhận yêu cầu, chỉnh lộ trình theo cách điều phối của họ (giờ, khách sạn, nhà hàng) rồi gửi kèm giá. Bạn xem từng lộ trình và chọn một công ty trước khi hết hạn.</p>
+          <p className="text-sm text-slate-500">Các công ty lữ hành xem phương án, nhắn bạn và gửi báo giá. Bạn chọn một công ty đã báo giá trước khi hết hạn.</p>
         </div>
         <Button size="sm" variant="outline" disabled={loading} onClick={() => void load()}>
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Tải lại
@@ -137,7 +104,7 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <h2 className="flex items-center gap-2 text-base font-bold text-[#075985]">
-              <Building2 className="h-4 w-4" /> Công ty đã nhận yêu cầu
+              <Building2 className="h-4 w-4" /> Công ty đang báo giá
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">{quoted.length}/{offers.length}</span>
             </h2>
           </div>
@@ -146,8 +113,8 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
           ) : offers.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-8 text-center">
               <Clock className="mx-auto h-7 w-7 text-slate-300" />
-              <p className="mt-2 text-sm font-semibold text-slate-700">Chưa có công ty nào nhận</p>
-              <p className="mt-1 text-xs text-slate-500">Mọi công ty lữ hành trên TripOps đã thấy yêu cầu của bạn. Bạn sẽ có thông báo khi có công ty gửi lộ trình và giá.</p>
+              <p className="mt-2 text-sm font-semibold text-slate-700">Chưa có công ty nào trao đổi</p>
+              <p className="mt-1 text-xs text-slate-500">Mọi công ty lữ hành trên TripOps đã nhận được phương án của bạn. Bạn sẽ có thông báo khi có báo giá.</p>
             </div>
           ) : (
             <ul className="space-y-3">
@@ -167,17 +134,12 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
                       </div>
                     </div>
                     <div className="text-right">
-                      {o.sent && o.plan && (
-                      <Button size="sm" variant="outline" onClick={() => setViewing({ offer: o, tour: planToTour(o.plan!, o.agencyId, o.agencyName) })}>
-                        <Route className="h-4 w-4" /> Xem lộ trình
-                      </Button>
-                    )}
-                    {o.sent && o.pricePerGuest ? (
+                      {o.pricePerGuest ? (
                         <>
                           <p className="text-lg font-bold tabular-nums text-[#075985]">{formatVnd(o.pricePerGuest)}<span className="text-xs font-normal text-slate-500">/khách</span></p>
                           <p className="text-xs text-slate-500">~{formatVnd(o.pricePerGuest * Number(request.numberOfPeople))} cả đoàn</p>
                         </>
-                      ) : <p className="text-xs font-semibold text-slate-500">Đã nhận, đang chuẩn bị lộ trình</p>}
+                      ) : <p className="text-xs font-semibold text-slate-500">Đang trao đổi, chưa báo giá</p>}
                     </div>
                   </div>
                   {o.note && <p className="mt-2 whitespace-pre-wrap rounded-lg bg-white px-3 py-2 text-xs text-slate-700">{o.note}</p>}
@@ -185,12 +147,7 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
                     <ChatWithButton userId={o.agencyId} context={{ kind: "design-request", id: Number(request.id), title: `Yêu cầu mở #${request.id}`, subtitle: request.destinations }}>
                       Chat
                     </ChatWithButton>
-                    {o.sent && o.plan && (
-                      <Button size="sm" variant="outline" onClick={() => setViewing({ offer: o, tour: planToTour(o.plan!, o.agencyId, o.agencyName) })}>
-                        <Route className="h-4 w-4" /> Xem lộ trình
-                      </Button>
-                    )}
-                    {o.sent && o.pricePerGuest ? (
+                    {o.pricePerGuest ? (
                       <Button size="sm" disabled={busy !== null} className="bg-[#075985] text-white hover:bg-[#0369a1]" onClick={() => void choose(o)}>
                         {busy === o.agencyId ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                         Chọn công ty này
@@ -213,7 +170,7 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
               <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" />{request.numberOfPeople} khách</span>
             </div>
             <div className="space-y-1 rounded-xl bg-sky-50 p-3 text-xs">
-              {data?.referencePricePerGuest ? <p className="flex justify-between"><span className="text-slate-600">Giá tổng dự kiến</span><b className="text-[#075985]">{formatVnd(data.referencePricePerGuest)}/khách</b></p> : null}
+              {data?.referencePricePerGuest ? <p className="flex justify-between"><span className="text-slate-600">Giá tham khảo</span><b className="text-[#075985]">{formatVnd(data.referencePricePerGuest)}/khách</b></p> : null}
               {Number(request.budgetPerPerson) > 0 && <p className="flex justify-between"><span className="text-slate-600"><Wallet className="mr-1 inline h-3 w-3" />Ngân sách của bạn</span><b>{formatVnd(Number(request.budgetPerPerson))}/khách</b></p>}
             </div>
             <ol className="space-y-2">

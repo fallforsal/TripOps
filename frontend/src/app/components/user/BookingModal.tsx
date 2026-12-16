@@ -196,7 +196,7 @@ export function BookingModal({
               </button>
               <button
                 type="submit"
-                className="btn-lift flex-1 px-4 py-3 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors"
+                className="flex-1 px-4 py-3 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors"
               >
                 Xác nhận đặt tour
               </button>
