@@ -135,6 +135,21 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
+    public void Attraction_location_from_ai_is_only_trusted_when_it_is_clear()
+    {
+        static AiAttractionCheck Parse(string json) => TripOps.Service.Ai.OpenAiItineraryDraftGenerator.ParseAttractionCheck(
+            System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject(), "Nhà thờ Con Gà");
+
+        var far = Parse("""{"ticketPriceKind":"free","location":"elsewhere","area":"Đà Lạt"}""");
+        Assert.Equal(("elsewhere", "Đà Lạt"), (far.Location, far.Area));
+        Assert.Equal("in_area", Parse("""{"ticketPriceKind":"free","location":"in_area"}""").Location);
+        // "elsewhere" mà không ghi nơi nào, hoặc giá trị lạ → coi như AI không chắc.
+        Assert.Equal("unknown", Parse("""{"ticketPriceKind":"free","location":"elsewhere"}""").Location);
+        Assert.Equal("unknown", Parse("""{"ticketPriceKind":"free","location":"maybe"}""").Location);
+        Assert.Equal("unknown", Parse("""{"ticketPriceKind":"free"}""").Location);
+    }
+
+    [Fact]
     public void Plan_price_is_a_full_package_and_is_squeezed_into_the_budget()
     {
         var plan = new TourConfiguration("Nha Trang", Destination: "Nha Trang", DurationDays: 3, DurationNights: 2, Timelines:

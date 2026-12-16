@@ -140,7 +140,8 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const planner = useCustomerPlanner<Turn>({
-    enabled: isCustomer, turns, setTurns, nextId: () => ++sequence.current,
+    // Khách và người chưa đăng nhập (không phải Agency): dẫn sang trang Thiết kế tour.
+    enabled: !isAgency, turns, setTurns, nextId: () => ++sequence.current,
   });
 
   const reset = () => {
@@ -549,7 +550,7 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
       // Giữ ID danh sách tour gợi ý gần nhất (máy chủ đã kiểm tra lại) cho câu hỏi tiếp theo.
       if (!isAgency) contextTourIds.current = nextTourContext(contextTourIds.current, answer);
       setTurns((old) => [...old, { id: ++sequence.current, role: "assistant", content: answer.reply, tours: answer.tours, offline: !answer.aiConfigured }]);
-      if (isCustomer) setTimeout(() => planner.afterAnswer(question, answer.reply, answer.tours), 0);
+      if (!isAgency) setTimeout(() => planner.afterAnswer(question, answer.reply, answer.tours), 0);
     } catch (e) {
       if (request.current !== controller) return;
       // Bỏ câu hỏi vừa gửi khỏi lịch sử để "Thử lại" không bị lặp.
@@ -609,7 +610,9 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
         )}
         {turns.map((turn) => (
           <div key={turn.id} className={`ai-turn ${turn.role}`}>
-            <p className="ai-bubble">{plainText(turn.content)}</p>
+            {turn.designLink && !isAgency
+              ? planner.render(turn, () => { if (window.matchMedia("(max-width: 640px)").matches) onClose(); })
+              : <p className="ai-bubble">{plainText(turn.content)}</p>}
             {turn.tours && turn.tours.length > 0 && (
               <div className="ai-tour-list">
                 {turn.tours.map((tour) => <TourCard key={tour.id} tour={tour} onOpen={() => openTourCard(tour.id)} />)}
@@ -653,7 +656,6 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
                 }}>Bữa tối ngày {turn.mealChoiceDay}</button>
               </div>
             )}
-            {isCustomer && planner.render(turn, () => { if (window.matchMedia("(max-width: 640px)").matches) onClose(); })}
             {turn.design?.kind === "form" && (
               <AiTourDesignForm initial={turn.design.initial} disabled={sending} onSubmit={(r) => void designTour(r, turn.id)} />
             )}

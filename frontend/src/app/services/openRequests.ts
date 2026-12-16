@@ -116,8 +116,11 @@ export const customerAiPlan = (request: CustomerPlanRequest, signal?: AbortSigna
 export const priceCustomerPlan = (plan: TourConfiguration, groupSize: number, budgetPerPerson: number, hotelStars: number, mealPerPerson?: number, signal?: AbortSignal) =>
   http<CustomerPlan>("/tour-design-requests/open/ai-plan/price", { method: "POST", body: JSON.stringify({ plan, groupSize, budgetPerPerson, hotelStars, mealPerPerson }), signal });
 
+/** Điểm khách đổi/thêm: "elsewhere" = ở tỉnh khác (không đưa vào), "unknown" = AI chưa xác minh được vị trí. */
+export type CustomerAttraction = AiAttractionOption & { location: "in_area" | "elsewhere" | "unknown"; area: string | null; message: string | null };
+
 export const customerAttraction = (name: string, destination: string, signal?: AbortSignal) =>
-  http<AiAttractionOption>("/tour-design-requests/open/ai-plan/attraction", { method: "POST", body: JSON.stringify({ name, destination }), signal });
+  http<CustomerAttraction>("/tour-design-requests/open/ai-plan/attraction", { method: "POST", body: JSON.stringify({ name, destination }), signal });
 
 export const sendOpenRequest = (input: OpenRequestInput) =>
   http<{ id: number; status: string }>("/tour-design-requests/open", { method: "POST", body: JSON.stringify(input) });

@@ -1,3 +1,4 @@
+import { clearFormDrafts } from "@/app/lib/formDraft";
 import { isTravelStyle } from "@/app/data/travelStyles";
 import { ChatTourPage } from "@/app/components/chat/ChatTourPage";
 import { getAllAgencyGuides } from "@/app/services/agencyGuides";
@@ -114,6 +115,7 @@ import {
 import { useHistoryScroll } from "@/app/components/customer/useHistoryScroll";
 import { MyRequestsPage } from "@/app/components/customer/MyRequestsPage";
 import { AiTourDesignPage, readAiDesignPrefill, type AiDesignPrefill } from "@/app/components/customer/AiTourDesignPage";
+import { DesignTourTabs } from "@/app/components/customer/DesignTourTabs";
 import { MyComplaintsPage } from "@/app/components/customer/MyComplaintsPage";
 import {
   User,
@@ -366,6 +368,7 @@ function Application() {
       setSessionError(e instanceof Error ? e.message : "Không thể đăng xuất");
       return;
     }
+    clearFormDrafts();
     setUsers([]);
     setCompanies([]);
     setCurrentUser(null);
@@ -1606,7 +1609,12 @@ function Application() {
             : "flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-6"
         }
       >
-        {currentPage === "custom-tour" ? (
+        {currentPage === "custom-tour" || currentPage === "ai-design" ? (
+          <>
+          <DesignTourTabs active={currentPage === "ai-design" ? "ai" : "request"}
+            onChange={(tab) => { window.location.hash = tab === "ai" ? "#/ai-design" : "#/custom-tour"; }}
+            onBack={() => goBack(() => handleNavigate("home"))} />
+          {currentPage === "custom-tour" ? (
           <CustomTourRequestPage
             sourceTour={sourceDesignTour}
             companies={companies}
@@ -1615,7 +1623,20 @@ function Application() {
             onSubmit={handleSubmitCustomTourRequest}
             onShowLogin={() => setShowLogin(true)}
             onViewMyRequests={() => handleNavigate("my-requests")}
+            hideBack
           />
+          ) : (
+          <AiTourDesignPage
+            key={JSON.stringify(aiDesignPrefill)}
+            currentUser={currentUser}
+            prefill={aiDesignPrefill}
+            onBack={() => goBack(() => handleNavigate("home"))}
+            onShowLogin={() => setShowLogin(true)}
+            onSent={(id) => { window.location.hash = `#/my-requests?requestId=${id}`; }}
+            hideBack
+          />
+          )}
+          </>
         ) : currentPage === "booking-form" && bookingTour ? (
           <ErrorBoundary fallbackTitle="Không thể tải form đặt tour">
             <BookingFormPage
@@ -1746,15 +1767,6 @@ function Application() {
               }}
             />
           </ErrorBoundary>
-        ) : currentPage === "ai-design" ? (
-          <AiTourDesignPage
-            key={JSON.stringify(aiDesignPrefill)}
-            currentUser={currentUser}
-            prefill={aiDesignPrefill}
-            onBack={() => goBack(() => handleNavigate("home"))}
-            onShowLogin={() => setShowLogin(true)}
-            onSent={(id) => { window.location.hash = `#/my-requests?requestId=${id}`; }}
-          />
         ) : currentPage === "my-requests" ? (
           <MyRequestsPage
             onViewBooking={id=>{window.location.hash=`#/my-bookings/${encodeURIComponent(id)}`;}}

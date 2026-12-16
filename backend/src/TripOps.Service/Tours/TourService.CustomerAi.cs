@@ -23,12 +23,28 @@ public sealed partial class TourService
     public Task<IReadOnlyList<AiServiceCandidate>> PlanRateSources(TourConfiguration plan, int guests, CancellationToken ct) =>
         AiServiceCandidates("", plan, guests, ct);
 
-    /// <summary>Khách đổi điểm tham quan: AI ước tính giá vé của điểm mới.</summary>
-    public async Task<ActivityInput> CustomerAttraction(string actor, AiAttractionOptionRequest request, CancellationToken ct)
+    public const string UnverifiedAttractionNote = "Khách tự thêm; chưa xác minh được vị trí, công ty lữ hành kiểm tra lại.";
+
+    /// <summary>
+    /// Khách đổi/thêm điểm tham quan: AI ước tính giá vé và cho biết điểm có thuộc điểm đến không.
+    /// Ở tỉnh khác thì không đưa vào; AI không chắc thì vẫn đưa vào nhưng ghi chú để công ty lữ hành kiểm tra.
+    /// </summary>
+    public async Task<CustomerAttractionResult> CustomerAttraction(string actor, AiAttractionOptionRequest request, CancellationToken ct)
     {
         await RequireCustomer(actor, ct);
         ValidateObject(request);
-        return await generator.SuggestAttraction(request, ct);
+        var check = await generator.CheckAttraction(request, ct);
+        var a = check.Activity;
+        var destination = request.Destination.Trim();
+        var message = check.Location switch
+        {
+            "elsewhere" => $"{a.Name} ở {check.Area}, không thuộc {destination} nên không đưa vào lộ trình này được. Bạn thử một điểm ở {destination} nhé.",
+            "unknown" => $"Mình chưa xác minh được {a.Name} có ở {destination} không; công ty lữ hành sẽ kiểm tra lại khi nhận yêu cầu.",
+            _ => null
+        };
+        var description = check.Location == "unknown" ? UnverifiedAttractionNote : a.Description;
+        return new CustomerAttractionResult(a.Name, description, a.TicketPriceKind, a.TicketPricePerPerson, a.TicketPriceSource,
+            check.Location, check.Area, message);
     }
 
     /// <summary>Kiểm tra bản lộ trình Agency gửi cho yêu cầu mở (nhà cung cấp phải thuộc Agency hoặc trên TripOps).</summary>

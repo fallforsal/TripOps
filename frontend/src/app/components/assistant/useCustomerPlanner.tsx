@@ -1,5 +1,4 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import { Sparkles } from "lucide-react";
 import type { AiTourCard } from "@/app/services/aiAssistant";
 import { extractBrief, WANTS_OTHER_TOUR, type CustomerBrief } from "@/app/lib/customerBrief";
 
@@ -39,19 +38,17 @@ export function useCustomerPlanner<T extends PlannerTurn>({ enabled, turns, setT
   setTurns: Dispatch<SetStateAction<T[]>>;
   nextId: () => number;
 }) {
-  const link = (latest: string[]) =>
-    designLinkFor(extractBrief([...turns.filter((t) => t.role === "user").map((t) => t.content), ...latest]));
-  const offer = (lead: string, question: string, echo: boolean) =>
+  /** Chỉ đưa đường dẫn: trang "Thiết kế tour" có sẵn 2 cách (gửi yêu cầu cho công ty, hoặc thiết kế với AI). */
+  const offer = (question: string, echo: boolean) =>
     setTurns((old) => [...old,
       ...(echo ? [{ id: nextId(), role: "user", content: question, local: true } as T] : []),
-      { id: nextId(), role: "assistant", local: true, designLink: link([question]),
-        content: `${lead}Bạn có thể tự thiết kế tour với AI: điền điểm đến, số ngày, số người, ngân sách và yêu cầu riêng, AI lên lộ trình kèm giá dự kiến. ` +
-          "Ưng thì gửi cho các công ty lữ hành để họ gửi lộ trình và giá cho bạn chọn." } as T]);
+      { id: nextId(), role: "assistant", local: true, designLink: "#/custom-tour",
+        content: 'Bạn có thể vào trang "Thiết kế tour" để lên lộ trình riêng cho đoàn.' } as T]);
 
   /** Trả về true nếu câu này là "muốn thiết kế tour / chê tour" (không gửi cho chatbot). */
   const intercept = (question: string): boolean => {
     if (!enabled || !(PLAN_INTENT.test(question) || WANTS_OTHER_TOUR.test(question))) return false;
-    offer(WANTS_OTHER_TOUR.test(question) ? "Mình hiểu, các tour có sẵn chưa hợp ý bạn. " : "", question, true);
+    offer(question, true);
     return true;
   };
 
@@ -62,16 +59,17 @@ export function useCustomerPlanner<T extends PlannerTurn>({ enabled, turns, setT
     const list = tours ?? [];
     const noTour = list.length === 0 && /(chưa|không)\s+(có|thấy|tìm thấy)\s+(tour|chuyến)/i.test(reply);
     const overBudget = budget != null && list.length > 0 && list.every((t) => t.price != null && t.price > budget);
-    if (noTour || overBudget) offer(overBudget ? "Các tour trên đều vượt ngân sách của bạn. " : "", question, false);
+    if (noTour || overBudget) offer(question, false);
   };
 
-  const render = (turn: T, onNavigate: () => void): ReactNode => turn.designLink ? (
-    <div className="ai-suggestions">
-      <button type="button" onClick={() => { window.location.hash = turn.designLink!; onNavigate(); }}>
-        <Sparkles size={13} aria-hidden="true" /> Mở trang thiết kế tour
-      </button>
-    </div>
-  ) : null;
+  /** Một bong bóng chat, chữ "Thiết kế tour" là đường dẫn tới trang đó. */
+  const render = (turn: T, onNavigate: () => void): ReactNode => (
+    <p className="ai-bubble">
+      Bạn có thể vào trang{" "}
+      <a href={turn.designLink} className="ai-inline-link" onClick={() => onNavigate()}>Thiết kế tour</a>
+      {" "}để lên lộ trình riêng cho đoàn.
+    </p>
+  );
 
   return { intercept, afterAnswer, render };
 }

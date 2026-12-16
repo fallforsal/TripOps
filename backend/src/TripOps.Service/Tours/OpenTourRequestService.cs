@@ -82,7 +82,7 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
         return Dto(plan, request.GroupSize, request.BudgetPerPerson, request.HotelStars, price, []);
     }
 
-    public Task<ActivityInput> Attraction(string actor, AiAttractionOptionRequest request, CancellationToken ct) =>
+    public Task<CustomerAttractionResult> Attraction(string actor, AiAttractionOptionRequest request, CancellationToken ct) =>
         tours.CustomerAttraction(actor, request, ct);
 
     private static CustomerPlanDto Dto(TourConfiguration plan, int guests, decimal budget, int stars, PlanBreakdown price, IEnumerable<string> notes) =>

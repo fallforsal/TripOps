@@ -1,10 +1,10 @@
-import { BedDouble, Bus, CalendarDays, CheckCircle2, Loader2, MapPin, RefreshCw, Send, Ticket, Users, UtensilsCrossed } from "lucide-react";
+import { CalendarDays, CheckCircle2, Loader2, MapPin, RefreshCw, Send, Ticket, Users } from "lucide-react";
 import { formatVnd } from "@/app/lib/tourReview";
 import type { CustomerPlan } from "@/app/services/openRequests";
 
 /**
- * Phương án AI lên cho khách. Chỉ ghi đích danh điểm tham quan; khách sạn, ăn uống ghi tiêu chuẩn và giá trung bình,
- * không ghi tên nơi nào (công ty lữ hành tự chọn nhà cung cấp). Chỉ hiện giá tổng dự kiến, không chia từng khoản.
+ * Phương án AI lên cho khách: chỉ lộ trình (giờ + điểm tham quan) và giá tổng dự kiến.
+ * Không hiện giá vé từng điểm, tiêu chuẩn khách sạn/ăn uống/xe hay cách chia giá.
  */
 export function CustomerPlanCard({ data, latest, busy, sent, onSend, onRegenerate }: {
   data: CustomerPlan;
@@ -33,25 +33,14 @@ export function CustomerPlanCard({ data, latest, busy, sent, onSend, onRegenerat
             {(day.activities || []).map((a) => (
               <span className="ai-draft-service" key={a.name}>
                 <Ticket size={12} aria-hidden="true" /> {a.estimatedTime ? `${a.estimatedTime.slice(0, 5)} · ` : ""}{a.name}
-                {a.ticketPriceKind === "estimated" && a.ticketPricePerPerson
-                  ? <em className="ai-source platform">vé ~{formatVnd(a.ticketPricePerPerson)}</em>
-                  : a.ticketPriceKind === "free" ? <em className="ai-source platform">miễn phí</em> : null}
               </span>
             ))}
           </li>
         ))}
       </ol>
 
-      <div className="ai-plan-standard">
-        <span><BedDouble size={12} aria-hidden="true" /> Khách sạn {data.hotelStars} sao, 2 khách/phòng, có bữa sáng (~{formatVnd(b.roomPerNight)}/phòng/đêm)</span>
-        <span><UtensilsCrossed size={12} aria-hidden="true" /> Bữa trưa, tối tại nhà hàng địa phương (~{formatVnd(b.mealPerPerson)}/người/bữa)</span>
-        <span><Bus size={12} aria-hidden="true" /> {b.vehicle} đưa đón suốt tuyến, có hướng dẫn viên</span>
-        <small>Nơi ở, nơi ăn cụ thể do công ty lữ hành bạn chọn sắp xếp theo đúng tiêu chuẩn trên.</small>
-      </div>
-
       <div className="ai-draft-cost">
         <b>Giá tổng dự kiến: {formatVnd(b.total)}/khách</b>
-        <small>Gồm chỗ ở, ăn uống, vé tham quan, xe, hướng dẫn viên, bảo hiểm. Các công ty lữ hành sẽ gửi giá chính xác.</small>
       </div>
 
       {latest && !sent && (

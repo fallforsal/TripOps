@@ -10,6 +10,7 @@ import { CustomerPlanCard } from "@/app/components/assistant/CustomerPlanCard";
 import { getProvinceName, VIETNAM_PROVINCES } from "@/app/data/vietnamProvinces";
 import { ApiError } from "@/app/lib/http";
 import { formatVnd } from "@/app/lib/tourReview";
+import { clearFormDraft, FORM_DRAFT_KEYS, loadFormDraft, saveFormDraft } from "@/app/lib/formDraft";
 import { planEditIntent, applyRemoval, addAttraction, missingMustHaves } from "@/app/lib/customerPlanEdit";
 import { attractionChangeTarget, replaceDraftAttraction } from "@/app/lib/aiDraftAttractionEdit";
 import {
@@ -26,6 +27,11 @@ export function readAiDesignPrefill(query: string): AiDesignPrefill {
 }
 
 type Log = { role: "user" | "assistant"; text: string };
+type Draft = {
+  destination: string; departure: string; days: string; guests: string; budget: string; stars: number; extra: string;
+  history: CustomerPlan[]; log: Log[]; departureDate: string; phone: string;
+};
+const hasPrefill = (p: AiDesignPrefill) => Object.values(p).some((v) => v !== undefined && v !== "");
 const STAR_OPTIONS = [
   { value: 2, label: "2 sao" }, { value: 3, label: "3 sao" }, { value: 4, label: "4 sao" }, { value: 5, label: "5 sao / resort" },
 ];
@@ -43,34 +49,44 @@ function errorText(e: unknown) {
  * AI tạo lộ trình. Khách nhắn để sửa ("đổi A thành B", "bỏ C", "thêm D vào ngày 2"...), lặp tới khi gửi cho các công ty lữ hành.
  * Chỉ hiện giá tổng dự kiến, không chia từng khoản.
  */
-export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, onSent }: {
+export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, onSent, hideBack = false }: {
+  /** Trong trang "Thiết kế tour" nút Quay lại nằm trên thanh tab. */
+  hideBack?: boolean;
   currentUser: User | null;
   prefill: AiDesignPrefill;
   onBack: () => void;
   onShowLogin: () => void;
   onSent: (requestId: number) => void;
 }) {
-  const [destination, setDestination] = useState(prefill.destination ?? "");
-  const [departure, setDeparture] = useState("");
-  const [days, setDays] = useState(String(prefill.days ?? 3));
-  const [guests, setGuests] = useState(prefill.guests ? String(prefill.guests) : "");
-  const [budget, setBudget] = useState(prefill.budget ? String(prefill.budget) : "");
-  const [stars, setStars] = useState(prefill.stars && prefill.stars >= 2 && prefill.stars <= 5 ? prefill.stars : 3);
-  const [extra, setExtra] = useState(prefill.note ?? "");
+  // Nội dung đã điền trước khi sang màn đăng nhập (cùng tab). Đi từ khung chat có điền sẵn thì dùng thông tin khung chat.
+  const [draft] = useState(() => (hasPrefill(prefill) ? null : loadFormDraft<Draft>(FORM_DRAFT_KEYS.aiDesign)));
+  const [destination, setDestination] = useState(draft?.destination ?? prefill.destination ?? "");
+  const [departure, setDeparture] = useState(draft?.departure ?? "");
+  const [days, setDays] = useState(draft?.days ?? String(prefill.days ?? 3));
+  const [guests, setGuests] = useState(draft?.guests ?? (prefill.guests ? String(prefill.guests) : ""));
+  const [budget, setBudget] = useState(draft?.budget ?? (prefill.budget ? String(prefill.budget) : ""));
+  const [stars, setStars] = useState(draft?.stars ?? (prefill.stars && prefill.stars >= 2 && prefill.stars <= 5 ? prefill.stars : 3));
+  const [extra, setExtra] = useState(draft?.extra ?? prefill.note ?? "");
   const [problem, setProblem] = useState("");
 
-  const [history, setHistory] = useState<CustomerPlan[]>([]);
+  const [history, setHistory] = useState<CustomerPlan[]>(Array.isArray(draft?.history) ? draft.history : []);
   const plan = history[history.length - 1] ?? null;
-  const [log, setLog] = useState<Log[]>([]);
+  const [log, setLog] = useState<Log[]>(Array.isArray(draft?.log) ? draft.log : []);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState<"" | "plan" | "edit" | "send">("");
   const [error, setError] = useState("");
 
   const [sending, setSending] = useState(false);
   const earliest = isoDate(new Date(Date.now() + (OPEN_REQUEST_DAYS + 1) * 86_400_000));
-  const [departureDate, setDepartureDate] = useState("");
-  const [phone, setPhone] = useState(currentUser?.phone ?? "");
+  const [departureDate, setDepartureDate] = useState(draft?.departureDate ?? "");
+  const [phone, setPhone] = useState(draft?.phone || currentUser?.phone || "");
   const resultRef = useRef<HTMLDivElement>(null);
+  const sentRef = useRef(false);
+
+  useEffect(() => {
+    if (sentRef.current) return;
+    saveFormDraft(FORM_DRAFT_KEYS.aiDesign, { destination, departure, days, guests, budget, stars, extra, history, log, departureDate, phone } satisfies Draft);
+  }, [destination, departure, days, guests, budget, stars, extra, history, log, departureDate, phone]);
 
   useEffect(() => { if (currentUser?.phone && !phone) setPhone(currentUser.phone); }, [currentUser, phone]);
 
@@ -127,7 +143,9 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
       if (change?.error) return say(change.error);
       if (change?.change) {
         const option = await customerAttraction(change.change.newName, plan.plan.destination || destination);
-        return push(await reprice(replaceDraftAttraction(plan.plan, change.change, option)), `Đã đổi ${change.change.oldName} thành ${option.name}.`);
+        if (option.location === "elsewhere") return say(option.message || `${option.name} không thuộc điểm đến của tour.`);
+        return push(await reprice(replaceDraftAttraction(plan.plan, change.change, option)),
+          `Đã đổi ${change.change.oldName} thành ${option.name}.${option.location === "unknown" && option.message ? ` ${option.message}` : ""}`);
       }
       const intent = planEditIntent(text, plan.plan);
       switch (intent.kind) {
@@ -138,9 +156,11 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
         }
         case "add": {
           const option = await customerAttraction(intent.name, plan.plan.destination || destination);
+          if (option.location === "elsewhere") return say(option.message || `${option.name} không thuộc điểm đến của tour.`);
           const result = addAttraction(plan.plan, option, intent.day);
           if ("error" in result) return say(result.error);
-          return push(await reprice(result.plan), `Đã thêm ${option.name} vào ngày ${result.day}.`);
+          return push(await reprice(result.plan),
+            `Đã thêm ${option.name} vào ngày ${result.day}.${option.location === "unknown" && option.message ? ` ${option.message}` : ""}`);
         }
         case "stars":
           setStars(intent.stars);
@@ -189,6 +209,8 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
         numberOfPeople: plan.groupSize, plan: plan.plan, budgetPerPerson: plan.budgetPerPerson, hotelStars: `${plan.hotelStars} sao`,
         mealPerPerson: plan.breakdown.mealPerPerson, departureProvinceCode: departure || null, additionalInfo: extra.trim() || null,
       });
+      sentRef.current = true;
+      clearFormDraft(FORM_DRAFT_KEYS.aiDesign);
       onSent(created.id);
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(""); }
@@ -197,8 +219,8 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
   const field = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#075985] disabled:bg-slate-50";
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 pb-12">
-      <PageHeader title="Thiết kế tour với AI" onBack={onBack}
+    <div className="mx-auto max-w-7xl space-y-5 px-4 pb-12 sm:px-6 lg:px-8">
+      <PageHeader title="Thiết kế tour với AI" onBack={hideBack ? undefined : onBack}
         subtitle="Điền thông tin đoàn, AI lên lộ trình kèm giá tổng dự kiến. Bạn sửa tới khi ưng rồi gửi cho các công ty lữ hành; các công ty chỉnh theo cách điều phối của họ và gửi giá để bạn chọn." />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[380px_1fr] lg:items-start">
