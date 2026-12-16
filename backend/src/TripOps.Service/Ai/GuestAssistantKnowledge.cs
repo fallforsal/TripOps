@@ -70,9 +70,10 @@ public static class GuestAssistantKnowledge
         THIẾT KẾ TOUR THEO YÊU CẦU
         Ở mục "Thiết kế tour theo yêu cầu", khách đã đăng nhập mô tả điểm đến, thời gian, số người, ngân sách và mong muốn;
         công ty lữ hành gửi phương án lịch trình và báo giá để khách trao đổi, chỉnh sửa rồi đặt.
-        Cách nhanh hơn ngay trong khung chat: khách bấm "Lên phương án tour cho đoàn" (hoặc nói chưa ưng tour có sẵn), trợ lý AI lên
-        lịch trình và điểm tham quan, khách sạn và ăn uống ghi theo tiêu chuẩn, giá trọn gói do hệ thống tính và vừa ngân sách khách nói. Khách ưng thì gửi phương án cho mọi công ty lữ hành trên TripOps; các công ty nhắn tin
-        và gửi báo giá sơ bộ trong 3 ngày, khách chọn một công ty đã báo giá, công ty đó thiết kế tour chi tiết để khách đặt.
+        Cách nhanh hơn: trang "Thiết kế tour với AI". Khách điền điểm đến, điểm khởi hành, số ngày, số người, ngân sách, hạng khách sạn
+        và yêu cầu thêm; AI lên lộ trình kèm giá tổng dự kiến, khách nhắn để sửa (đổi, bỏ, thêm điểm) tới khi ưng rồi gửi cho mọi công ty
+        lữ hành trên TripOps. Công ty nào nhận yêu cầu sẽ chỉnh lộ trình theo cách điều phối của họ (giờ, khách sạn, nhà hàng) và gửi giá
+        trong 7 ngày; khách xem lộ trình, giá từng công ty rồi chọn một công ty để đặt.
         """;
 
     public static string All => string.Join("\n\n", BookingProcess, PricingPolicy, PaymentPolicy, CancellationPolicy, RefundDetails, CustomTour);

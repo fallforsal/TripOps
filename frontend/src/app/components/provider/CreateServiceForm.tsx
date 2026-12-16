@@ -427,7 +427,7 @@ export function CreateServiceForm({
                         <button
                           type="button"
                           onClick={handleAddAmenity}
-                          className="px-4 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors"
+                          className="btn-lift px-4 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors"
                         >
                           Thêm
                         </button>
@@ -653,7 +653,7 @@ export function CreateServiceForm({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-6 py-3 bg-[#075985] text-white rounded-lg hover:from-blue-700 hover:to-purple-700 transition-colors font-semibold"
+                  className="btn-lift flex-1 px-6 py-3 bg-[#075985] text-white rounded-lg hover:from-blue-700 hover:to-purple-700 transition-colors font-semibold"
                 >
                   Gửi dịch vụ để kiểm duyệt
                 </button>

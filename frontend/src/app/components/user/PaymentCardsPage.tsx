@@ -316,7 +316,7 @@ export function PaymentCardsPage() {
                 </button>
                 <button
                   onClick={handleAddCard}
-                  className="flex-1 px-6 py-3 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors font-semibold"
+                  className="btn-lift flex-1 px-6 py-3 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors font-semibold"
                 >
                   Thêm thẻ
                 </button>

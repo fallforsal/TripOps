@@ -3733,6 +3733,10 @@ namespace TripOps.Data.Migrations
                         .HasColumnType("nvarchar(2000)")
                         .HasColumnName("note");
 
+                    b.Property<string>("PlanJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("plan_json");
+
                     b.Property<decimal?>("PricePerGuest")
                         .HasColumnType("decimal(12, 2)")
                         .HasColumnName("price_per_guest");
@@ -3740,6 +3744,10 @@ namespace TripOps.Data.Migrations
                     b.Property<DateTime?>("QuotedAt")
                         .HasColumnType("datetime2")
                         .HasColumnName("quoted_at");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("sent_at");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -3765,7 +3773,7 @@ namespace TripOps.Data.Migrations
 
                     b.ToTable("tour_request_offers", null, t =>
                         {
-                            t.HasCheckConstraint("CK_tour_request_offers_status", "[status] IN ('active', 'selected', 'declined', 'expired', 'cancelled')");
+                            t.HasCheckConstraint("CK_tour_request_offers_status", "[status] IN ('active', 'skipped', 'selected', 'declined', 'expired', 'cancelled')");
                         });
                 });
 

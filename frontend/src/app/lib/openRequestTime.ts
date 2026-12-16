@@ -1,4 +1,4 @@
-// Hạn của yêu cầu mở (3 ngày) và số yêu cầu mở Agency chưa xem.
+// Hạn của yêu cầu mở (7 ngày) và số yêu cầu mở Agency chưa xem.
 
 /** "Còn 2 ngày", "Còn 5 giờ", "Hết hạn". */
 export function timeLeft(expiresAt: string, now = Date.now()): string {

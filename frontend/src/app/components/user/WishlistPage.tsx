@@ -164,7 +164,7 @@ export function WishlistPage() {
                         <Trash2 className="w-4 h-4" />
                         Xóa
                       </button>
-                      <button className="px-6 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors">
+                      <button className="btn-lift px-6 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors">
                         Đặt ngay
                       </button>
                     </div>

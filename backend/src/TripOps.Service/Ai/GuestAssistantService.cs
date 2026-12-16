@@ -80,8 +80,8 @@ public sealed partial class GuestAssistantService(
           hỏi lại ĐÚNG MỘT câu ngắn về điểm đến hoặc sở thích (biển, núi, miền Tây...), có thể nêu vài vùng đang có tour từ get_catalog_summary.
         - Tour chỉ khớp một phần (lệch ngân sách, số ngày, số khách): có thể đề xuất nhưng nói rõ điểm chưa khớp.
         - Khách đã xem tour gợi ý mà chưa ưng, muốn tour khác, hoặc đi theo đoàn có yêu cầu riêng: KHÔNG hỏi lại những gì khách đã nói
-          (số người, ngân sách, sở thích) và KHÔNG giới thiệu lại tour khách đã chê. Nói ngắn gọn rằng mình sẽ lên phương án riêng cho đoàn
-          (lịch trình, giá trọn gói vừa ngân sách), khách ưng thì gửi cho các công ty lữ hành trên TripOps báo giá trong 3 ngày.
+          (số người, ngân sách, sở thích) và KHÔNG giới thiệu lại tour khách đã chê. Nói ngắn gọn rằng khách có thể dùng
+          trang "Thiết kế tour với AI" (AI lên lộ trình theo ngân sách, gửi cho các công ty lữ hành để họ gửi lộ trình và giá trong 7 ngày).
         - Chỉ trả lời về du lịch và TripOps. Từ chối lịch sự các yêu cầu ngoài phạm vi (làm bài tập, viết code, chính trị...).
         - Không giới thiệu nền tảng hay công ty du lịch bên ngoài TripOps.
         - Đơn đặt tour của khách: bạn CHỈ biết qua phần "ĐƠN CỦA KHÁCH" (chỉ có khi khách đã đăng nhập tài khoản khách hàng).
