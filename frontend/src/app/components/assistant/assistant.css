@@ -143,5 +143,3 @@
 .ai-draft-cost small.ai-plan-ok { color: #047857; font-weight: 600; }
 .ai-draft-cost small.ai-plan-over { color: #b45309; font-weight: 600; }
 .ai-plan-hint { display: block; margin: 2px 0 6px; font-size: 11.5px; color: #64748b; }
-.ai-inline-link { color: #075985; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-.ai-inline-link:hover { color: #0369a1; }

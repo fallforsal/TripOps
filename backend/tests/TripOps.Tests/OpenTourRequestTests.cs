@@ -8,7 +8,7 @@ using TripOps.Service.Tours;
 
 namespace TripOps.Tests;
 
-// Yêu cầu mở: khách gửi phương án AI cho mọi Agency, Agency trao đổi + báo giá, khách chọn một công ty đã báo giá trong 7 ngày.
+// Yêu cầu mở: khách gửi phương án AI cho mọi Agency, Agency trao đổi + báo giá, khách chọn một công ty đã báo giá trong 3 ngày.
 public sealed partial class TourFlowTests
 {
     private const string OpenRoot = "/api/v1/tour-design-requests/open";
@@ -29,7 +29,7 @@ public sealed partial class TourFlowTests
         Assert.Equal("open", request.Status);
         Assert.Equal("", request.AgencyId);
         Assert.NotNull(request.OpenUntil);
-        Assert.InRange(request.OpenUntil!.Value, DateTime.UtcNow.AddDays(OpenTourRequestService.OpenDays).AddMinutes(-5), DateTime.UtcNow.AddDays(OpenTourRequestService.OpenDays).AddMinutes(5));
+        Assert.InRange(request.OpenUntil!.Value, DateTime.UtcNow.AddDays(3).AddMinutes(-5), DateTime.UtcNow.AddDays(3).AddMinutes(5));
         Assert.Equal(request.DepartureDate.AddDays(1), request.ReturnDate);
 
         // Mọi Agency đã duyệt đều thấy; không lộ email, số điện thoại của khách.
@@ -48,51 +48,39 @@ public sealed partial class TourFlowTests
         Assert.DoesNotContain("customer@example.test", raw);
         Assert.Contains("Da Lat tour", raw);
 
-        // Chưa nhận thì Agency chưa chat được với khách, chưa sửa lộ trình được.
+        // Chưa trao đổi thì Agency chưa chat được với khách.
         Assert.False(await CanChat(app, "agency", "customer"));
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agency.PutAsJsonAsync($"{AgencyOpen}/{request.Id}/plan", new OpenPlanInput(Complete()))).StatusCode);
-        var accepted = await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{request.Id}/accept", null));
-        Assert.Equal("accepted", accepted.State);
+        var joined = await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{request.Id}/join", null));
+        Assert.Equal("talking", joined.State);
         Assert.True(await CanChat(app, "agency", "customer"));
-        // Bản lộ trình của Agency lấy lộ trình AI của khách làm gốc.
-        Assert.Equal("Da Lat tour", (await Read<TourConfiguration>(await agency.GetAsync($"{AgencyOpen}/{request.Id}/plan"))).Name);
 
-        // Agency chưa gửi lộ trình + giá thì khách chưa thấy giá, chưa chọn được.
+        // Báo giá sơ bộ là bắt buộc trước khi khách chọn.
         var offers = await Read<OpenRequestOffersDto>(await customer.GetAsync($"{OpenRoot}/{request.Id}/offers"));
-        var pending = Assert.Single(offers.Offers);
-        Assert.False(pending.Sent);
-        Assert.Null(pending.PricePerGuest);
-        Assert.Null(pending.Plan);
+        Assert.Null(Assert.Single(offers.Offers).PricePerGuest);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await customer.PostAsJsonAsync($"{OpenRoot}/{request.Id}/choose", new ChooseOfferInput("agency"))).StatusCode);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agency.PostAsync($"{AgencyOpen}/{request.Id}/send", null)).StatusCode);
 
-        var saved = await Read<OpenRequestDto>(await agency.PutAsJsonAsync($"{AgencyOpen}/{request.Id}/plan",
-            new OpenPlanInput(Complete() with { Name = "Lộ trình của Agency", BasePrice = 2100000m })));
-        Assert.Equal(("accepted", 2100000m), (saved.State, saved.MyPricePerGuest));
-        Assert.Equal("sent", (await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{request.Id}/send", null))).State);
-        await Read<OpenRequestDto>(await other.PostAsync($"{AgencyOpen}/{request.Id}/accept", null));
-        await Read<OpenRequestDto>(await other.PutAsJsonAsync($"{AgencyOpen}/{request.Id}/plan", new OpenPlanInput(Complete() with { BasePrice = 1900000m })));
-        await Read<OpenRequestDto>(await other.PostAsync($"{AgencyOpen}/{request.Id}/send", null));
+        var quoted = await Read<OpenRequestDto>(await agency.PutAsJsonAsync($"{AgencyOpen}/{request.Id}/quote", new OpenQuoteInput(2100000m, "Gồm xe 45 chỗ")));
+        Assert.Equal(("quoted", 2100000m), (quoted.State, quoted.MyPricePerGuest));
+        await Read<OpenRequestDto>(await other.PutAsJsonAsync($"{AgencyOpen}/{request.Id}/quote", new OpenQuoteInput(1900000m)));
         offers = await Read<OpenRequestOffersDto>(await customer.GetAsync($"{OpenRoot}/{request.Id}/offers"));
         Assert.Equal(2, offers.Offers.Count);
         Assert.Equal(1900000m, offers.Offers[0].PricePerGuest);
-        Assert.Equal("Lộ trình của Agency", offers.Offers.Single(o => o.AgencyId == "agency").Plan!.Name);
 
         var chosen = await Read<DesignRequestDto>(await customer.PostAsJsonAsync($"{OpenRoot}/{request.Id}/choose", new ChooseOfferInput("agency")));
         Assert.Equal(("reviewing", "agency"), (chosen.Status, chosen.AgencyId));
         Assert.Null(chosen.OpenUntil);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await customer.PostAsJsonAsync($"{OpenRoot}/{request.Id}/choose", new ChooseOfferInput("other"))).StatusCode);
 
-        // Agency được chọn đi tiếp như yêu cầu gửi trực tiếp, lộ trình mình đã gửi làm bản gốc để thiết kế.
+        // Agency được chọn đi tiếp như yêu cầu gửi trực tiếp, phương án AI làm bản gốc để thiết kế.
         var mine = Assert.Single(await Read<DesignRequestDto[]>(await agency.GetAsync("/api/v1/agency/tour-design-requests")), r => r.Id == request.Id);
         Assert.Equal("customer@example.test", mine.ContactEmail);
         var source = await Read<TourConfiguration>(await agency.GetAsync($"/api/v1/agency/tour-design-requests/{request.Id}/source"));
-        Assert.Equal("Lộ trình của Agency", source.Name);
+        Assert.Equal("Da Lat tour", source.Name);
         Assert.Equal("selected", (await Read<OpenRequestDto>(await agency.GetAsync($"{AgencyOpen}/{request.Id}"))).State);
 
-        // Agency còn lại thấy "khách chọn công ty khác", không sửa lộ trình hay chat thêm được.
+        // Agency còn lại thấy "khách chọn công ty khác", không báo giá hay chat thêm được.
         Assert.Equal("lost", Assert.Single(await Read<OpenRequestDto[]>(await other.GetAsync(AgencyOpen)), r => r.Id == request.Id).State);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await other.PutAsJsonAsync($"{AgencyOpen}/{request.Id}/plan", new OpenPlanInput(Complete()))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await other.PutAsJsonAsync($"{AgencyOpen}/{request.Id}/quote", new OpenQuoteInput(1500000m))).StatusCode);
         Assert.Empty(await Read<DesignRequestDto[]>(await other.GetAsync("/api/v1/agency/tour-design-requests")));
         Assert.False(await CanChat(app, "other", "customer"));
         await app.Inspect(async db => Assert.Contains(await db.WorkflowNotifications.Where(n => n.UserId == "other").Select(n => n.Message).ToListAsync(),
@@ -100,30 +88,25 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task Open_request_closes_after_a_week_and_can_be_cancelled()
+    public async Task Open_request_closes_after_three_days_and_can_be_cancelled()
     {
         await using var app = new App(); await app.Initialize();
         using var customer = await app.Login("customer"); using var agency = await app.Login("agency");
         var expired = await Read<DesignRequestDto>(await SendOpen(customer), HttpStatusCode.Created);
-        await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{expired.Id}/accept", null));
+        await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{expired.Id}/join", null));
         await app.Inspect(async db =>
         {
             var row = await db.TourDesignRequests.SingleAsync(r => r.Id == expired.Id);
-            row.CreatedAt = DateTime.UtcNow.AddDays(-OpenTourRequestService.OpenDays).AddMinutes(-1);
+            row.CreatedAt = DateTime.UtcNow.AddDays(-3).AddMinutes(-1);
             await db.SaveChangesAsync();
         });
         var mine = Assert.Single(await Read<DesignRequestDto[]>(await customer.GetAsync("/api/v1/tour-design-requests")));
         Assert.Equal(("closed", OpenTourRequestService.ExpiredReason), (mine.Status, mine.CloseReason));
         Assert.Equal("expired", Assert.Single(await Read<OpenRequestDto[]>(await agency.GetAsync(AgencyOpen))).State);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agency.PutAsJsonAsync($"{AgencyOpen}/{expired.Id}/plan", new OpenPlanInput(Complete()))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agency.PutAsJsonAsync($"{AgencyOpen}/{expired.Id}/quote", new OpenQuoteInput(1500000m))).StatusCode);
 
         var cancelled = await Read<DesignRequestDto>(await SendOpen(customer), HttpStatusCode.Created);
-        await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{cancelled.Id}/accept", null));
-        // "Bỏ qua": yêu cầu không hiện với Agency đó nữa, Agency khác vẫn thấy.
-        using var other = await app.Login("other");
-        Assert.Equal(HttpStatusCode.NoContent, (await other.PostAsync($"{AgencyOpen}/{cancelled.Id}/skip", null)).StatusCode);
-        Assert.DoesNotContain(await Read<OpenRequestDto[]>(await other.GetAsync(AgencyOpen)), r => r.Id == cancelled.Id);
-        Assert.Contains(await Read<OpenRequestDto[]>(await agency.GetAsync(AgencyOpen)), r => r.Id == cancelled.Id);
+        await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{cancelled.Id}/join", null));
         Assert.Equal("cancelled", (await Read<DesignRequestDto>(await customer.PostAsync($"/api/v1/tour-design-requests/{cancelled.Id}/cancel", null))).Status);
         Assert.Equal("cancelled", (await Read<OpenRequestDto>(await agency.GetAsync($"{AgencyOpen}/{cancelled.Id}"))).State);
 
@@ -132,21 +115,6 @@ public sealed partial class TourFlowTests
             "0900000000", DateTime.UtcNow.Date.AddDays(2), 4, Complete(), BudgetPerPerson: 2000000m))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await customer.PostAsJsonAsync(OpenRoot, new CreateOpenRequestInput("Khách", "customer@example.test",
             "0900000000", DateTime.UtcNow.Date.AddDays(20), 4, Complete()))).StatusCode);
-    }
-
-    [Fact]
-    public void Attraction_location_from_ai_is_only_trusted_when_it_is_clear()
-    {
-        static AiAttractionCheck Parse(string json) => TripOps.Service.Ai.OpenAiItineraryDraftGenerator.ParseAttractionCheck(
-            System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject(), "Nhà thờ Con Gà");
-
-        var far = Parse("""{"ticketPriceKind":"free","location":"elsewhere","area":"Đà Lạt"}""");
-        Assert.Equal(("elsewhere", "Đà Lạt"), (far.Location, far.Area));
-        Assert.Equal("in_area", Parse("""{"ticketPriceKind":"free","location":"in_area"}""").Location);
-        // "elsewhere" mà không ghi nơi nào, hoặc giá trị lạ → coi như AI không chắc.
-        Assert.Equal("unknown", Parse("""{"ticketPriceKind":"free","location":"elsewhere"}""").Location);
-        Assert.Equal("unknown", Parse("""{"ticketPriceKind":"free","location":"maybe"}""").Location);
-        Assert.Equal("unknown", Parse("""{"ticketPriceKind":"free"}""").Location);
     }
 
     [Fact]

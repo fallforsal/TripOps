@@ -354,7 +354,7 @@ function BookingCard({
         {showCancelButton && onCancel && (
           <button
             onClick={onCancel}
-            className="btn-lift px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+            className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
           >
             Hủy booking
           </button>
@@ -439,7 +439,7 @@ function ErrorMessage({
       <p className="text-red-600 mb-2">Lỗi: {error}</p>
       <button
         onClick={onRetry}
-        className="btn-lift px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700"
+        className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700"
       >
         Thử lại
       </button>

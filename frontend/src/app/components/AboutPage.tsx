@@ -164,7 +164,7 @@ export function AboutPage({ onShowLogin }: AboutPageProps) {
           </p>
           <button
             onClick={onShowLogin}
-            className="btn-lift inline-flex items-center gap-2 px-8 py-3 rounded-full bg-[#075985] text-white text-xs font-semibold hover:bg-[#F97316] transition-all duration-300 shadow-sm"
+            className="inline-flex items-center gap-2 px-8 py-3 rounded-full bg-[#075985] text-white text-xs font-semibold hover:bg-[#F97316] transition-all duration-300 shadow-sm"
           >
             <span>Trở thành thành viên TripOps</span>
             <ArrowRight className="w-4 h-4" />

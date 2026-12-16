@@ -85,16 +85,6 @@ public sealed record AiDraftRequest([Required, StringLength(255)] string Destina
 public sealed record AiAttractionOptionRequest([Required, StringLength(255)] string Name, [Required, StringLength(255)] string Destination);
 
 /// <summary>
-/// Điểm khách muốn đưa vào lộ trình, kèm vị trí theo kiến thức của AI:
-/// "in_area" (trong/gần điểm đến), "elsewhere" (ở tỉnh khác, Area ghi nơi đó), "unknown" (AI không chắc).
-/// </summary>
-public sealed record AiAttractionCheck(ActivityInput Activity, string Location = "unknown", string? Area = null);
-
-/// <summary>Kết quả trả khách: Location "elsewhere" thì không đưa vào lộ trình, Message giải thích lý do.</summary>
-public sealed record CustomerAttractionResult(string Name, string? Description, string? TicketPriceKind, decimal? TicketPricePerPerson,
-    string? TicketPriceSource, string Location, string? Area, string? Message);
-
-/// <summary>
 /// UC-038: khách sạn/nhà hàng AI được phép chọn khi soạn tour, theo thứ tự ưu tiên:
 /// "A" = danh bạ nhà cung cấp của chính Agency, "P" = dịch vụ Provider đã duyệt trên TripOps.
 /// Key ("A12", "P34") là mã AI dùng để chọn; backend chỉ nhận key có trong danh sách này.
@@ -148,10 +138,6 @@ public interface IItineraryDraftGenerator
     /// <summary>Phân loại giá vé tham khảo cho một điểm Agency muốn thay trong bản nháp.</summary>
     Task<ActivityInput> SuggestAttraction(AiAttractionOptionRequest request, CancellationToken ct)
         => Task.FromResult(new ActivityInput(request.Name.Trim(), TicketPriceKind: "unknown"));
-
-    /// <summary>Như SuggestAttraction, thêm vị trí của điểm so với điểm đến của tour (khách tự thêm/đổi điểm).</summary>
-    async Task<AiAttractionCheck> CheckAttraction(AiAttractionOptionRequest request, CancellationToken ct)
-        => new(await SuggestAttraction(request, ct));
 
     /// <summary>Bước 2: chọn chỗ ở, ăn uống cho khung tour từ danh sách ứng viên (ưu tiên A → P → bên ngoài).</summary>
     Task<AiServicePlan> PlanServices(TourConfiguration outline, AiDraftRequest request, IReadOnlyList<AiServiceCandidate> candidates, CancellationToken ct)

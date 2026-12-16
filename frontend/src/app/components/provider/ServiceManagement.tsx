@@ -81,7 +81,7 @@ export function ServiceManagement({
         </div>
         <button
           onClick={onCreateService}
-          className="btn-lift px-4 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors flex items-center gap-2"
+          className="px-4 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors flex items-center gap-2"
         >
           <Plus className="w-5 h-5" />
           Tạo dịch vụ mới
@@ -204,7 +204,7 @@ export function ServiceManagement({
           </p>
           <button
             onClick={onCreateService}
-            className="btn-lift px-6 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316]"
+            className="px-6 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316]"
           >
             Tạo dịch vụ đầu tiên
           </button>
