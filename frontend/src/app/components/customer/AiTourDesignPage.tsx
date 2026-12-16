@@ -11,7 +11,7 @@ import { getProvinceName, VIETNAM_PROVINCES } from "@/app/data/vietnamProvinces"
 import { ApiError } from "@/app/lib/http";
 import { formatVnd } from "@/app/lib/tourReview";
 import { clearFormDraft, FORM_DRAFT_KEYS, loadFormDraft, saveFormDraft } from "@/app/lib/formDraft";
-import { planEditIntent, applyRemoval, addAttraction, missingMustHaves } from "@/app/lib/customerPlanEdit";
+import { planEditIntent, applyRemoval, addAttraction, missingMustHaves, fixSplitSyllables, placeCase } from "@/app/lib/customerPlanEdit";
 import { attractionChangeTarget, replaceDraftAttraction } from "@/app/lib/aiDraftAttractionEdit";
 import {
   customerAiPlan, customerAttraction, OPEN_REQUEST_DAYS, priceCustomerPlan, sendOpenRequest, type CustomerPlan,
@@ -139,15 +139,17 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
     };
     setBusy("edit");
     try {
-      const change = attractionChangeTarget(text, plan.plan);
+      const typed = fixSplitSyllables(text);
+      const change = attractionChangeTarget(typed, plan.plan);
       if (change?.error) return say(change.error);
       if (change?.change) {
+        change.change.newName = placeCase(change.change.newName);
         const option = await customerAttraction(change.change.newName, plan.plan.destination || destination);
         if (option.location === "elsewhere") return say(option.message || `${option.name} không thuộc điểm đến của tour.`);
         return push(await reprice(replaceDraftAttraction(plan.plan, change.change, option)),
           `Đã đổi ${change.change.oldName} thành ${option.name}.${option.location === "unknown" && option.message ? ` ${option.message}` : ""}`);
       }
-      const intent = planEditIntent(text, plan.plan);
+      const intent = planEditIntent(typed, plan.plan);
       switch (intent.kind) {
         case "remove": {
           const result = applyRemoval(plan.plan, intent.name);

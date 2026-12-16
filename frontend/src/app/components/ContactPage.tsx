@@ -141,7 +141,7 @@ export function ContactPage({ onShowLogin }: ContactPageProps) {
 
                 <button
                   type="submit"
-                  className="px-8 py-3 rounded-full bg-[#075985] text-white text-xs font-semibold hover:bg-[#F97316] transition-all duration-300 shadow-sm"
+                  className="btn-lift px-8 py-3 rounded-full bg-[#075985] text-white text-xs font-semibold hover:bg-[#F97316] transition-all duration-300 shadow-sm"
                 >
                   Gửi yêu cầu tới TripOps
                 </button>

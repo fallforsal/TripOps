@@ -57,6 +57,12 @@ type View =
   | { kind: "preview"; request: OpenRequest; tour: Tour }
   | { kind: "edit"; request: OpenRequest; tour: Tour };
 
+// Nút viền: di chuột vào thì nổi lên (bóng đậm, nhích lên 1px).
+const LIFT = "transition-all duration-150 hover:-translate-y-px hover:shadow-md active:translate-y-0 active:shadow-sm disabled:hover:translate-y-0 disabled:hover:shadow-none";
+const SKIP_BUTTON = `border-rose-300 bg-white text-rose-600 hover:border-rose-400 hover:bg-rose-50 hover:text-rose-700 hover:shadow-rose-200 ${LIFT}`;
+const ACCEPT_BUTTON = `bg-[#075985] text-white hover:bg-[#0369a1] hover:shadow-sky-300 ${LIFT}`;
+const VIEW_BUTTON = `border-slate-300 bg-white text-slate-700 hover:border-[#075985] hover:bg-sky-50 hover:text-[#075985] hover:shadow-sky-200 ${LIFT}`;
+
 /**
  * Tab "Yêu cầu mở": mọi Agency thấy yêu cầu, bấm Nhận hoặc Bỏ qua. Nhận thì có bản lộ trình riêng (lộ trình AI của khách làm gốc):
  * chỉnh giờ, điểm tham quan, thêm khách sạn, nhà hàng, giá mỗi khách ở tab Bảng giá, rồi gửi cho khách. Khách chọn một công ty.
@@ -267,13 +273,13 @@ function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEd
         <div className="flex flex-wrap items-center gap-2">
           {r.state === "new" && (
             <>
-              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onSkip} className="text-slate-600">
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onSkip} className={SKIP_BUTTON}>
                 {spin("skip") ? <Loader2 className="h-4 w-4 animate-spin" /> : <EyeOff className="h-4 w-4" />} Bỏ qua
               </Button>
-              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onView}>
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onView} className={VIEW_BUTTON}>
                 {spin("view") ? <Loader2 className="h-4 w-4 animate-spin" /> : <Route className="h-4 w-4" />} Xem lộ trình
               </Button>
-              <Button size="sm" disabled={busy !== null} onClick={onAccept} className="bg-[#075985] text-white hover:bg-[#0369a1]">
+              <Button size="sm" disabled={busy !== null} onClick={onAccept} className={ACCEPT_BUTTON}>
                 {spin("accept") ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Nhận
               </Button>
             </>
@@ -281,7 +287,7 @@ function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEd
           {mine(r.state) && (
             <>
               <ChatWithButton userId={r.customerId} context={chatContext(r)}>Chat</ChatWithButton>
-              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onView}>
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onView} className={VIEW_BUTTON}>
                 {spin("view") ? <Loader2 className="h-4 w-4 animate-spin" /> : <Route className="h-4 w-4" />} Xem lộ trình
               </Button>
               <Button size="sm" variant="outline" disabled={busy !== null} onClick={onEdit}>
@@ -296,7 +302,7 @@ function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEd
             </>
           )}
           {!isOpen(r.state) && (
-            <Button size="sm" variant="outline" disabled={busy !== null} onClick={onView}>
+            <Button size="sm" variant="outline" disabled={busy !== null} onClick={onView} className={VIEW_BUTTON}>
               <Route className="h-4 w-4" /> Xem lộ trình
             </Button>
           )}
@@ -333,8 +339,8 @@ function OpenRequestBar({ request: r, busy, now, onBack, onAccept, onSkip, onEdi
       <div className="flex flex-wrap items-center gap-2">
         {r.state === "new" && (
           <>
-            <Button variant="outline" disabled={busy !== null} onClick={onSkip}><XCircle className="h-4 w-4" /> Bỏ qua</Button>
-            <Button disabled={busy !== null} onClick={onAccept} className="bg-[#075985] text-white hover:bg-[#0369a1]">
+            <Button variant="outline" disabled={busy !== null} onClick={onSkip} className={SKIP_BUTTON}><XCircle className="h-4 w-4" /> Bỏ qua</Button>
+            <Button disabled={busy !== null} onClick={onAccept} className={ACCEPT_BUTTON}>
               {busy === `accept-${r.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Nhận yêu cầu
             </Button>
           </>

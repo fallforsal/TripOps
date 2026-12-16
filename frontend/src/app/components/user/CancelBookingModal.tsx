@@ -165,7 +165,7 @@ export function CancelBookingModal({
               !selectedReason ||
               (selectedReason === "Khác" && !reason.trim())
             }
-            className="px-6 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+            className="btn-lift px-6 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Xác nhận hủy
           </button>

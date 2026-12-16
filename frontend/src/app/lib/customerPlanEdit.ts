@@ -16,6 +16,25 @@ const fold = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").r
   .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const tidy = (value: string) => value.trim().replace(/[.!?,;:]+$/u, "").replace(/\s+(đi|nhé|nha|giúp mình|giúp tôi|cho tôi)$/iu, "").trim();
 
+// Chữ cái có dấu đứng đầu phần vần ("ằng", "ành", "ơi"...).
+const VOWEL_WITH_MARK = "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ";
+const SPLIT_SYLLABLE = new RegExp(`(^|\\s)([bcdđghklmnpqrstvx]{1,3})\\s+([${VOWEL_WITH_MARK}][^\\s]*)`, "giu");
+
+/**
+ * Sửa lỗi bộ gõ tách đôi một tiếng: "b ằng" → "bằng", "th ành" → "thành", "nh à thờ" → "nhà thờ".
+ * Chỉ nối khi phía trước là cụm phụ âm đứng riêng (tiếng Việt không có từ nào chỉ gồm phụ âm).
+ */
+export function fixSplitSyllables(text: string): string {
+  return text.replace(SPLIT_SYLLABLE, (_all, lead: string, consonant: string, rest: string) => `${lead}${consonant}${rest}`);
+}
+
+/** Tên địa điểm khách gõ toàn chữ thường → viết hoa mỗi chữ ("công viên bạch đằng" → "Công Viên Bạch Đằng"). */
+export function placeCase(name: string): string {
+  const trimmed = name.trim();
+  if (trimmed !== trimmed.toLocaleLowerCase("vi-VN")) return trimmed.replace(/^./u, (c) => c.toLocaleUpperCase("vi-VN"));
+  return trimmed.replace(/(^|\s)(\p{L})/gu, (_all, space: string, c: string) => space + c.toLocaleUpperCase("vi-VN"));
+}
+
 export function planEditIntent(text: string, plan: TourConfiguration): PlanEditIntent {
   const t = text.trim();
   if (/(lên|tạo|làm)\s+(lại|lộ trình khác|phương án khác)|lộ trình khác|phương án khác/iu.test(t)) return { kind: "redo" };
@@ -32,7 +51,7 @@ export function planEditIntent(text: string, plan: TourConfiguration): PlanEditI
   const add = t.match(/^(?:thêm|bổ sung|cho thêm)\s+(?:điểm\s+|địa điểm\s+)?(.+?)(?:\s+(?:vào|ở|trong)\s+ngày\s*(\d{1,2}))?$/iu);
   if (add && !/^\d+\s*ngày/iu.test(add[1])) {
     const name = tidy(add[1]);
-    if (name.length >= 2) return { kind: "add", name: name.replace(/^./u, (c) => c.toLocaleUpperCase("vi-VN")), day: add[2] ? Number(add[2]) : undefined };
+    if (name.length >= 2) return { kind: "add", name: placeCase(name), day: add[2] ? Number(add[2]) : undefined };
   }
   const days = t.match(/(\d{1,2})\s*ngày/iu);
   if (days) return { kind: "days", days: Math.max(1, Math.min(14, Number(days[1]))) };

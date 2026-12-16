@@ -40,3 +40,12 @@ test("lists must-have places the AI left out", () => {
   assert.deepEqual(missingMustHaves("Lộ trình phải có Bàu Trắng, Tháp Chàm Poshanư; có 3 khách ăn chay", plan), ["Tháp Chàm Poshanư"]);
   assert.deepEqual(missingMustHaves("không leo dốc", plan), []);
 });
+
+test("split syllables from the keyboard are joined back, names typed in lowercase are capitalised", async () => {
+  const { fixSplitSyllables, placeCase } = await import("../src/app/lib/customerPlanEdit.ts");
+  assert.equal(fixSplitSyllables("thay hồ xuân hương b ằng công viên bạch đằng"), "thay hồ xuân hương bằng công viên bạch đằng");
+  assert.equal(fixSplitSyllables("đổi chợ đêm th ành nh à thờ con gà"), "đổi chợ đêm thành nhà thờ con gà");
+  assert.equal(fixSplitSyllables("đi ăn ở quận 1"), "đi ăn ở quận 1");
+  assert.equal(placeCase("công viên bạch đằng"), "Công Viên Bạch Đằng");
+  assert.equal(placeCase("chợ Đà Lạt"), "Chợ Đà Lạt");
+});
