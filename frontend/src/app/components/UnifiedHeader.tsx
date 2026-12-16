@@ -46,7 +46,7 @@ export function UnifiedHeader({
   const menuItems = [
     { id: "home", label: "Trang chủ" },
     { id: "book-tours", label: "Đặt Tour" },
-    { id: "custom-tour", label: "Thiết kế tour theo yêu cầu" },
+    { id: "custom-tour", label: "Thiết kế tour theo yêu cầu" }, { id: "ai-design", label: "Thiết kế tour với AI" },
   ];
 
   const roleLabels = {

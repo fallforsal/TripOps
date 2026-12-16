@@ -27,17 +27,15 @@ interface Turn {
   mealChoiceDay?: number;
   targetMeal?: MealTarget;
   targetDraftId?: number;
-  /** Khách: phương án AI lên cho đoàn, nút trả lời nhanh, yêu cầu mở đã gửi. */
-  plan?: PlannerTurn["plan"];
-  chips?: string[];
-  openRequestId?: number;
+  /** Khách: nút mở trang "Thiết kế tour với AI" (điền sẵn). */
+  designLink?: PlannerTurn["designLink"];
 }
 
 const WELCOME =
   "Xin chào! Mình là Trợ lý TripOps. Mình có thể gợi ý tour theo điểm đến, ngân sách, số người và giải thích cách đặt tour, thanh toán, chính sách hủy.";
 
 const CUSTOMER_WELCOME =
-  "Xin chào! Mình gợi ý tour có sẵn theo điểm đến, ngân sách, số người. Nếu chưa có tour hợp ý, mình sẽ lên phương án riêng cho đoàn kèm giá trọn gói vừa ngân sách, bạn ưng thì gửi cho các công ty lữ hành báo giá.";
+  "Xin chào! Mình gợi ý tour có sẵn theo điểm đến, ngân sách, số người. Nếu chưa có tour hợp ý, bạn có thể tự thiết kế tour với AI rồi gửi cho các công ty lữ hành để họ gửi lộ trình và giá.";
 
 const SUGGESTIONS = [
   "Tour Đà Lạt 3 ngày dưới 5 triệu",
@@ -143,8 +141,6 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const planner = useCustomerPlanner<Turn>({
     enabled: isCustomer, turns, setTurns, nextId: () => ++sequence.current,
-    setBusy: (busy, designing = false) => { setSending(busy); setDesigning(designing); },
-    setError,
   });
 
   const reset = () => {
@@ -158,7 +154,6 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
     setSavingTurn(null);
     retry.current = null;
     contextTourIds.current = [];
-    planner.reset();
   };
 
   // Đổi tài khoản (đăng nhập/đăng xuất) thì bắt đầu cuộc trò chuyện mới.
@@ -588,7 +583,7 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
           <span className="ai-floating-avatar" aria-hidden="true"><Sparkles size={17} /></span>
           <div>
             <strong>Trợ lý TripOps</strong>
-            <small>{isAgency ? "Soạn tour, góp ý chỗ ở, ăn uống cho Agency" : isCustomer ? "Tư vấn tour, lên phương án cho đoàn" : "Tư vấn tour và chính sách"}</small>
+            <small>{isAgency ? "Soạn tour, góp ý chỗ ở, ăn uống cho Agency" : isCustomer ? "Tư vấn tour, thiết kế tour với AI" : "Tư vấn tour và chính sách"}</small>
           </div>
         </div>
         <div className="ai-floating-actions">
@@ -658,7 +653,7 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
                 }}>Bữa tối ngày {turn.mealChoiceDay}</button>
               </div>
             )}
-            {isCustomer && planner.render(turn, sending, (text) => void send(text), () => { if (window.matchMedia("(max-width: 640px)").matches) onClose(); })}
+            {isCustomer && planner.render(turn, () => { if (window.matchMedia("(max-width: 640px)").matches) onClose(); })}
             {turn.design?.kind === "form" && (
               <AiTourDesignForm initial={turn.design.initial} disabled={sending} onSubmit={(r) => void designTour(r, turn.id)} />
             )}
@@ -679,7 +674,7 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
         {sending && (
           <div className="ai-turn assistant">
             {designing ? (
-              <p className="ai-bubble ai-progress">{isCustomer ? "Đang lên lịch trình và tính giá trọn gói cho đoàn. Việc này mất khoảng 30–60 giây…" : "Đang soạn lịch trình và chọn chỗ ở, ăn uống cho đoàn. Việc này mất khoảng 30–60 giây…"}</p>
+              <p className="ai-bubble ai-progress">Đang soạn lịch trình và chọn chỗ ở, ăn uống cho đoàn. Việc này mất khoảng 30–60 giây…</p>
             ) : (
               <p className="ai-bubble ai-typing" aria-label="Trợ lý đang trả lời"><span /><span /><span /></p>
             )}

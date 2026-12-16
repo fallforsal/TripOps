@@ -1,12 +1,13 @@
 import { http } from "@/app/lib/http";
-import type { TourConfiguration } from "@/app/services/wf02Tours";
+import { fromApiTour, type TourConfiguration } from "@/app/services/wf02Tours";
+import type { Tour } from "@/app/types";
 import type { AiAttractionOption } from "@/app/services/aiTourDraft";
 
 /**
  * Yêu cầu mở: khách lên phương án với AI rồi gửi cho mọi công ty lữ hành.
- * Công ty trao đổi + gửi báo giá sơ bộ; khách chọn một công ty đã báo giá trong 3 ngày.
+ * Công ty trao đổi + gửi báo giá sơ bộ; khách chọn một công ty đã báo giá trong 7 ngày.
  */
-export const OPEN_REQUEST_DAYS = 3;
+export const OPEN_REQUEST_DAYS = 7;
 
 /** Khách nhờ AI lên phương án: ngân sách mỗi khách bắt buộc, phương án phải vừa ngân sách. */
 export interface CustomerPlanRequest {
@@ -53,7 +54,8 @@ export interface OpenRequestInput {
   mealPerPerson?: number | null;
 }
 
-export type OpenRequestState = "new" | "talking" | "quoted" | "selected" | "lost" | "expired" | "cancelled";
+/** new: chưa nhận · accepted: đã nhận, đang chỉnh lộ trình · sent: đã gửi lộ trình + giá cho khách. */
+export type OpenRequestState = "new" | "accepted" | "sent" | "selected" | "lost" | "expired" | "cancelled";
 
 export interface OpenRequest {
   id: number;
@@ -76,6 +78,7 @@ export interface OpenRequest {
   state: OpenRequestState;
   myPricePerGuest: number | null;
   myNote: string | null;
+  /** Lúc gửi lộ trình cho khách. */
   myQuotedAt: string | null;
   plan?: TourConfiguration | null;
 }
@@ -91,8 +94,11 @@ export interface OpenOffer {
   completedTrips: number;
   pricePerGuest: number | null;
   note: string | null;
-  quotedAt: string | null;
+  sentAt: string | null;
   status: "active" | "selected" | "declined" | "expired" | "cancelled";
+  /** Agency đã gửi lộ trình + giá; chưa gửi thì pricePerGuest, plan là null. */
+  sent: boolean;
+  plan: TourConfiguration | null;
 }
 
 export interface OpenRequestOffers {
@@ -125,8 +131,20 @@ export const chooseOpenOffer = (id: string | number, agencyId: string) =>
 // ------------------------------------------------------------ Agency
 export const agencyOpenRequests = (signal?: AbortSignal) => http<OpenRequest[]>("/agency/open-requests", { signal });
 export const agencyOpenRequest = (id: number, signal?: AbortSignal) => http<OpenRequest>(`/agency/open-requests/${id}`, { signal });
-export const joinOpenRequest = (id: number) => http<OpenRequest>(`/agency/open-requests/${id}/join`, { method: "POST" });
-export const quoteOpenRequest = (id: number, pricePerGuest: number, note?: string | null) =>
-  http<OpenRequest>(`/agency/open-requests/${id}/quote`, { method: "PUT", body: JSON.stringify({ pricePerGuest, note: note || null }) });
+export const acceptOpenRequest = (id: number) => http<OpenRequest>(`/agency/open-requests/${id}/accept`, { method: "POST" });
+export const skipOpenRequest = (id: number) => http<void>(`/agency/open-requests/${id}/skip`, { method: "POST" });
+/** Bản lộ trình của Agency (chưa nhận thì là lộ trình AI của khách). */
+export const agencyOpenPlan = (id: number, signal?: AbortSignal) => http<TourConfiguration | null>(`/agency/open-requests/${id}/plan`, { signal });
+export const saveOpenPlan = (id: number, configuration: TourConfiguration) =>
+  http<OpenRequest>(`/agency/open-requests/${id}/plan`, { method: "PUT", body: JSON.stringify({ configuration }) });
+export const sendOpenPlan = (id: number) => http<OpenRequest>(`/agency/open-requests/${id}/send`, { method: "POST" });
 
 export { timeLeft, unseenOpenCount } from "@/app/lib/openRequestTime";
+
+/** Lộ trình (cấu hình tour) → Tour để mở trong trang sửa tour hoặc xem như trang tour. */
+export const planToTour = (configuration: TourConfiguration, agencyId: string, agencyName?: string): Tour => {
+  const now = new Date().toISOString();
+  const tour = fromApiTour({ id: 0, agencyId, code: null, status: "draft", visibility: "hidden", isRequest: true, isAiGenerated: true,
+    version: 1, configuration: { ...configuration, code: null }, createdAt: now, updatedAt: now });
+  return agencyName ? { ...tour, companyName: agencyName } : tour;
+};

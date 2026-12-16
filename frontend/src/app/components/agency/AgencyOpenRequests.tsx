@@ -1,24 +1,28 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowLeft, BedDouble, Building2, CalendarDays, CheckCircle2, Clock, Loader2, MapPin, MessageCircle, Send, Sparkles,
-  Users, UtensilsCrossed, Wallet, XCircle,
+  ArrowLeft, Building2, CalendarDays, CheckCircle2, Clock, EyeOff, Loader2, MapPin, MessageCircle, Route, Send, Sparkles,
+  SquarePen, Users, XCircle,
 } from "lucide-react";
+import type { Service, Tour, TourCompany } from "@/app/types";
 import { Button } from "@/app/components/ui/button";
 import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
-import { useChat } from "@/app/contexts/ChatContext";
+import { TourDetailPage } from "@/app/components/user/TourDetailPage";
+import { TourFormPage } from "@/app/components/agency/AgencyTourManagement";
 import { toast } from "@/app/lib/notifications";
+import { confirmAction } from "@/app/lib/notificationDialogs";
 import { formatVnd } from "@/app/lib/tourReview";
 import { ListPager } from "@/app/components/common/ListPager";
 import { pageSlice, clampPage } from "@/app/lib/pagination";
+import { toConfiguration } from "@/app/services/wf02Tours";
 import {
-  agencyOpenRequest, agencyOpenRequests, joinOpenRequest, quoteOpenRequest, timeLeft, unseenOpenCount,
-  type OpenRequest, type OpenRequestState,
+  acceptOpenRequest, agencyOpenPlan, agencyOpenRequest, agencyOpenRequests, planToTour, saveOpenPlan, sendOpenPlan, skipOpenRequest,
+  timeLeft, unseenOpenCount, type OpenRequest, type OpenRequestState,
 } from "@/app/services/openRequests";
 
 const STATE: Record<OpenRequestState, { label: string; tone: string }> = {
   new: { label: "Mới", tone: "bg-amber-50 text-amber-800 border-amber-200" },
-  talking: { label: "Đang trao đổi", tone: "bg-sky-50 text-[#075985] border-sky-200" },
-  quoted: { label: "Đã báo giá", tone: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+  accepted: { label: "Đã nhận · chưa gửi khách", tone: "bg-sky-50 text-[#075985] border-sky-200" },
+  sent: { label: "Đã gửi lộ trình cho khách", tone: "bg-indigo-50 text-indigo-700 border-indigo-200" },
   selected: { label: "Được khách chọn", tone: "bg-emerald-50 text-emerald-700 border-emerald-200" },
   lost: { label: "Khách chọn công ty khác", tone: "bg-slate-100 text-slate-600 border-slate-200" },
   expired: { label: "Hết hạn", tone: "bg-slate-100 text-slate-500 border-slate-200" },
@@ -27,12 +31,12 @@ const STATE: Record<OpenRequestState, { label: string; tone: string }> = {
 const FILTERS: { id: string; label: string; match: (s: OpenRequestState) => boolean }[] = [
   { id: "all", label: "Tất cả", match: () => true },
   { id: "new", label: "Mới", match: (s) => s === "new" },
-  { id: "talking", label: "Đang trao đổi", match: (s) => s === "talking" || s === "quoted" },
+  { id: "mine", label: "Đã nhận", match: (s) => s === "accepted" || s === "sent" },
   { id: "done", label: "Đã có kết quả", match: (s) => s === "selected" || s === "lost" || s === "expired" || s === "cancelled" },
 ];
-const open = (s: OpenRequestState) => s === "new" || s === "talking" || s === "quoted";
+const isOpen = (s: OpenRequestState) => s === "new" || s === "accepted" || s === "sent";
+const mine = (s: OpenRequestState) => s === "accepted" || s === "sent";
 const date = (value: string | null) => (value ? new Date(value).toLocaleDateString("vi-VN") : "");
-const MEAL: Record<string, string> = { breakfast: "Sáng", lunch: "Trưa", dinner: "Tối" };
 
 /** Số yêu cầu mở Agency chưa xem, cho chấm đỏ trên menu và tab. */
 export function useOpenRequestBadge(enabled = true) {
@@ -49,20 +53,32 @@ export function useOpenRequestBadge(enabled = true) {
   return count;
 }
 
-/** Tab "Yêu cầu mở": mọi Agency thấy phương án AI của khách, trao đổi và gửi báo giá sơ bộ; khách chọn một công ty. */
-export function AgencyOpenRequests({ onDetailChange, onChosen }: { onDetailChange?: (focused: boolean) => void; onChosen?: () => void }) {
+type View =
+  | { kind: "preview"; request: OpenRequest; tour: Tour }
+  | { kind: "edit"; request: OpenRequest; tour: Tour };
+
+/**
+ * Tab "Yêu cầu mở": mọi Agency thấy yêu cầu, bấm Nhận hoặc Bỏ qua. Nhận thì có bản lộ trình riêng (lộ trình AI của khách làm gốc):
+ * chỉnh giờ, điểm tham quan, thêm khách sạn, nhà hàng, giá mỗi khách ở tab Bảng giá, rồi gửi cho khách. Khách chọn một công ty.
+ */
+export function AgencyOpenRequests({ company, services, onDetailChange, onChosen }: {
+  company: TourCompany;
+  services: Service[];
+  onDetailChange?: (focused: boolean) => void;
+  onChosen?: () => void;
+}) {
   const [rows, setRows] = useState<OpenRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const [detail, setDetail] = useState<OpenRequest | null>(null);
+  const [view, setView] = useState<View | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async (background = false) => {
     try {
-      const list = await agencyOpenRequests();
-      setRows(list);
+      setRows(await agencyOpenRequests());
       setError("");
     } catch (e) {
       if (!background) setError(e instanceof Error ? e.message : "Không tải được yêu cầu mở.");
@@ -77,11 +93,80 @@ export function AgencyOpenRequests({ onDetailChange, onChosen }: { onDetailChang
     const timer = window.setInterval(() => void load(true), 20000);
     return () => window.clearInterval(timer);
   }, [load]);
-  useEffect(() => onDetailChange?.(detail !== null), [detail, onDetailChange]);
+  useEffect(() => onDetailChange?.(view !== null), [view, onDetailChange]);
 
-  if (detail) {
-    return <OpenRequestDetail request={detail} onBack={() => { setDetail(null); void load(true); }}
-      onChanged={(next) => { setDetail(next); setRows((old) => old.map((r) => (r.id === next.id ? { ...r, ...next, plan: undefined } : r))); if (next.state === "selected") onChosen?.(); }} />;
+  const replace = (next: OpenRequest) => {
+    setRows((old) => old.map((r) => (r.id === next.id ? { ...r, ...next, plan: undefined } : r)));
+    if (next.state === "selected") onChosen?.();
+  };
+
+  const run = async (key: string, work: () => Promise<void>) => {
+    setBusy(key);
+    try { await work(); } catch (e) { toast.error(e instanceof Error ? e.message : "Thao tác không thành công."); void load(true); }
+    finally { setBusy(null); }
+  };
+
+  /** "Xem lộ trình": chưa nhận thì xem lộ trình AI của khách như trang tour; đã nhận thì xem bản của mình. */
+  const openPlan = (r: OpenRequest) => run(`view-${r.id}`, async () => {
+    const plan = await agencyOpenPlan(r.id);
+    if (!plan) throw new Error("Yêu cầu này chưa có lộ trình.");
+    setView({ kind: "preview", request: r, tour: planToTour(plan, company.id, mine(r.state) ? company.name : "Lộ trình khách lên với AI") });
+  });
+  const edit = (r: OpenRequest) => run(`edit-${r.id}`, async () => {
+    const plan = await agencyOpenPlan(r.id);
+    if (!plan) throw new Error("Yêu cầu này chưa có lộ trình.");
+    setView({ kind: "edit", request: r, tour: { ...planToTour(plan, company.id, company.name), companyLogo: company.logo } });
+  });
+  const accept = (r: OpenRequest, thenEdit = false) => run(`accept-${r.id}`, async () => {
+    const next = await acceptOpenRequest(r.id);
+    replace(next);
+    toast.success("Đã nhận yêu cầu. Chỉnh lộ trình, thêm khách sạn, nhà hàng và giá rồi gửi cho khách.");
+    if (thenEdit) {
+      const plan = await agencyOpenPlan(r.id);
+      if (plan) setView({ kind: "edit", request: next, tour: { ...planToTour(plan, company.id, company.name), companyLogo: company.logo } });
+    } else setView(null);
+  });
+  const skip = (r: OpenRequest) => run(`skip-${r.id}`, async () => {
+    if (!(await confirmAction(`Bỏ qua yêu cầu #${r.id} (${r.destination})? Yêu cầu này sẽ không hiện trong danh sách của bạn nữa.`,
+      { title: "Bỏ qua yêu cầu", confirmLabel: "Bỏ qua" }))) return;
+    await skipOpenRequest(r.id);
+    setRows((old) => old.filter((x) => x.id !== r.id));
+    setView(null);
+  });
+  const send = (r: OpenRequest) => run(`send-${r.id}`, async () => {
+    const next = await sendOpenPlan(r.id);
+    replace(next);
+    toast.success(r.state === "sent" ? "Đã gửi lại lộ trình cho khách." : "Đã gửi lộ trình và giá cho khách.");
+  });
+
+  if (view?.kind === "edit") {
+    const r = view.request;
+    return (
+      <TourFormPage
+        key={`open-${r.id}`}
+        company={company}
+        tour={view.tour}
+        isCustomTour
+        initialTab="itinerary"
+        onBack={() => { setView(null); void load(true); }}
+        onSubmit={async (data) => {
+          const next = await saveOpenPlan(r.id, toConfiguration({ ...view.tour, ...data }));
+          replace(next);
+          toast.success(next.state === "sent" ? "Đã lưu. Khách thấy ngay bản mới." : "Đã lưu lộ trình. Bấm \"Gửi cho khách\" khi sẵn sàng.");
+        }}
+      />
+    );
+  }
+
+  if (view?.kind === "preview") {
+    const r = rows.find((x) => x.id === view.request.id) ?? view.request;
+    return (
+      <div className="space-y-3">
+        <OpenRequestBar request={r} busy={busy} now={now} onBack={() => setView(null)}
+          onAccept={() => accept(r, true)} onSkip={() => skip(r)} onEdit={() => edit(r)} onSend={() => send(r)} />
+        <TourDetailPage tour={view.tour} services={services} currentUser={company} previewOnly onBack={() => setView(null)} />
+      </div>
+    );
   }
 
   const active = FILTERS.find((f) => f.id === filter) ?? FILTERS[0];
@@ -90,19 +175,16 @@ export function AgencyOpenRequests({ onDetailChange, onChosen }: { onDetailChang
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
-
-        <div className="flex flex-wrap gap-1.5">
-          {FILTERS.map((f) => {
-            const count = rows.filter((r) => f.match(r.state)).length;
-            return (
-              <button key={f.id} type="button" onClick={() => { setFilter(f.id); setPage(1); }}
-                className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${filter === f.id ? "border-[#075985] bg-[#075985] text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>
-                {f.label} <span className="tabular-nums opacity-80">({count})</span>
-              </button>
-            );
-          })}
-        </div>
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+        {FILTERS.map((f) => {
+          const count = rows.filter((r) => f.match(r.state)).length;
+          return (
+            <button key={f.id} type="button" onClick={() => { setFilter(f.id); setPage(1); }}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${filter === f.id ? "border-[#075985] bg-[#075985] text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>
+              {f.label} <span className="tabular-nums opacity-80">({count})</span>
+            </button>
+          );
+        })}
       </div>
 
       {error && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
@@ -112,20 +194,13 @@ export function AgencyOpenRequests({ onDetailChange, onChosen }: { onDetailChang
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
           <Sparkles className="mx-auto h-7 w-7 text-slate-300" />
           <p className="mt-2 text-sm font-semibold text-slate-700">Chưa có yêu cầu mở nào</p>
-          <p className="mt-1 text-xs text-slate-500">Khi khách gửi phương án từ Trợ lý AI, yêu cầu sẽ hiện ở đây.</p>
+          <p className="mt-1 text-xs text-slate-500">Khi khách thiết kế tour với AI và gửi đi, yêu cầu sẽ hiện ở đây.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {pageSlice(shown, current).map((r) => (
-            <OpenRequestCard key={r.id} request={r} now={now} onOpen={async () => {
-              try {
-                const next = open(r.state) ? await joinOpenRequest(r.id) : await agencyOpenRequest(r.id);
-                setDetail(next);
-              } catch (e) {
-                toast.error(e instanceof Error ? e.message : "Không mở được yêu cầu.");
-                void load(true);
-              }
-            }} />
+            <OpenRequestCard key={r.id} request={r} now={now} busy={busy}
+              onView={() => openPlan(r)} onAccept={() => accept(r)} onSkip={() => skip(r)} onEdit={() => edit(r)} onSend={() => send(r)} />
           ))}
         </div>
       )}
@@ -134,30 +209,34 @@ export function AgencyOpenRequests({ onDetailChange, onChosen }: { onDetailChang
   );
 }
 
-function OpenRequestCard({ request: r, now, onOpen }: { request: OpenRequest; now: number; onOpen: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
+const chatContext = (r: OpenRequest) => ({ kind: "design-request" as const, id: r.id, title: `Yêu cầu mở #${r.id}`, subtitle: r.destination });
+
+function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEdit, onSend }: {
+  request: OpenRequest; now: number; busy: string | null;
+  onView: () => void; onAccept: () => void; onSkip: () => void; onEdit: () => void; onSend: () => void;
+}) {
   const total = r.budgetPerPerson ? r.budgetPerPerson * r.numberOfPeople : null;
   const state = STATE[r.state];
+  const spin = (key: string) => busy === `${key}-${r.id}`;
   return (
     <article className={`flex flex-col gap-3 rounded-2xl border bg-white p-4 shadow-2xs ${r.state === "new" ? "border-amber-200" : "border-slate-200"}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${state.tone}`}>{state.label}</span>
-            {open(r.state) && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
-                <Clock className="h-3 w-3" />{timeLeft(r.expiresAt, now)}
-              </span>
-            )}
-            <span className="text-[11px] text-slate-400">#{r.id}</span>
-          </div>
-          <h3 className="mt-1.5 truncate text-base font-bold text-slate-900">{r.planName}</h3>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-            <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-slate-400" />{r.destination}</span>
-            <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5 text-slate-400" />{date(r.departureDate)} – {date(r.returnDate)}</span>
-            <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5 text-slate-400" />{r.numberOfPeople} khách</span>
-          </p>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${state.tone}`}>{state.label}</span>
+          {isOpen(r.state) && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+              <Clock className="h-3 w-3" />{timeLeft(r.expiresAt, now)}
+            </span>
+          )}
+          <span className="text-[11px] text-slate-400">#{r.id}</span>
         </div>
+        <h3 className="mt-1.5 truncate text-base font-bold text-slate-900">{r.planName}</h3>
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+          <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-slate-400" />{r.destination}</span>
+          <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5 text-slate-400" />{date(r.departureDate)} – {date(r.returnDate)}</span>
+          <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5 text-slate-400" />{r.numberOfPeople} khách</span>
+          {r.departureProvinceName && <span>Khởi hành từ {r.departureProvinceName}</span>}
+        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-2 text-xs">
@@ -167,9 +246,9 @@ function OpenRequestCard({ request: r, now, onOpen }: { request: OpenRequest; no
           {total ? <span className="block text-slate-500">Tổng ~{formatVnd(total)}</span> : null}
         </div>
         <div className="rounded-xl bg-sky-50 p-2.5">
-          <span className="block text-slate-500">Giá tham khảo (AI)</span>
+          <span className="block text-slate-500">Giá tổng dự kiến (AI)</span>
           <b className="text-[#075985]">{r.referencePricePerGuest ? `${formatVnd(r.referencePricePerGuest)}/khách` : "Chưa tính được"}</b>
-          {r.myPricePerGuest ? <span className="block text-indigo-700">Bạn báo: {formatVnd(r.myPricePerGuest)}/khách</span> : null}
+          {r.myPricePerGuest ? <span className="block text-indigo-700">Giá của bạn: {formatVnd(r.myPricePerGuest)}/khách</span> : null}
         </div>
       </div>
 
@@ -185,150 +264,91 @@ function OpenRequestCard({ request: r, now, onOpen }: { request: OpenRequest; no
           <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
           <span className="truncate">{r.customerName}{r.businessName ? ` · ${r.businessName}` : ""}</span>
         </span>
-        <Button size="sm" disabled={busy} className={open(r.state) ? "bg-[#075985] text-white hover:bg-[#0369a1]" : ""} variant={open(r.state) ? "default" : "outline"}
-          onClick={async () => { setBusy(true); try { await onOpen(); } finally { setBusy(false); } }}>
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />}
-          {open(r.state) ? "Xem & chat với khách" : "Xem lại"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {r.state === "new" && (
+            <>
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onSkip} className="text-slate-600">
+                {spin("skip") ? <Loader2 className="h-4 w-4 animate-spin" /> : <EyeOff className="h-4 w-4" />} Bỏ qua
+              </Button>
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onView}>
+                {spin("view") ? <Loader2 className="h-4 w-4 animate-spin" /> : <Route className="h-4 w-4" />} Xem lộ trình
+              </Button>
+              <Button size="sm" disabled={busy !== null} onClick={onAccept} className="bg-[#075985] text-white hover:bg-[#0369a1]">
+                {spin("accept") ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Nhận
+              </Button>
+            </>
+          )}
+          {mine(r.state) && (
+            <>
+              <ChatWithButton userId={r.customerId} context={chatContext(r)}>Chat</ChatWithButton>
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onView}>
+                {spin("view") ? <Loader2 className="h-4 w-4 animate-spin" /> : <Route className="h-4 w-4" />} Xem lộ trình
+              </Button>
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onEdit}>
+                {spin("edit") ? <Loader2 className="h-4 w-4 animate-spin" /> : <SquarePen className="h-4 w-4" />} Chỉnh lộ trình & giá
+              </Button>
+              <Button size="sm" disabled={busy !== null || !r.myPricePerGuest} onClick={onSend}
+                title={r.myPricePerGuest ? undefined : "Mở \"Chỉnh lộ trình & giá\", điền giá ở tab Bảng giá rồi lưu"}
+                className="bg-[#075985] text-white hover:bg-[#0369a1]">
+                {spin("send") ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                {r.state === "sent" ? "Gửi lại cho khách" : "Gửi cho khách"}
+              </Button>
+            </>
+          )}
+          {!isOpen(r.state) && (
+            <Button size="sm" variant="outline" disabled={busy !== null} onClick={onView}>
+              <Route className="h-4 w-4" /> Xem lộ trình
+            </Button>
+          )}
+        </div>
       </div>
     </article>
   );
 }
 
-function OpenRequestDetail({ request: r, onBack, onChanged }: { request: OpenRequest; onBack: () => void; onChanged: (next: OpenRequest) => void }) {
-  const { openChat } = useChat();
-  const [price, setPrice] = useState(r.myPricePerGuest ? String(r.myPricePerGuest) : "");
-  const [note, setNote] = useState(r.myNote ?? "");
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState("");
-  const days = [...(r.plan?.timelines ?? [])].sort((a, b) => a.dayNumber - b.dayNumber);
+/** Thanh trên cùng khi xem lộ trình: trạng thái, hạn, và các nút Nhận / Bỏ qua hoặc Chỉnh / Gửi. */
+function OpenRequestBar({ request: r, busy, now, onBack, onAccept, onSkip, onEdit, onSend }: {
+  request: OpenRequest; busy: string | null; now: number;
+  onBack: () => void; onAccept: () => void; onSkip: () => void; onEdit: () => void; onSend: () => void;
+}) {
   const state = STATE[r.state];
-  const context = { kind: "design-request" as const, id: r.id, title: `Yêu cầu mở #${r.id}`, subtitle: r.destination };
-
-  // Mở trao đổi xong thì mở luôn khung chat với khách.
-  useEffect(() => {
-    if (r.state === "talking" || r.state === "new") void openChat(r.customerId, context).catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [r.id]);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const value = Number(price.replace(/[^\d]/g, ""));
-    if (!(value >= 1000)) return setProblem("Nhập giá mỗi khách (đ).");
-    setProblem("");
-    setSaving(true);
-    try {
-      const next = await quoteOpenRequest(r.id, value, note.trim());
-      onChanged({ ...next, plan: r.plan });
-      toast.success(r.myQuotedAt ? "Đã cập nhật báo giá." : "Đã gửi báo giá sơ bộ cho khách.");
-    } catch (err) {
-      setProblem(err instanceof Error ? err.message : "Không gửi được báo giá.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-        <div className="space-y-1">
-          <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#075985]">
-            <ArrowLeft className="h-3.5 w-3.5" /> Quay lại yêu cầu mở
-          </button>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900">Yêu cầu mở #{r.id}</h1>
-            <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${state.tone}`}>{state.label}</span>
-            {open(r.state) && <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700"><Clock className="h-3 w-3" />{timeLeft(r.expiresAt)}</span>}
-          </div>
-          <p className="text-sm text-slate-500">{r.customerName}{r.businessName ? ` · ${r.businessName}` : ""}</p>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+      <div className="space-y-1">
+        <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#075985]">
+          <ArrowLeft className="h-3.5 w-3.5" /> Quay lại yêu cầu mở
+        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-lg font-bold text-slate-900">Yêu cầu mở #{r.id} · {r.destination}</h1>
+          <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${state.tone}`}>{state.label}</span>
+          {isOpen(r.state) && <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700"><Clock className="h-3 w-3" />{timeLeft(r.expiresAt, now)}</span>}
         </div>
-        {(open(r.state) || r.state === "selected") && <ChatWithButton userId={r.customerId} context={context}>Chat với khách</ChatWithButton>}
+        <p className="text-xs text-slate-500">
+          {r.state === "new" ? "Lộ trình khách lên với AI. Nhận yêu cầu để có bản riêng: chỉnh giờ, điểm tham quan, thêm khách sạn, nhà hàng và giá."
+            : mine(r.state) ? "Bản lộ trình của công ty bạn, đúng như khách sẽ thấy." : r.state === "selected"
+              ? "Khách đã chọn công ty bạn. Yêu cầu đã chuyển sang tab Yêu cầu gửi trực tiếp để hoàn thiện tour." : "Yêu cầu đã đóng."}
+          {r.additionalInfo ? ` Ghi chú của khách: ${r.additionalInfo.split("\n")[0]}` : ""}
+        </p>
       </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px] lg:items-start">
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="border-b border-slate-100 pb-3">
-            <h2 className="flex items-center gap-2 text-base font-bold text-[#075985]"><Sparkles className="h-4 w-4" />Phương án khách lên với AI</h2>
-            <p className="mt-0.5 text-sm font-semibold text-slate-900">{r.planName}</p>
-            <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
-              <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{r.destination}</span>
-              <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{date(r.departureDate)} – {date(r.returnDate)}</span>
-              <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" />{r.numberOfPeople} khách</span>
-              {r.departureProvinceName && <span>Khởi hành từ {r.departureProvinceName}</span>}
-            </p>
-          </div>
-          {days.length === 0 ? <p className="text-sm text-slate-500">Không có lịch trình chi tiết.</p> : (
-            <ol className="space-y-3">
-              {days.map((d) => (
-                <li key={d.dayNumber} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-                  <p className="text-sm font-semibold text-slate-900">Ngày {d.dayNumber}: {d.title}</p>
-                  {d.activities?.length ? (
-                    <p className="mt-1 text-xs text-slate-600">{d.activities.map((a) => a.name).filter(Boolean).join(" → ")}</p>
-                  ) : null}
-                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-                    {(d.meals ?? []).filter((m) => m.isDefault !== false).map((m, i) => (
-                      <span key={`m${i}`} className="inline-flex items-center gap-1"><UtensilsCrossed className="h-3 w-3 text-slate-400" />{MEAL[m.mealType] ?? m.mealType}: {m.restaurantName}</span>
-                    ))}
-                    {(d.accommodations ?? []).filter((a) => a.isDefault !== false).map((a, i) => (
-                      <span key={`h${i}`} className="inline-flex items-center gap-1"><BedDouble className="h-3 w-3 text-slate-400" />{a.hotelName}</span>
-                    ))}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-          {r.additionalInfo && (
-            <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-3 text-sm text-amber-900">
-              <b>Khách ghi chú:</b>
-              <p className="mt-1 whitespace-pre-wrap">{r.additionalInfo}</p>
-            </div>
-          )}
-        </section>
-
-        <aside className="space-y-4 lg:sticky lg:top-6">
-          <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-2xs">
-            <div className="flex items-center justify-between"><span className="text-slate-500">Ngân sách khách</span><b>{r.budgetPerPerson ? `${formatVnd(r.budgetPerPerson)}/khách` : "Chưa nêu"}</b></div>
-            <div className="flex items-center justify-between"><span className="text-slate-500">Giá tham khảo (AI)</span><b className="text-[#075985]">{r.referencePricePerGuest ? `${formatVnd(r.referencePricePerGuest)}/khách` : "—"}</b></div>
-            {r.hotelStars && <div className="flex items-center justify-between"><span className="text-slate-500">Khách sạn</span><b>{r.hotelStars}</b></div>}
-            <p className="text-xs text-slate-500">Giá tham khảo do hệ thống tính từ giá dịch vụ trên TripOps, chỉ để đối chiếu.</p>
-          </div>
-
-          {r.state === "selected" ? (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-              <p className="flex items-center gap-2 font-semibold"><CheckCircle2 className="h-4 w-4" />Khách đã chọn công ty bạn</p>
-              <p className="mt-1">Yêu cầu đã chuyển sang tab <b>Yêu cầu gửi trực tiếp</b>, phương án của khách là bản gốc để bạn thiết kế tour.</p>
-            </div>
-          ) : !open(r.state) ? (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-              <p className="flex items-center gap-2 font-semibold"><XCircle className="h-4 w-4" />{state.label}</p>
-              {r.myPricePerGuest ? <p className="mt-1">Báo giá của bạn: {formatVnd(r.myPricePerGuest)}/khách.</p> : null}
-            </div>
-          ) : (
-            <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-              <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900"><Wallet className="h-4 w-4 text-[#075985]" />Báo giá sơ bộ</h3>
-              <label className="block text-xs font-semibold text-slate-700">
-                Giá mỗi khách (đ) <span className="text-rose-600">*</span>
-                <input inputMode="numeric" value={price ? Number(price).toLocaleString("vi-VN") : ""}
-                  onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, "").replace(/^0+/, "").slice(0, 10))}
-                  placeholder={r.referencePricePerGuest ? `Ví dụ: ${r.referencePricePerGuest.toLocaleString("vi-VN")}` : "Ví dụ: 2.000.000"}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal outline-none focus:border-[#075985]" />
-              </label>
-              {Number(price) > 0 && <p className="text-xs text-slate-500">Tổng đoàn ~{formatVnd(Number(price) * r.numberOfPeople)}</p>}
-              <label className="block text-xs font-semibold text-slate-700">
-                Ghi chú cho khách
-                <textarea value={note} onChange={(e) => setNote(e.target.value.slice(0, 2000))} rows={3}
-                  placeholder="Giá gồm/không gồm, đổi khách sạn, xe đưa đón…"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal outline-none focus:border-[#075985]" />
-              </label>
-              {problem && <p className="text-xs text-rose-600">{problem}</p>}
-              <Button type="submit" disabled={saving} className="w-full bg-[#075985] text-white hover:bg-[#0369a1]">
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                {r.myQuotedAt ? "Cập nhật báo giá" : "Gửi báo giá cho khách"}
-              </Button>
-              <p className="text-xs text-slate-500">Khách chỉ chọn được công ty đã báo giá. Bạn sửa được giá cho tới khi khách chọn.</p>
-            </form>
-          )}
-        </aside>
+      <div className="flex flex-wrap items-center gap-2">
+        {r.state === "new" && (
+          <>
+            <Button variant="outline" disabled={busy !== null} onClick={onSkip}><XCircle className="h-4 w-4" /> Bỏ qua</Button>
+            <Button disabled={busy !== null} onClick={onAccept} className="bg-[#075985] text-white hover:bg-[#0369a1]">
+              {busy === `accept-${r.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Nhận yêu cầu
+            </Button>
+          </>
+        )}
+        {mine(r.state) && (
+          <>
+            <ChatWithButton userId={r.customerId} context={chatContext(r)}><MessageCircle className="h-4 w-4" /> Chat với khách</ChatWithButton>
+            <Button variant="outline" disabled={busy !== null} onClick={onEdit}><SquarePen className="h-4 w-4" /> Chỉnh lộ trình & giá</Button>
+            <Button disabled={busy !== null || !r.myPricePerGuest} onClick={onSend} className="bg-[#075985] text-white hover:bg-[#0369a1]">
+              {busy === `send-${r.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              {r.state === "sent" ? "Gửi lại cho khách" : "Gửi cho khách"}
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );

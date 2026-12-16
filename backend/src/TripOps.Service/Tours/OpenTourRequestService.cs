@@ -9,14 +9,14 @@ namespace TripOps.Service.Tours;
 
 /// <summary>
 /// Yêu cầu mở: khách lên phương án với AI rồi gửi cho mọi Agency đã duyệt.
-/// Agency mở trao đổi (chat) và gửi báo giá sơ bộ; khách chọn một Agency đã báo giá trong 3 ngày,
+/// Agency mở trao đổi (chat) và gửi báo giá sơ bộ; khách chọn một Agency đã báo giá trong 7 ngày,
 /// các Agency còn lại tự nhận "khách đã chọn công ty khác". Sau khi chọn, yêu cầu đi tiếp như yêu cầu gửi trực tiếp.
 /// </summary>
 public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService accounts, TourService tours,
     AgencyDiscoveryService discovery, CloudinaryStorage storage)
 {
-    public const int OpenDays = 3;
-    public const string ExpiredReason = "Hết 3 ngày mà chưa chọn công ty lữ hành nào.";
+    public const int OpenDays = 7;
+    public const string ExpiredReason = "Hết 7 ngày mà chưa chọn công ty lữ hành nào.";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static void Require(bool ok, string message) { if (!ok) throw new TourException(422, message); }
     public static DateTime ExpiresAt(TourDesignRequest r) => TourService.SpecifyUtc(r.CreatedAt ?? DateTime.UtcNow).AddDays(OpenDays);
@@ -138,19 +138,21 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
         var lines = new List<string>();
         if (!string.IsNullOrWhiteSpace(note)) lines.Add(note.Trim());
         lines.Add($"Tiêu chuẩn: khách sạn {p.HotelStars} sao, {CustomerPlanRates.GuestsPerRoom} khách/phòng; {b.MealCount} bữa chính ~{TourReviewService.Vnd(b.MealPerPerson)}/người; {b.Vehicle}.");
-        lines.Add($"Giá tham khảo hệ thống tính: {TourReviewService.Vnd(b.Total)}/khách (chỗ ở {TourReviewService.Vnd(b.Hotel)} + ăn {TourReviewService.Vnd(b.Meals)} + vé {TourReviewService.Vnd(b.Tickets)} + xe {TourReviewService.Vnd(b.Transport)} + bảo hiểm {TourReviewService.Vnd(b.Insurance)} + tổ chức {TourReviewService.Vnd(b.Organization)}).");
+        lines.Add($"Giá tổng dự kiến (hệ thống tính): {TourReviewService.Vnd(b.Total)}/khách.");
         var text = string.Join("\n", lines);
         return text.Length > 10000 ? text[..10000] : text;
     }
 
+    /// <summary>Khách xem các công ty đã nhận yêu cầu; công ty đã gửi lộ trình thì kèm lộ trình và giá mỗi khách.</summary>
     public async Task<OpenRequestOffersDto> Offers(string actor, int id, CancellationToken ct)
     {
         await Customer(actor, ct);
         await ExpireDue(ct);
         var request = await db.TourDesignRequests.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id && r.CustomerId == actor, ct)
             ?? throw new TourException(404, "Không tìm thấy yêu cầu.");
-        var offers = (await db.TourRequestOffers.AsNoTracking().Where(o => o.TourDesignRequestId == id && o.Status != "cancelled").ToListAsync(ct))
-            .OrderByDescending(o => o.QuotedAt.HasValue).ThenBy(o => o.PricePerGuest).ThenBy(o => o.CreatedAt).ToList();
+        var offers = (await db.TourRequestOffers.AsNoTracking()
+                .Where(o => o.TourDesignRequestId == id && o.Status != "cancelled" && o.Status != "skipped").ToListAsync(ct))
+            .OrderByDescending(o => o.SentAt.HasValue).ThenBy(o => o.PricePerGuest).ThenBy(o => o.CreatedAt).ToList();
         var evidence = offers.Count == 0 ? new Dictionary<string, AgencyDiscoveryDto>()
             : (await discovery.List(null, ct)).ToDictionary(a => a.Id);
         var names = await db.Users.AsNoTracking().Include(u => u.BusinessProfile).Where(u => offers.Select(o => o.AgencyId).Contains(u.Id))
@@ -160,10 +162,12 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
             var e = evidence.GetValueOrDefault(o.AgencyId);
             var user = names.GetValueOrDefault(o.AgencyId);
             var logo = e?.LogoUrl ?? user?.BusinessProfile?.LogoUrl;
+            var sent = o.SentAt is not null && o.PlanJson is not null;
+            var plan = sent ? DesignRequestService.CustomerConfiguration(JsonSerializer.Deserialize<TourConfiguration>(o.PlanJson!, Json)!) : null;
             return new OpenOfferDto(o.Id, o.AgencyId, e?.Name ?? user?.BusinessProfile?.BusinessName ?? user?.Name ?? "Công ty lữ hành",
                 logo is null ? null : storage.DeliveryUrl(logo), e?.Evidence.RatingAverage, e?.Evidence.ReviewCount ?? 0,
                 e?.Evidence.PublishedTourCount ?? 0, e?.Evidence.CompletedTrips ?? 0,
-                o.PricePerGuest, o.Note, TourService.SpecifyUtc(o.QuotedAt), o.Status);
+                sent ? o.PricePerGuest : null, o.Note, TourService.SpecifyUtc(o.SentAt), o.Status, sent, plan);
         }).ToArray();
         return new(request.Id, ExpiresAt(request), ReferencePrice(request), PlanOf(request), rows);
     }
@@ -178,7 +182,7 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
         Require(request.Status == CustomRequestStatus.Open, "Yêu cầu đã đóng hoặc bạn đã chọn công ty.");
         var offer = await db.TourRequestOffers.SingleOrDefaultAsync(o => o.TourDesignRequestId == id && o.AgencyId == input.AgencyId && o.Status == "active", ct)
             ?? throw new TourException(422, "Công ty này chưa tham gia yêu cầu.");
-        Require(offer.PricePerGuest is > 0, "Chỉ chọn được công ty đã gửi báo giá sơ bộ.");
+        Require(offer.SentAt is not null && offer.PricePerGuest is > 0, "Chỉ chọn được công ty đã gửi lộ trình và giá.");
         var agency = await db.Users.Include(u => u.BusinessProfile).SingleOrDefaultAsync(u => u.Id == offer.AgencyId &&
             u.Role == UserRole.TravelAgency && u.Status == UserStatus.Active && u.BusinessProfile != null &&
             u.BusinessProfile.Status == BusinessProfileStatus.Approved, ct)
@@ -198,10 +202,10 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
         {
             other.Status = "declined"; other.UpdatedAt = now;
             db.WorkflowNotifications.Add(new WorkflowNotification { UserId = other.AgencyId, RequestId = id,
-                Message = $"Khách đã chọn công ty khác cho yêu cầu mở #{id} ({request.Destination}). Cảm ơn bạn đã báo giá." });
+                Message = $"Khách đã chọn công ty khác cho yêu cầu mở #{id} ({request.Destination}). Cảm ơn bạn đã gửi lộ trình." });
         }
         db.WorkflowNotifications.Add(new WorkflowNotification { UserId = agency.Id, RequestId = id,
-            Message = $"Khách đã chọn công ty bạn cho yêu cầu #{id} ({request.Destination}). Bắt đầu thiết kế tour trong mục Thiết kế tour theo yêu cầu." });
+            Message = $"Khách đã chọn công ty bạn cho yêu cầu #{id} ({request.Destination}). Lộ trình bạn đã gửi là bản gốc để hoàn thiện tour trong mục Thiết kế tour theo yêu cầu." });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return DesignRequestService.MapPublic(request, agency, null);
@@ -225,9 +229,11 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
         await tours.Agency(actor, ct);
         await ExpireDue(ct);
         var since = DateTime.UtcNow.AddDays(-30);
-        var mine = db.TourRequestOffers.Where(o => o.AgencyId == actor).Select(o => o.TourDesignRequestId);
+        var mine = db.TourRequestOffers.Where(o => o.AgencyId == actor && o.Status != "skipped").Select(o => o.TourDesignRequestId);
+        var skipped = db.TourRequestOffers.Where(o => o.AgencyId == actor && o.Status == "skipped").Select(o => o.TourDesignRequestId);
+        // Yêu cầu đã "Bỏ qua" không hiện nữa.
         var requests = await db.TourDesignRequests.AsNoTracking().Include(r => r.Customer)
-            .Where(r => r.Status == CustomRequestStatus.Open || mine.Contains(r.Id) && r.CreatedAt >= since)
+            .Where(r => !skipped.Contains(r.Id) && (r.Status == CustomRequestStatus.Open || mine.Contains(r.Id) && r.CreatedAt >= since))
             .OrderByDescending(r => r.CreatedAt).Take(200).ToListAsync(ct);
         var ids = requests.Select(r => r.Id).ToArray();
         var offers = await db.TourRequestOffers.AsNoTracking().Where(o => o.AgencyId == actor && ids.Contains(o.TourDesignRequestId))
@@ -243,55 +249,112 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
         return ToAgency(request, offer, actor, true);
     }
 
-    /// <summary>Agency bấm "Xem & chat với khách": ghi nhận đang trao đổi để mở được cuộc chat.</summary>
-    public async Task<OpenRequestDto> Join(string actor, int id, CancellationToken ct)
-    {
-        await tours.Agency(actor, ct);
-        await ExpireDue(ct);
-        var (request, offer) = await Visible(actor, id, ct);
-        if (offer is null)
-        {
-            Require(request.Status == CustomRequestStatus.Open, "Yêu cầu đã đóng.");
-            offer = new TourRequestOffer { TourDesignRequestId = id, AgencyId = actor };
-            db.TourRequestOffers.Add(offer);
-            try { await db.SaveChangesAsync(ct); }
-            catch (DbUpdateException)
-            {
-                // Bấm hai lần cùng lúc: dòng đã có, dùng lại.
-                db.Entry(offer).State = EntityState.Detached;
-                offer = await db.TourRequestOffers.AsNoTracking().SingleAsync(o => o.TourDesignRequestId == id && o.AgencyId == actor, ct);
-            }
-        }
-        return ToAgency(request, offer, actor, true);
-    }
-
-    public async Task<OpenRequestDto> Quote(string actor, int id, OpenQuoteInput input, CancellationToken ct)
+    /// <summary>Agency bấm "Nhận": có bản lộ trình riêng lấy lộ trình AI của khách làm gốc, và chat được với khách.</summary>
+    public async Task<OpenRequestDto> Accept(string actor, int id, CancellationToken ct)
     {
         await tours.Agency(actor, ct);
         await ExpireDue(ct);
         var request = await db.TourDesignRequests.AsNoTracking().Include(r => r.Customer).SingleOrDefaultAsync(r => r.Id == id, ct)
             ?? throw new TourException(404, "Không tìm thấy yêu cầu.");
-        Require(request.Status == CustomRequestStatus.Open, "Yêu cầu đã đóng, không gửi báo giá được nữa.");
+        var offer = await db.TourRequestOffers.SingleOrDefaultAsync(o => o.TourDesignRequestId == id && o.AgencyId == actor, ct);
+        if (offer is { Status: not "skipped" }) return ToAgency(request, offer, actor, true);
+        Require(request.Status == CustomRequestStatus.Open, "Yêu cầu đã đóng.");
+        if (offer is null) { offer = new TourRequestOffer { TourDesignRequestId = id, AgencyId = actor }; db.TourRequestOffers.Add(offer); }
+        offer.Status = "active"; offer.UpdatedAt = DateTime.UtcNow;
+        offer.PlanJson ??= request.SourceSnapshotJson;
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException)
+        {
+            // Bấm hai lần cùng lúc: dòng đã có, dùng lại.
+            db.ChangeTracker.Clear();
+            offer = await db.TourRequestOffers.AsNoTracking().SingleAsync(o => o.TourDesignRequestId == id && o.AgencyId == actor, ct);
+        }
+        return ToAgency(request, offer, actor, true);
+    }
+
+    /// <summary>Agency bấm "Bỏ qua": yêu cầu không hiện trong danh sách của Agency nữa.</summary>
+    public async Task Skip(string actor, int id, CancellationToken ct)
+    {
+        await tours.Agency(actor, ct);
+        _ = await db.TourDesignRequests.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, ct)
+            ?? throw new TourException(404, "Không tìm thấy yêu cầu.");
         var offer = await db.TourRequestOffers.SingleOrDefaultAsync(o => o.TourDesignRequestId == id && o.AgencyId == actor, ct);
         if (offer is null) { offer = new TourRequestOffer { TourDesignRequestId = id, AgencyId = actor }; db.TourRequestOffers.Add(offer); }
-        Require(offer.Status == "active", "Báo giá này đã đóng.");
-        var first = offer.QuotedAt is null;
-        offer.PricePerGuest = decimal.Round(input.PricePerGuest, 0, MidpointRounding.AwayFromZero);
-        offer.Note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
-        offer.QuotedAt = DateTime.UtcNow; offer.UpdatedAt = DateTime.UtcNow;
-        var agencyName = await db.Users.Where(u => u.Id == actor).Select(u => u.BusinessProfile != null ? u.BusinessProfile.BusinessName : u.Name).SingleAsync(ct);
-        db.WorkflowNotifications.Add(new WorkflowNotification { UserId = request.CustomerId!, RequestId = id,
-            Message = $"{agencyName} {(first ? "đã gửi" : "đã cập nhật")} báo giá sơ bộ {TourReviewService.Vnd(offer.PricePerGuest ?? 0)}/khách cho yêu cầu #{id}." });
+        if (offer.Status == "selected") throw new TourException(422, "Khách đã chọn công ty bạn, không bỏ qua được.");
+        offer.Status = "skipped"; offer.SentAt = null; offer.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Lộ trình để Agency xem/sửa: bản của Agency nếu đã nhận, chưa nhận thì là lộ trình AI của khách (chỉ xem).</summary>
+    public async Task<TourConfiguration?> AgencyPlan(string actor, int id, CancellationToken ct)
+    {
+        await tours.Agency(actor, ct);
+        var (request, offer) = await Visible(actor, id, ct);
+        var json = offer is { Status: "active" or "selected" or "declined", PlanJson: not null } ? offer.PlanJson : request.SourceSnapshotJson;
+        return json is null ? null : JsonSerializer.Deserialize<TourConfiguration>(json, Json);
+    }
+
+    /// <summary>Agency lưu bản lộ trình của mình (giờ, điểm tham quan, khách sạn, nhà hàng, giá ở tab Bảng giá).</summary>
+    public async Task<OpenRequestDto> SavePlan(string actor, int id, OpenPlanInput input, CancellationToken ct)
+    {
+        await tours.Agency(actor, ct);
+        await ExpireDue(ct);
+        var request = await db.TourDesignRequests.AsNoTracking().Include(r => r.Customer).SingleOrDefaultAsync(r => r.Id == id, ct)
+            ?? throw new TourException(404, "Không tìm thấy yêu cầu.");
+        Require(request.Status == CustomRequestStatus.Open, "Yêu cầu đã đóng, không sửa lộ trình được nữa.");
+        var offer = await db.TourRequestOffers.SingleOrDefaultAsync(o => o.TourDesignRequestId == id && o.AgencyId == actor && o.Status == "active", ct)
+            ?? throw new TourException(422, "Bấm \"Nhận\" yêu cầu trước khi chỉnh lộ trình.");
+        var plan = input.Configuration with { CoHosts = null, AgencyPricing = null, MaxGuests = input.Configuration.MaxGuests ?? request.NumberOfGuests };
+        await tours.ValidateAgencyPlan(actor, plan, ct);
+        offer.PlanJson = JsonSerializer.Serialize(plan, Json);
+        offer.PricePerGuest = PricePerGuest(plan);
+        offer.UpdatedAt = DateTime.UtcNow;
+        if (offer.SentAt is not null)
+        {
+            offer.QuotedAt = DateTime.UtcNow;
+            db.WorkflowNotifications.Add(new WorkflowNotification { UserId = request.CustomerId!, RequestId = id,
+                Message = $"{await AgencyName(actor, ct)} đã cập nhật lộ trình cho yêu cầu #{id}: {TourReviewService.Vnd(offer.PricePerGuest ?? 0)}/khách." });
+        }
         await db.SaveChangesAsync(ct);
         return ToAgency(request, offer, actor, true);
+    }
+
+    /// <summary>Gửi bản lộ trình và giá mỗi khách cho khách xem. Sau khi gửi, mỗi lần lưu khách thấy ngay bản mới.</summary>
+    public async Task<OpenRequestDto> Send(string actor, int id, CancellationToken ct)
+    {
+        await tours.Agency(actor, ct);
+        await ExpireDue(ct);
+        var request = await db.TourDesignRequests.AsNoTracking().Include(r => r.Customer).SingleOrDefaultAsync(r => r.Id == id, ct)
+            ?? throw new TourException(404, "Không tìm thấy yêu cầu.");
+        Require(request.Status == CustomRequestStatus.Open, "Yêu cầu đã đóng.");
+        var offer = await db.TourRequestOffers.SingleOrDefaultAsync(o => o.TourDesignRequestId == id && o.AgencyId == actor && o.Status == "active", ct)
+            ?? throw new TourException(422, "Bấm \"Nhận\" yêu cầu trước khi gửi.");
+        Require(offer.PlanJson is not null && offer.PricePerGuest is > 0, "Hãy mở lộ trình, điền giá mỗi khách ở tab Bảng giá rồi lưu trước khi gửi.");
+        var first = offer.SentAt is null;
+        offer.SentAt ??= DateTime.UtcNow; offer.QuotedAt = DateTime.UtcNow; offer.UpdatedAt = DateTime.UtcNow;
+        db.WorkflowNotifications.Add(new WorkflowNotification { UserId = request.CustomerId!, RequestId = id,
+            Message = $"{await AgencyName(actor, ct)} {(first ? "đã gửi" : "đã gửi lại")} lộ trình cho yêu cầu #{id}: {TourReviewService.Vnd(offer.PricePerGuest ?? 0)}/khách." });
+        await db.SaveChangesAsync(ct);
+        return ToAgency(request, offer, actor, true);
+    }
+
+    private async Task<string> AgencyName(string actor, CancellationToken ct) =>
+        await db.Users.Where(u => u.Id == actor).Select(u => u.BusinessProfile != null ? u.BusinessProfile.BusinessName : u.Name).SingleAsync(ct) ?? "Công ty lữ hành";
+
+    /// <summary>Giá mỗi khách = giá người lớn ở tab Bảng giá (giá cơ bản nếu chưa có khung giá).</summary>
+    public static decimal? PricePerGuest(TourConfiguration plan)
+    {
+        var adult = plan.PricingTiers?.Where(t => t.PricePerGuest > 0).OrderByDescending(t => t.PricePerGuest).FirstOrDefault()?.PricePerGuest;
+        var price = plan.BasePrice > 0 ? plan.BasePrice : adult ?? 0;
+        return price > 0 ? price : null;
     }
 
     private async Task<(TourDesignRequest Request, TourRequestOffer? Offer)> Visible(string actor, int id, CancellationToken ct)
     {
         var request = await db.TourDesignRequests.AsNoTracking().Include(r => r.Customer).SingleOrDefaultAsync(r => r.Id == id, ct)
             ?? throw new TourException(404, "Không tìm thấy yêu cầu.");
-        var offer = await db.TourRequestOffers.AsNoTracking().SingleOrDefaultAsync(o => o.TourDesignRequestId == id && o.AgencyId == actor, ct);
-        // Agency chưa tham gia chỉ thấy yêu cầu khi còn mở.
+        var offer = await db.TourRequestOffers.AsNoTracking().SingleOrDefaultAsync(o => o.TourDesignRequestId == id && o.AgencyId == actor && o.Status != "skipped", ct);
+        // Agency chưa nhận chỉ thấy yêu cầu khi còn mở.
         if (offer is null && request.Status != CustomRequestStatus.Open) throw new TourException(404, "Yêu cầu đã đóng.");
         return (request, offer);
     }
@@ -308,8 +371,9 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
             _ when r.Status == CustomRequestStatus.Cancelled => "cancelled",
             _ when r.Status == CustomRequestStatus.Closed => "expired",
             _ when r.Status != CustomRequestStatus.Open && r.AgencyId != actor => "lost",
-            _ when offer?.QuotedAt is not null => "quoted",
-            _ when offer is not null => "talking",
+            "skipped" => "new",
+            _ when offer?.SentAt is not null => "sent",
+            _ when offer is not null => "accepted",
             _ => "new",
         };
         var selected = state == "selected";
@@ -320,7 +384,7 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
             r.DepartureProvinceCode is null ? null : VietnamProvinceCatalog.Find(r.DepartureProvinceCode)?.Name,
             r.CustomerId ?? "", selected ? r.ContactName : r.Customer?.Name ?? r.ContactName, r.BusinessName,
             TourService.SpecifyUtc(r.CreatedAt ?? DateTime.UnixEpoch), ExpiresAt(r), state,
-            offer?.PricePerGuest, offer?.Note, TourService.SpecifyUtc(offer?.QuotedAt), withPlan ? plan : null);
+            offer?.PricePerGuest, offer?.Note, TourService.SpecifyUtc(offer?.SentAt), withPlan ? plan : null);
     }
 
     private static TourConfiguration? PlanOf(TourDesignRequest r) =>
@@ -329,7 +393,7 @@ public sealed class OpenTourRequestService(TripOpsDbContext db, AccountService a
 
     // ------------------------------------------------------------ hết hạn
 
-    /// <summary>Đóng các yêu cầu mở quá 3 ngày mà khách chưa chọn công ty. Gọi trước mỗi lần đọc nên không cần job riêng.</summary>
+    /// <summary>Đóng các yêu cầu mở quá 7 ngày mà khách chưa chọn công ty. Gọi trước mỗi lần đọc nên không cần job riêng.</summary>
     public async Task<int> ExpireDue(CancellationToken ct)
     {
         var cutoff = DateTime.UtcNow.AddDays(-OpenDays);

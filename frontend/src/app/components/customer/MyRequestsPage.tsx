@@ -207,6 +207,7 @@ export function MyRequestsPage({
     return (
       <CustomerOpenRequest
         request={selected}
+        services={services}
         onBack={() => setSelectedId(null)}
         onCancel={async (id) => { await onCancelRequest(id); setSelectedId(null); }}
         onChanged={async () => {

@@ -1,0 +1,85 @@
+// Khách sửa lộ trình AI bằng lời trên trang "Thiết kế tour với AI".
+// (Đổi A thành B dùng attractionChangeTarget trong aiDraftAttractionEdit.)
+import type { TourConfiguration } from "../services/wf02Tours.ts";
+import type { AiAttractionOption } from "../services/aiTourDraft.ts";
+
+export type PlanEditIntent =
+  | { kind: "remove"; name: string }
+  | { kind: "add"; name: string; day?: number }
+  | { kind: "stars"; stars: number }
+  | { kind: "days"; days: number }
+  | { kind: "budget"; budget: number }
+  | { kind: "redo" }
+  | { kind: "unknown" };
+
+const fold = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[đĐ]/g, "d")
+  .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const tidy = (value: string) => value.trim().replace(/[.!?,;:]+$/u, "").replace(/\s+(đi|nhé|nha|giúp mình|giúp tôi|cho tôi)$/iu, "").trim();
+
+export function planEditIntent(text: string, plan: TourConfiguration): PlanEditIntent {
+  const t = text.trim();
+  if (/(lên|tạo|làm)\s+(lại|lộ trình khác|phương án khác)|lộ trình khác|phương án khác/iu.test(t)) return { kind: "redo" };
+  const stars = t.match(/([2-5])\s*(sao|\*)/iu);
+  if (stars) return { kind: "stars", stars: Number(stars[1]) };
+  const budget = t.match(/(?:ngân sách|budget)[^\d]*(\d+(?:[.,]\d+)?)\s*(triệu|tr)?/iu) ?? t.match(/(\d+(?:[.,]\d+)?)\s*(triệu|tr)\b/iu);
+  if (budget) {
+    const n = Number(budget[1].replace(/[.,](?=\d{3}\b)/g, "").replace(",", "."));
+    const value = budget[2] || n < 1000 ? n * 1_000_000 : n;
+    if (value >= 100_000) return { kind: "budget", budget: Math.round(value) };
+  }
+  const more = t.match(/^(thêm|bớt)\s*(một|1)?\s*ngày/iu);
+  if (more) return { kind: "days", days: Math.max(1, Math.min(14, plan.durationDays + (more[1].toLowerCase() === "thêm" ? 1 : -1))) };
+  const add = t.match(/^(?:thêm|bổ sung|cho thêm)\s+(?:điểm\s+|địa điểm\s+)?(.+?)(?:\s+(?:vào|ở|trong)\s+ngày\s*(\d{1,2}))?$/iu);
+  if (add && !/^\d+\s*ngày/iu.test(add[1])) {
+    const name = tidy(add[1]);
+    if (name.length >= 2) return { kind: "add", name: name.replace(/^./u, (c) => c.toLocaleUpperCase("vi-VN")), day: add[2] ? Number(add[2]) : undefined };
+  }
+  const days = t.match(/(\d{1,2})\s*ngày/iu);
+  if (days) return { kind: "days", days: Math.max(1, Math.min(14, Number(days[1]))) };
+  const remove = t.match(/^(?:bỏ|xoá|xóa|bớt|không đi|không muốn đi)\s+(?:điểm\s+|chỗ\s+)?(.+)$/iu);
+  if (remove) return { kind: "remove", name: tidy(remove[1]) };
+  return { kind: "unknown" };
+}
+
+export function applyRemoval(plan: TourConfiguration, name: string): { plan: TourConfiguration; removed: string } | { error: string } {
+  const needle = fold(name);
+  const hits = plan.timelines.flatMap((d) => d.activities.map((a) => ({ day: d.dayNumber, name: a.name })))
+    .filter((a) => needle.length >= 3 && (fold(a.name).includes(needle) || needle.includes(fold(a.name))));
+  if (hits.length === 0) return { error: `Mình không thấy "${name}" trong lộ trình. Bạn ghi đúng tên điểm đang có nhé.` };
+  if (hits.length > 1) return { error: `"${name}" có ở nhiều chỗ (${hits.map((h) => `ngày ${h.day}`).join(", ")}). Bạn ghi rõ tên đầy đủ giúp mình.` };
+  return {
+    removed: hits[0].name,
+    plan: { ...plan, timelines: plan.timelines.map((d) => d.dayNumber !== hits[0].day ? d
+      : { ...d, activities: d.activities.filter((a) => a.name !== hits[0].name).map((a, i) => ({ ...a, orderIndex: i })) }) },
+  };
+}
+
+/** Thêm điểm tham quan: vào ngày khách chỉ định, không thì vào ngày (trừ ngày về) đang ít điểm nhất. */
+export function addAttraction(plan: TourConfiguration, option: AiAttractionOption, day?: number): { plan: TourConfiguration; day: number } | { error: string } {
+  const wanted = fold(option.name);
+  const existing = plan.timelines.flatMap((d) => d.activities.map((a) => ({ day: d.dayNumber, name: a.name }))).find((a) => fold(a.name).includes(wanted));
+  if (existing) return { error: `${option.name} đã có trong lộ trình ngày ${existing.day} ("${existing.name}").` };
+  if (day && !plan.timelines.some((d) => d.dayNumber === day)) return { error: `Lộ trình chỉ có ${plan.timelines.length} ngày.` };
+  const candidates = plan.timelines.length > 1 ? plan.timelines.filter((d) => d.dayNumber < plan.timelines.length) : plan.timelines;
+  const target = day ?? [...candidates].sort((a, b) => a.activities.length - b.activities.length || a.dayNumber - b.dayNumber)[0]?.dayNumber ?? 1;
+  return {
+    day: target,
+    plan: { ...plan, timelines: plan.timelines.map((d) => d.dayNumber !== target ? d : {
+      ...d, activities: [...d.activities, {
+        name: `Tham quan ${option.name}`, description: option.description, estimatedTime: null, orderIndex: d.activities.length,
+        ticketPriceKind: option.ticketPriceKind,
+        ticketPricePerPerson: option.ticketPriceKind === "estimated" ? option.ticketPricePerPerson : null,
+        ticketPriceSource: option.ticketPriceKind === "estimated" ? "AI ước tính" : null,
+      }],
+    }) },
+  };
+}
+
+/** Điểm khách ghi "phải có A, B" trong yêu cầu thêm mà lộ trình AI chưa có. */
+export function missingMustHaves(extra: string, plan: TourConfiguration): string[] {
+  const match = extra.match(/(?:phải có|cần có|bắt buộc có|muốn đi|có đi)\s+([^.;\n]+)/iu);
+  if (!match) return [];
+  const names = match[1].split(/,|\s+và\s+/u).map((x) => tidy(x)).filter((x) => x.length >= 3 && x.length <= 60);
+  const text = fold(plan.timelines.flatMap((d) => [d.title, ...d.activities.map((a) => a.name)]).join(" "));
+  return names.filter((n) => !text.includes(fold(n)));
+}

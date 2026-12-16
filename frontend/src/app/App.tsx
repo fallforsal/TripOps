@@ -113,6 +113,7 @@ import {
 } from "@/app/components/customer/tour-search";
 import { useHistoryScroll } from "@/app/components/customer/useHistoryScroll";
 import { MyRequestsPage } from "@/app/components/customer/MyRequestsPage";
+import { AiTourDesignPage, readAiDesignPrefill, type AiDesignPrefill } from "@/app/components/customer/AiTourDesignPage";
 import { MyComplaintsPage } from "@/app/components/customer/MyComplaintsPage";
 import {
   User,
@@ -162,6 +163,8 @@ function Application() {
   const [showLogin, setShowLogin] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
   const [currentPage, setCurrentPage] = useState<string>("home");
+  /** Trang "Thiết kế tour với AI": thông tin điền sẵn từ khung chat (#/ai-design?dest=...). */
+  const [aiDesignPrefill, setAiDesignPrefill] = useState<AiDesignPrefill>({});
   const [previousPage, setPreviousPage] = useState<string>("home");
   const [tours, setTours] = useState<Tour[]>([]);
   const [toursLoaded, setToursLoaded] = useState(false);
@@ -485,6 +488,9 @@ function Application() {
         setCurrentPage("custom-tour");
       } else if (rawHash === "my-requests") {
         setCurrentPage("my-requests");
+      } else if (rawHash === "ai-design") {
+        setAiDesignPrefill(readAiDesignPrefill(query));
+        setCurrentPage("ai-design");
       } else if (rawHash === "my-complaints") {
         setCurrentPage("my-complaints");
       } else if (rawHash === "messages") {
@@ -1740,6 +1746,15 @@ function Application() {
               }}
             />
           </ErrorBoundary>
+        ) : currentPage === "ai-design" ? (
+          <AiTourDesignPage
+            key={JSON.stringify(aiDesignPrefill)}
+            currentUser={currentUser}
+            prefill={aiDesignPrefill}
+            onBack={() => goBack(() => handleNavigate("home"))}
+            onShowLogin={() => setShowLogin(true)}
+            onSent={(id) => { window.location.hash = `#/my-requests?requestId=${id}`; }}
+          />
         ) : currentPage === "my-requests" ? (
           <MyRequestsPage
             onViewBooking={id=>{window.location.hash=`#/my-bookings/${encodeURIComponent(id)}`;}}

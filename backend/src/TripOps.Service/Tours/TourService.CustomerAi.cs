@@ -31,6 +31,9 @@ public sealed partial class TourService
         return await generator.SuggestAttraction(request, ct);
     }
 
+    /// <summary>Kiểm tra bản lộ trình Agency gửi cho yêu cầu mở (nhà cung cấp phải thuộc Agency hoặc trên TripOps).</summary>
+    public Task ValidateAgencyPlan(string actor, TourConfiguration plan, CancellationToken ct) => Validate(plan, false, ct, actor);
+
     private async Task RequireCustomer(string actor, CancellationToken ct)
     {
         if ((await accounts.Current(actor, ct)).Role != TripOps.Data.Enums.UserRole.Customer)

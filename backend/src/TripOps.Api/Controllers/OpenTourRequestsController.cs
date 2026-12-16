@@ -63,13 +63,28 @@ public sealed class AgencyOpenRequestsController(OpenTourRequestService open) : 
     [ProducesResponseType<OpenRequestDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Detail(int id, CancellationToken ct) => Ok(await open.AgencyDetail(Actor, id, ct));
 
-    [HttpPost("{id:int}/join")]
-    [EndpointSummary("Start talking with the customer about an open request")]
+    [HttpPost("{id:int}/accept")]
+    [EndpointSummary("Accept an open request: the Agency gets its own copy of the customer's AI itinerary to adjust")]
     [ProducesResponseType<OpenRequestDto>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Join(int id, CancellationToken ct) => Ok(await open.Join(Actor, id, ct));
+    public async Task<IActionResult> Accept(int id, CancellationToken ct) => Ok(await open.Accept(Actor, id, ct));
 
-    [HttpPut("{id:int}/quote")]
-    [EndpointSummary("Send or update the preliminary quote per guest")]
+    [HttpPost("{id:int}/skip")]
+    [EndpointSummary("Skip an open request so it no longer shows for this Agency")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Skip(int id, CancellationToken ct) { await open.Skip(Actor, id, ct); return NoContent(); }
+
+    [HttpGet("{id:int}/plan")]
+    [EndpointSummary("The Agency's own itinerary for the request (the customer's AI itinerary before accepting)")]
+    [ProducesResponseType<TourConfiguration>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Plan(int id, CancellationToken ct) => Ok(await open.AgencyPlan(Actor, id, ct));
+
+    [HttpPut("{id:int}/plan")]
+    [EndpointSummary("Save the Agency's itinerary: times, attractions, hotels, restaurants and price per guest")]
     [ProducesResponseType<OpenRequestDto>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Quote(int id, OpenQuoteInput input, CancellationToken ct) => Ok(await open.Quote(Actor, id, input, ct));
+    public async Task<IActionResult> SavePlan(int id, OpenPlanInput input, CancellationToken ct) => Ok(await open.SavePlan(Actor, id, input, ct));
+
+    [HttpPost("{id:int}/send")]
+    [EndpointSummary("Send the Agency's itinerary and price per guest to the customer")]
+    [ProducesResponseType<OpenRequestDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Send(int id, CancellationToken ct) => Ok(await open.Send(Actor, id, ct));
 }
