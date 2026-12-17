@@ -503,18 +503,18 @@ export function AdminSettlementManagement() {
                               disabled={s.payoutBlockers.length > 0 || !s.accountNumber || !s.bankBin}
                               title={s.payoutBlockers.join(" ") || (!s.bankBin ? "Agency chưa có tài khoản ngân hàng hỗ trợ chi tự động" : "")}
                               onClick={() => open("payout", s)}
-                              className="h-8 w-36 justify-center text-xs gap-1 border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 hover:border-emerald-700 text-white"
+                              className="h-8 w-48 justify-center text-xs gap-1.5 bg-[#075985] hover:bg-[#0C4A6E] text-white"
                             >
-                              <Send className="w-3.5 h-3.5" /> Chuyển qua payOS
+                              <Send className="w-3.5 h-3.5" /> Chuyển khoản tự động
                             </Button>
                             <Button
                               variant="outline"
                               disabled={s.payoutBlockers.length > 0}
                               title={s.payoutBlockers.join(" ")}
                               onClick={() => open("manual", s)}
-                              className="h-8 w-36 justify-center text-xs gap-1"
+                              className="h-8 w-48 justify-center text-xs gap-1.5"
                             >
-                              <Landmark className="w-3.5 h-3.5" /> Đã chuyển tay
+                              <Landmark className="w-3.5 h-3.5" /> Ghi nhận đã chuyển tay
                             </Button>
                           </>
                         )}
@@ -555,7 +555,7 @@ export function AdminSettlementManagement() {
             <>
               <DialogHeader>
                 <DialogTitle>
-                  {action.mode === "payout" ? "Chuyển tiền qua payOS" : action.mode === "manual" ? "Ghi nhận đã chuyển khoản tay" : "Tạm giữ khoản quyết toán"}
+                  {action.mode === "payout" ? "Chuyển khoản tự động" : action.mode === "manual" ? "Ghi nhận đã chuyển khoản tay" : "Tạm giữ khoản quyết toán"}
                 </DialogTitle>
                 <DialogDescription>
                   {action.item.bookingCode} · {action.item.agencyName}

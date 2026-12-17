@@ -38,3 +38,32 @@ export const ADVANCE_TONE_CLASS: Record<AdvanceTone, string> = {
   wait: "text-gray-500",
   stop: "text-gray-500",
 };
+
+/** Một lần ứng (đủ trường để hiện lịch sử). */
+type AdvanceAttempt = { id: number; stage: number; amount: number; status: "Processing" | "Paid" | "Failed"; note?: string | null; createdAt: string };
+export type AdvanceLine = { key: string; text: string; failed: boolean; title?: string };
+
+/**
+ * Lịch sử ứng gọn cho bảng Admin: lần chuyển xong / đang chuyển hiện từng dòng; các lần lỗi cùng đợt gộp thành một dòng
+ * "lỗi N lần" (lý do lần gần nhất xem khi rê chuột), và ẩn hẳn khi đợt đó sau đó đã chuyển được.
+ */
+export function advanceLines(advances: AdvanceAttempt[], formatMoney: (value: number) => string): AdvanceLine[] {
+  const label = (stage: number) => (stage === 2 ? "Lên 40%" : "20%");
+  const lines: AdvanceLine[] = [];
+  const stages = [...new Set(advances.map((a) => a.stage))].sort((a, b) => a - b);
+  for (const stage of stages) {
+    const items = advances.filter((a) => a.stage === stage);
+    for (const a of items.filter((x) => x.status !== "Failed"))
+      lines.push({ key: String(a.id), failed: false, text: `${label(stage)}: ${formatMoney(a.amount)} · ${a.status === "Paid" ? "đã chuyển" : "đang chuyển"}` });
+    const failed = items.filter((x) => x.status === "Failed").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    if (failed.length === 0 || items.some((x) => x.status === "Paid")) continue;
+    const last = failed[0];
+    lines.push({
+      key: `failed-${stage}`,
+      failed: true,
+      text: `${label(stage)}: ${formatMoney(last.amount)} · lỗi${failed.length > 1 ? ` ${failed.length} lần` : ""}`,
+      title: last.note ? `Lần gần nhất: ${last.note}` : undefined,
+    });
+  }
+  return lines;
+}
