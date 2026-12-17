@@ -35,6 +35,8 @@ import {
   Briefcase,
 } from "lucide-react";
 import { toast } from "@/app/lib/notifications";
+import { customerNote } from "@/app/lib/requestNote";
+import { ChosenAgencyCard } from "@/app/components/customer/ChosenAgencyCard";
 import { DesignRequestAgencyActions, type DesignRequestDecision } from "@/app/components/agency/DesignRequestAgencyActions";
 
 export interface CustomRequestDetailModalProps {
@@ -50,6 +52,8 @@ export interface CustomRequestDetailModalProps {
   onBookTour?: (tour: Tour) => Promise<void> | void;
   agencyActionBusy?: boolean;
   onAgencyDecision?: (request: CustomTourRequest, decision: DesignRequestDecision) => Promise<void>;
+  /** Lộ trình dự kiến (yêu cầu mở): mỗi ngày kèm các hoạt động, không ghi giờ. */
+  itinerary?: { day: number; title: string; items: string[] }[];
 }
 
 const STATUS_CONFIG: Record<
@@ -154,6 +158,7 @@ export function CustomRequestDetailModal({
   onBookTour,
   agencyActionBusy = false,
   onAgencyDecision,
+  itinerary,
 }: CustomRequestDetailModalProps) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -214,17 +219,16 @@ export function CustomRequestDetailModal({
           <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-4 space-y-3">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#075985]">
               <Building2 className="w-4 h-4 text-[#075985]" />
-              <span>1. Đơn vị Lữ hành phụ trách (Travel Agency)</span>
+              <span>1. {userRole === "customer" ? "Công ty lữ hành phụ trách" : "Đơn vị Lữ hành phụ trách (Travel Agency)"}</span>
             </div>
 
-            <div className="text-xs bg-white p-3.5 rounded-lg border border-slate-200">
-              <div>
-                <span className="text-slate-400 block font-medium">Công ty lữ hành:</span>
-                <span className="text-sm font-bold text-slate-900 block mt-0.5">
-                  {request.targetCompanyName || "TripOps Travel"}
-                </span>
+            {request.targetCompanyId ? (
+              <ChosenAgencyCard variant="section" agencyId={request.targetCompanyId} fallbackName={request.targetCompanyName} />
+            ) : (
+              <div className="text-xs bg-white p-3.5 rounded-lg border border-slate-200 text-slate-500">
+                Chưa chọn công ty lữ hành.
               </div>
-            </div>
+            )}
           </div>
 
           {request.rejectionReason && <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><strong>Lý do Agency từ chối:</strong><p className="mt-1 whitespace-pre-wrap">{request.rejectionReason}</p></div>}
@@ -376,7 +380,7 @@ export function CustomRequestDetailModal({
               {/* Tiêu chuẩn khách sạn */}
               <div>
                 <span className="text-slate-400 block font-medium">Tiêu chuẩn khách sạn / lưu trú:</span>
-                <span className="text-xs font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200 inline-block mt-0.5">
+                <span className="text-sm font-bold text-slate-900 block mt-0.5">
                   {request.hotelStars
                     ? request.hotelStars === "homestay"
                       ? "Homestay / Trải nghiệm bản địa"
@@ -389,18 +393,38 @@ export function CustomRequestDetailModal({
             </div>
 
             {/* Ghi chú & Yêu cầu riêng */}
-            {request.additionalInfo ? (
+            {itinerary && itinerary.length > 0 && (
+              <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-3">
+                <span className="text-xs font-semibold text-slate-700 block">Lộ trình dự kiến:</span>
+                <ol className="space-y-3">
+                  {itinerary.map((d) => (
+                    <li key={d.day} className="text-xs text-slate-600">
+                      <b className="text-slate-900">Ngày {d.day}: {d.title}</b>
+                      {d.items.length > 0 && (
+                        <ul className="mt-1 space-y-0.5 pl-1">
+                          {d.items.map((item, i) => (
+                            <li key={i} className="flex items-start gap-1.5">
+                              <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#075985]" aria-hidden="true" />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
+            {/* Chỉ hiện khi khách tự ghi (không hiện dòng tiêu chuẩn/giá hệ thống tự ghi ở yêu cầu cũ). */}
+            {customerNote(request.additionalInfo) && (
               <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-1">
                 <span className="text-xs font-semibold text-slate-700 block">
                   Sở thích ẩm thực, hoạt động đặc thù hoặc lưu ý riêng của đoàn:
                 </span>
-                <p className="text-xs text-slate-800 italic leading-relaxed bg-[#F8FAFC] p-3 rounded-md border border-slate-200">
-                  "{request.additionalInfo}"
+                <p className="whitespace-pre-wrap text-xs text-slate-800 italic leading-relaxed bg-[#F8FAFC] p-3 rounded-md border border-slate-200">
+                  "{customerNote(request.additionalInfo)}"
                 </p>
-              </div>
-            ) : (
-              <div className="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-400 italic">
-                Khách hàng không có ghi chú thêm về ẩm thực hoặc hoạt động đặc thù.
               </div>
             )}
           </div>

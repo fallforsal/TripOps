@@ -41,6 +41,11 @@ export function CustomerPlanCard({ data, latest, busy, sent, onSend, onRegenerat
 
       <div className="ai-draft-cost">
         <b>Giá tổng dự kiến: {formatVnd(b.total)}/khách</b>
+        {data.budgetPerPerson > 0 && b.total > data.budgetPerPerson && (
+          <small className="ai-plan-over">
+            Vượt ngân sách {formatVnd(data.budgetPerPerson)}/khách khoảng {formatVnd(b.total - data.budgetPerPerson)}
+          </small>
+        )}
       </div>
 
       {latest && !sent && (

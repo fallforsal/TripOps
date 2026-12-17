@@ -41,7 +41,6 @@ type DraftState = {
   sourceTourId: string;
   form: Record<string, string>;
   initialChanges?: CustomTourRequest["initialChanges"];
-  chosenAgency: TourCompany | null;
 };
 const formatDateDisplay = (value: string) => value.split("-").reverse().join("/");
 
@@ -74,7 +73,8 @@ export function CustomTourRequestPage({
     hotelStars: "Khách sạn / Resort 4 sao",
     additionalInfo: "",
     targetCompanyId: sourceTour?.companyId || "",
-    ...draft?.form,
+    // Bản lưu tạm không giữ công ty đã chọn: khách luôn tự chọn lại, không gửi nhầm cho công ty của lần điền trước.
+    ...Object.fromEntries(Object.entries(draft?.form ?? {}).filter(([key]) => key !== "targetCompanyId")),
   }));
 
   const [initialChanges, setInitialChanges] = useState<CustomTourRequest["initialChanges"]>(draft?.initialChanges);
@@ -82,12 +82,13 @@ export function CustomTourRequestPage({
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [chosenAgency, setChosenAgency] = useState<TourCompany | null>(draft?.chosenAgency ?? null);
+  const [chosenAgency, setChosenAgency] = useState<TourCompany | null>(null);
   const sentRef = useRef(false);
   useEffect(() => {
     if (sentRef.current) return;
-    saveFormDraft(FORM_DRAFT_KEYS.customTour, { sourceTourId: sourceTour?.id ?? "", form, initialChanges, chosenAgency } satisfies DraftState);
-  }, [form, initialChanges, chosenAgency, sourceTour?.id]);
+    const { targetCompanyId: _company, ...rest } = form;
+    saveFormDraft(FORM_DRAFT_KEYS.customTour, { sourceTourId: sourceTour?.id ?? "", form: rest, initialChanges } satisfies DraftState);
+  }, [form, initialChanges, sourceTour?.id]);
   // Vừa đăng nhập xong: điền tên, email, SĐT còn trống từ tài khoản.
   useEffect(() => {
     if (!currentUser) return;

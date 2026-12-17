@@ -58,3 +58,28 @@ test("asking to swap an attraction for somewhere else is recognised, with or wit
   assert.deepEqual(swapToSomewhereElse("thay Đồi Cát Bay bằng một nơi tham quan khác"), { name: "Đồi Cát Bay", day: undefined });
   assert.equal(swapToSomewhereElse("đổi Bàu Trắng thành Tháp Chàm Poshanu"), null);
 });
+
+test("attractions the customer dropped earlier are remembered so AI does not pick them again", async () => {
+  const { droppedAttractions } = await import("../src/app/lib/customerPlanEdit.ts");
+  const plan = (...names: string[]) => ({ timelines: [{ activities: names.map((name) => ({ name })) }] });
+  const history = [
+    plan("Bàu Trắng", "Tham quan Tháp Chăm Poshanư", "Làng chài Mũi Né"),
+    plan("Bàu Trắng", "Lâu đài nước", "Làng chài Mũi Né"),
+    plan("Bàu Trắng", "Lâu đài nước", "Hòn Rơm"),
+  ];
+  assert.deepEqual(droppedAttractions(history), ["Tham quan Tháp Chăm Poshanư", "Làng chài Mũi Né"]);
+  assert.deepEqual(droppedAttractions([plan("A")]), []);
+  assert.deepEqual(droppedAttractions([]), []);
+});
+
+test("a plan over the customer's budget comes with a warning and a way out", async () => {
+  const { budgetWarning } = await import("../src/app/lib/customerPlanEdit.ts");
+  assert.equal(budgetWarning(2_800_000, 3_000_000, 3, true), null);
+  const lowest = budgetWarning(6_400_000, 3_000_000, 10, true)!;
+  assert.match(lowest, /vượt ngân sách 3\.000\.000đ\/khách \(vượt 3\.400\.000đ\)/);
+  assert.match(lowest, /mức thấp nhất/);
+  assert.match(lowest, /đi 4 ngày/);
+  assert.match(lowest, /ngân sách 6,4 triệu/);
+  const edited = budgetWarning(3_200_000, 3_000_000, 3, false)!;
+  assert.doesNotMatch(edited, /mức thấp nhất/);
+});
