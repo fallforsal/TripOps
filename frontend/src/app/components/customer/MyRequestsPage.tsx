@@ -92,7 +92,6 @@ export function MyRequestsPage({
   onCancelRequest,
   onNavigateToCreate,
   onViewTour,
-  onBookTour,
   onViewBooking,
   services = [],
 }: Props) {
@@ -150,8 +149,8 @@ export function MyRequestsPage({
   const plan = customerDesignVersion(plans, planVersion);
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   const selected = requests.find(r => r.id === selectedId);
   useEffect(() => {
@@ -196,19 +195,6 @@ export function MyRequestsPage({
       document.removeEventListener("visibilitychange", onFocus);
     };
   }, [selectedId, reload, selected?.sharedVersion, selected?.shareAllVersions]);
-
-  const book = async () => {
-    if (!selected || !plan || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await onBookTour?.({ ...plan, customRequestId: selected.id });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Không thể đặt tour.");
-    } finally {
-      setBusy(false);
-    }
-  };
 
   if (selected?.status === "open") {
     return (
@@ -387,15 +373,10 @@ export function MyRequestsPage({
                             <Button
                               variant="outline"
                               className="bg-white"
-                              onClick={() => onViewTour({ ...plan, designReadOnly: selected.status !== "designed" })}
+                              onClick={() => onViewTour({ ...plan, customRequestId: plan.customRequestId ?? selected.id, designReadOnly: selected.status !== "designed" })}
                             >
                               <Eye className="h-4 w-4" />
                               Xem chi tiết tour
-                            </Button>
-                          )}
-                          {onBookTour && selected.status === "designed" && (
-                            <Button className="bg-[#075985] text-white hover:bg-[#0369a1]" disabled={busy} onClick={() => void book()}>
-                              Đặt tour phiên bản v{plan.version}
                             </Button>
                           )}
                         </div>

@@ -82,6 +82,7 @@ public sealed partial class DesignRequestService(TripOpsDbContext db, AccountSer
         var agencies = await db.Users.AsNoTracking().Include(u => u.BusinessProfile)
             .Where(u => agencyIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
         var ids = requests.Select(r => r.Id).ToArray();
+        await openRequests.EnsureSelectedOfferTours(ids, ct);
         var designedTours = await db.Tours.AsNoTracking().Where(t => t.DesignRequestId.HasValue && ids.Contains(t.DesignRequestId.Value) &&
             t.Status != TourStatus.Deleted).ToListAsync(ct);
         var sharedPlans=await db.TourVersions.AsNoTracking().Where(v=>v.Tour.DesignRequestId.HasValue && ids.Contains(v.Tour.DesignRequestId.Value) && v.VersionNumber==v.Tour.SharedVersion)

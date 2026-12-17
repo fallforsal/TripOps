@@ -2,6 +2,8 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using TripOps.Api.Infrastructure;
+using TripOps.Service.Accounts;
 using TripOps.Service.Tours;
 
 namespace TripOps.Api.Controllers;
@@ -55,7 +57,7 @@ public sealed class CustomerOpenRequestsController(OpenTourRequestService open) 
 
 [ApiController, Route("api/v1/agency/open-requests"), Authorize(Roles = "agency")]
 [Tags("Custom Tour Requests")]
-public sealed class AgencyOpenRequestsController(OpenTourRequestService open) : ControllerBase
+public sealed class AgencyOpenRequestsController(OpenTourRequestService open, CloudinaryStorage storage) : ControllerBase
 {
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
@@ -82,15 +84,26 @@ public sealed class AgencyOpenRequestsController(OpenTourRequestService open) : 
     [HttpGet("{id:int}/plan")]
     [EndpointSummary("The Agency's own itinerary for the request (the customer's AI itinerary before accepting)")]
     [ProducesResponseType<TourConfiguration>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Plan(int id, CancellationToken ct) => Ok(await open.AgencyPlan(Actor, id, ct));
+    public async Task<IActionResult> Plan(int id, CancellationToken ct, [FromQuery] int? version = null) => Ok(await open.AgencyPlan(Actor, id, ct, version));
 
     [HttpPut("{id:int}/plan")]
     [EndpointSummary("Save the Agency's itinerary: times, attractions, hotels, restaurants and price per guest")]
     [ProducesResponseType<OpenRequestDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> SavePlan(int id, OpenPlanInput input, CancellationToken ct) => Ok(await open.SavePlan(Actor, id, input, ct));
 
+    [HttpPut("{id:int}/plan-with-images"), RequestSizeLimit(TourSaveForm.MaxBytes), RequestFormLimits(MultipartBodyLengthLimit = TourSaveForm.MaxBytes)]
+    [EndpointSummary("Save the Agency's itinerary with uploaded local images")]
+    [ProducesResponseType<OpenRequestDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SavePlanWithImages(int id, [FromForm] TourSaveForm form, CancellationToken ct)
+    {
+        await open.EnsureCanEditPlan(Actor, id, ct);
+        var input = form.Read<OpenPlanInput>();
+        var configuration = await form.Upload(input.Configuration, storage, Actor, ct);
+        return Ok(await open.SavePlan(Actor, id, input with { Configuration = configuration }, ct));
+    }
+
     [HttpPost("{id:int}/send")]
     [EndpointSummary("Send the Agency's itinerary and price per guest to the customer")]
     [ProducesResponseType<OpenRequestDto>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Send(int id, CancellationToken ct) => Ok(await open.Send(Actor, id, ct));
+    public async Task<IActionResult> Send(int id, CancellationToken ct, [FromQuery] int? version = null) => Ok(await open.Send(Actor, id, ct, version));
 }

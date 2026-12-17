@@ -1217,6 +1217,8 @@ export interface TourFormPageProps {
   onManageCoHosts?: () => void;
   designVersions?: number[];
   onDesignVersionChange?: (version: number) => Promise<void>;
+  /** Cho phép hiển thị nút "Lưu với phiên bản mới" kể cả khi tour chưa gắn bản ghi Tours (ví dụ Yêu cầu mở). */
+  allowNewVersion?: boolean;
   customerMode?: boolean;
   customerContent?: import("react").ReactNode;
   customerSubmitLabel?: string;
@@ -3719,7 +3721,7 @@ export function TourFormPage(props: TourFormPageProps) {
               className="bg-[#075985] hover:bg-sky-800 text-white font-semibold">
               {saving ? "Đang lưu…" : "Lưu"}
             </Button>
-            {isCustom && isLeadCompany && tour && tour.id !== "0" && (
+            {isCustom && isLeadCompany && tour && (props.allowNewVersion || tour.id !== "0") && (
               <Button type="button" variant="outline" disabled={saving || switchingVersion || !name.trim() || !destination.trim()}
                 onClick={() => handleSubmit("draft", true)}>
                 <Plus className="w-4 h-4 mr-1.5" />Lưu với phiên bản mới

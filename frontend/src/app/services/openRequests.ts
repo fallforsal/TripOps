@@ -1,4 +1,5 @@
 import { http } from "@/app/lib/http";
+import { tourSaveBody } from "@/app/lib/tourSaveBody";
 import { fromApiTour, type TourConfiguration } from "@/app/services/wf02Tours";
 import type { Tour } from "@/app/types";
 import type { AiAttractionOption } from "@/app/services/aiTourDraft";
@@ -57,6 +58,13 @@ export interface OpenRequestInput {
 /** new: chưa nhận · accepted: đã nhận, đang chỉnh lộ trình · sent: đã gửi lộ trình + giá cho khách. */
 export type OpenRequestState = "new" | "accepted" | "sent" | "selected" | "lost" | "expired" | "cancelled";
 
+export interface OpenPlanVersion {
+  version: number;
+  pricePerGuest: number | null;
+  updatedAt: string;
+  isShared: boolean;
+}
+
 export interface OpenRequest {
   id: number;
   destination: string;
@@ -81,6 +89,9 @@ export interface OpenRequest {
   /** Lúc gửi lộ trình cho khách. */
   myQuotedAt: string | null;
   plan?: TourConfiguration | null;
+  myCurrentVersion?: number | null;
+  mySharedVersion?: number | null;
+  myVersions?: OpenPlanVersion[] | null;
 }
 
 export interface OpenOffer {
@@ -142,17 +153,35 @@ export const agencyOpenRequest = (id: number, signal?: AbortSignal) => http<Open
 export const acceptOpenRequest = (id: number) => http<OpenRequest>(`/agency/open-requests/${id}/accept`, { method: "POST" });
 export const skipOpenRequest = (id: number) => http<void>(`/agency/open-requests/${id}/skip`, { method: "POST" });
 /** Bản lộ trình của Agency (chưa nhận thì là lộ trình AI của khách). */
-export const agencyOpenPlan = (id: number, signal?: AbortSignal) => http<TourConfiguration | null>(`/agency/open-requests/${id}/plan`, { signal });
-export const saveOpenPlan = (id: number, configuration: TourConfiguration) =>
-  http<OpenRequest>(`/agency/open-requests/${id}/plan`, { method: "PUT", body: JSON.stringify({ configuration }) });
-export const sendOpenPlan = (id: number) => http<OpenRequest>(`/agency/open-requests/${id}/send`, { method: "POST" });
+export const agencyOpenPlan = (id: number, version?: number, signal?: AbortSignal) =>
+  http<TourConfiguration | null>(`/agency/open-requests/${id}/plan${version ? `?version=${version}` : ""}`, { signal });
+export const saveOpenPlan = (
+  id: number,
+  configuration: TourConfiguration,
+  pendingTourImages?: Tour["pendingTourImages"],
+  options?: { version?: number; createNewVersion?: boolean },
+) => {
+  const body = tourSaveBody(
+    {
+      configuration,
+      version: options?.version ?? null,
+      createNewVersion: options?.createNewVersion === true,
+    },
+    { pendingTourImages },
+  );
+  return typeof body === "string"
+    ? http<OpenRequest>(`/agency/open-requests/${id}/plan`, { method: "PUT", body })
+    : http<OpenRequest>(`/agency/open-requests/${id}/plan-with-images`, { method: "PUT", body });
+};
+export const sendOpenPlan = (id: number, version?: number) =>
+  http<OpenRequest>(`/agency/open-requests/${id}/send${version ? `?version=${version}` : ""}`, { method: "POST" });
 
 export { timeLeft, unseenOpenCount } from "@/app/lib/openRequestTime";
 
 /** Lộ trình (cấu hình tour) → Tour để mở trong trang sửa tour hoặc xem như trang tour. */
-export const planToTour = (configuration: TourConfiguration, agencyId: string, agencyName?: string): Tour => {
+export const planToTour = (configuration: TourConfiguration, agencyId: string, agencyName?: string, version = 1): Tour => {
   const now = new Date().toISOString();
   const tour = fromApiTour({ id: 0, agencyId, code: null, status: "draft", visibility: "hidden", isRequest: true, isAiGenerated: true,
-    version: 1, configuration: { ...configuration, code: null }, createdAt: now, updatedAt: now });
+    version, configuration: { ...configuration, code: null }, createdAt: now, updatedAt: now });
   return agencyName ? { ...tour, companyName: agencyName } : tour;
 };

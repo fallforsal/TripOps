@@ -22,7 +22,7 @@ public sealed partial class TourFlowTests
     [Fact]
     public async Task Open_request_is_seen_by_every_agency_and_customer_chooses_one_quoted_agency()
     {
-        await using var app = new App(); await app.Initialize();
+        await using var app = new App(withCloudinary: true); await app.Initialize();
         using var customer = await app.Login("customer"); using var agency = await app.Login("agency"); using var other = await app.Login("other");
 
         var request = await Read<DesignRequestDto>(await SendOpen(customer), HttpStatusCode.Created);
@@ -67,7 +67,7 @@ public sealed partial class TourFlowTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agency.PostAsync($"{AgencyOpen}/{request.Id}/send", null)).StatusCode);
 
         var saved = await Read<OpenRequestDto>(await agency.PutAsJsonAsync($"{AgencyOpen}/{request.Id}/plan",
-            new OpenPlanInput(Complete() with { Name = "Lộ trình của Agency", BasePrice = 2100000m })));
+            new OpenPlanInput(Complete() with { Name = "Lộ trình của Agency", BasePrice = 2100000m, PricingTiers = [new("Người lớn", 12, 150, 2100000m, 0)] })));
         Assert.Equal(("accepted", 2100000m), (saved.State, saved.MyPricePerGuest));
         Assert.Equal("sent", (await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{request.Id}/send", null))).State);
         await Read<OpenRequestDto>(await other.PostAsync($"{AgencyOpen}/{request.Id}/accept", null));
@@ -79,16 +79,40 @@ public sealed partial class TourFlowTests
         Assert.Equal("Lộ trình của Agency", offers.Offers.Single(o => o.AgencyId == "agency").Plan!.Name);
 
         var chosen = await Read<DesignRequestDto>(await customer.PostAsJsonAsync($"{OpenRoot}/{request.Id}/choose", new ChooseOfferInput("agency")));
-        Assert.Equal(("reviewing", "agency"), (chosen.Status, chosen.AgencyId));
+        Assert.Equal(("designed", "agency", 1), (chosen.Status, chosen.AgencyId, chosen.SharedVersion));
+        Assert.NotNull(chosen.DesignedTourId);
         Assert.Null(chosen.OpenUntil);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await customer.PostAsJsonAsync($"{OpenRoot}/{request.Id}/choose", new ChooseOfferInput("other"))).StatusCode);
 
-        // Agency được chọn đi tiếp như yêu cầu gửi trực tiếp, lộ trình mình đã gửi làm bản gốc để thiết kế.
+        // Khách vào lại xem được ngay lộ trình đã chọn từ Agency; Agency vẫn tiếp tục chỉnh sửa được tour.
+        var customerPlans = await Read<TourDto[]>(await customer.GetAsync($"/api/v1/tour-design-requests/{request.Id}/plans"));
+        var sharedPlan = Assert.Single(customerPlans);
+        Assert.Equal(("Lộ trình của Agency", 2100000m, 1), (sharedPlan.Configuration.Name, sharedPlan.Configuration.BasePrice, sharedPlan.Version));
+
+        // Agency được chọn đi tiếp như yêu cầu gửi trực tiếp, lộ trình mình đã gửi làm bản gốc để thiết kế và vẫn sửa được tiếp.
         var mine = Assert.Single(await Read<DesignRequestDto[]>(await agency.GetAsync("/api/v1/agency/tour-design-requests")), r => r.Id == request.Id);
-        Assert.Equal("customer@example.test", mine.ContactEmail);
+        Assert.Equal(("designed", "customer@example.test"), (mine.Status, mine.ContactEmail));
+        var working = await Read<TourDto>(await agency.GetAsync($"/api/v1/agency/tour-design-requests/{request.Id}/versions/1"));
+        var edited = await Read<TourDto>(await agency.PutAsJsonAsync($"/api/v1/agency/tour-design-requests/{request.Id}/tour",
+            new SaveDesignTourInput(working.Revision, Complete() with { Name = "Lộ trình đã chỉnh", BasePrice = 2250000m, PricingTiers = [new("Người lớn", 12, 150, 2250000m, 0)] }, Complete: true, CreateNewVersion: false, Version: 1)));
+        Assert.Equal(("Lộ trình đã chỉnh", 2250000m), (edited.Configuration.Name, edited.Configuration.BasePrice));
         var source = await Read<TourConfiguration>(await agency.GetAsync($"/api/v1/agency/tour-design-requests/{request.Id}/source"));
         Assert.Equal("Lộ trình của Agency", source.Name);
         Assert.Equal("selected", (await Read<OpenRequestDto>(await agency.GetAsync($"{AgencyOpen}/{request.Id}"))).State);
+
+        // Upload ảnh local kèm lộ trình trên yêu cầu mở.
+        var extra = await Read<DesignRequestDto>(await SendOpen(customer), HttpStatusCode.Created);
+        await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{extra.Id}/accept", null));
+        using var form = new MultipartFormDataContent();
+        var withUpload = Complete() with { Name = "Tour có ảnh upload", Images = ["upload:0"], OwnedImages = null };
+        form.Add(new StringContent(System.Text.Json.JsonSerializer.Serialize(new OpenPlanInput(withUpload), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))), "payload");
+        var png = new ByteArrayContent([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+        png.Headers.ContentType = new("image/png");
+        form.Add(png, "images", "photo.png");
+        var uploadedPlan = await Read<OpenRequestDto>(await agency.PutAsync($"{AgencyOpen}/{extra.Id}/plan-with-images", form));
+        Assert.Equal("accepted", uploadedPlan.State);
+        var savedWithImage = await Read<TourConfiguration>(await agency.GetAsync($"{AgencyOpen}/{extra.Id}/plan"));
+        Assert.Single(savedWithImage.Images!, url => url.StartsWith("https://", StringComparison.Ordinal));
 
         // Agency còn lại thấy "khách chọn công ty khác", không sửa lộ trình hay chat thêm được.
         Assert.Equal("lost", Assert.Single(await Read<OpenRequestDto[]>(await other.GetAsync(AgencyOpen)), r => r.Id == request.Id).State);
@@ -102,7 +126,7 @@ public sealed partial class TourFlowTests
     [Fact]
     public async Task Open_request_closes_after_a_week_and_can_be_cancelled()
     {
-        await using var app = new App(); await app.Initialize();
+        await using var app = new App(withCloudinary: true); await app.Initialize();
         using var customer = await app.Login("customer"); using var agency = await app.Login("agency");
         var expired = await Read<DesignRequestDto>(await SendOpen(customer), HttpStatusCode.Created);
         await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{expired.Id}/accept", null));
@@ -132,6 +156,45 @@ public sealed partial class TourFlowTests
             "0900000000", DateTime.UtcNow.Date.AddDays(2), 4, Complete(), BudgetPerPerson: 2000000m))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await customer.PostAsJsonAsync(OpenRoot, new CreateOpenRequestInput("Khách", "customer@example.test",
             "0900000000", DateTime.UtcNow.Date.AddDays(20), 4, Complete()))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Open_request_agency_can_save_multiple_versions_and_choose_version_to_send()
+    {
+        await using var app = new App(withCloudinary: true); await app.Initialize();
+        using var customer = await app.Login("customer"); using var agency = await app.Login("agency");
+        var req = await Read<DesignRequestDto>(await SendOpen(customer), HttpStatusCode.Created);
+        var accepted = await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{req.Id}/accept", null));
+        Assert.Equal(1, accepted.MyCurrentVersion);
+        Assert.Single(accepted.MyVersions!);
+
+        var v1 = await Read<OpenRequestDto>(await agency.PutAsJsonAsync($"{AgencyOpen}/{req.Id}/plan",
+            new OpenPlanInput(Complete() with { Name = "Phương án Tiêu chuẩn v1", BasePrice = 1800000m, PricingTiers = [new("Người lớn", 12, 150, 1800000m, 0)] }, Version: 1, CreateNewVersion: false)));
+        Assert.Equal((1, 1800000m), (v1.MyCurrentVersion, v1.MyPricePerGuest));
+        var sentV1 = await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{req.Id}/send?version=1", null));
+        Assert.Equal(("sent", 1, 1), (sentV1.State, sentV1.MySharedVersion, sentV1.MyCurrentVersion));
+
+        var v2 = await Read<OpenRequestDto>(await agency.PutAsJsonAsync($"{AgencyOpen}/{req.Id}/plan",
+            new OpenPlanInput(Complete() with { Name = "Phương án Cao cấp v2", BasePrice = 2400000m, PricingTiers = [new("Người lớn", 12, 150, 2400000m, 0)] }, Version: 1, CreateNewVersion: true)));
+        Assert.Equal((2, 1, 2, 1800000m), (v2.MyCurrentVersion, v2.MySharedVersion, v2.MyVersions!.Count, v2.MyPricePerGuest));
+        Assert.Equal("Phương án Tiêu chuẩn v1", (await Read<TourConfiguration>(await agency.GetAsync($"{AgencyOpen}/{req.Id}/plan?version=1"))).Name);
+        Assert.Equal("Phương án Cao cấp v2", (await Read<TourConfiguration>(await agency.GetAsync($"{AgencyOpen}/{req.Id}/plan?version=2"))).Name);
+
+        // Trước khi gửi v2, khách vẫn thấy v1.
+        var beforeOffers = await Read<OpenRequestOffersDto>(await customer.GetAsync($"{OpenRoot}/{req.Id}/offers"));
+        Assert.Equal(("Phương án Tiêu chuẩn v1", 1800000m), (beforeOffers.Offers[0].Plan!.Name, beforeOffers.Offers[0].PricePerGuest));
+
+        // Agency chọn gửi v2 cho khách.
+        var sentV2 = await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{req.Id}/send?version=2", null));
+        Assert.Equal((2, 2, 2400000m), (sentV2.MySharedVersion, sentV2.MyCurrentVersion, sentV2.MyPricePerGuest));
+        var afterOffers = await Read<OpenRequestOffersDto>(await customer.GetAsync($"{OpenRoot}/{req.Id}/offers"));
+        Assert.Equal(("Phương án Cao cấp v2", 2400000m), (afterOffers.Offers[0].Plan!.Name, afterOffers.Offers[0].PricePerGuest));
+
+        // Khách chọn công ty -> Tour tạo ra lấy đúng bản v2 đã gửi.
+        var chosen = await Read<DesignRequestDto>(await customer.PostAsJsonAsync($"{OpenRoot}/{req.Id}/choose", new ChooseOfferInput("agency")));
+        Assert.Equal("designed", chosen.Status);
+        var customerPlans = await Read<TourDto[]>(await customer.GetAsync($"/api/v1/tour-design-requests/{req.Id}/plans"));
+        Assert.Equal(("Phương án Cao cấp v2", 2400000m), (Assert.Single(customerPlans).Configuration.Name, customerPlans[0].Configuration.BasePrice));
     }
 
     [Fact]
