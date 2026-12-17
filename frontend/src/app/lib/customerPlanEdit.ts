@@ -35,6 +35,25 @@ export function placeCase(name: string): string {
   return trimmed.replace(/(^|\s)(\p{L})/gu, (_all, space: string, c: string) => space + c.toLocaleUpperCase("vi-VN"));
 }
 
+// "một địa điểm khác", "điểm khác", "chỗ khác", "nơi tham quan khác"...
+const SOMEWHERE_ELSE = String.raw`(?:một|1)?\s*(?:địa\s*điểm|điểm|chỗ|nơi)(?:\s+(?:tham quan|đi|chơi))?\s+khác`;
+const DAY_SUFFIX = /\s+(?:vào|ở|trong|của)?\s*ngày\s+(\d+)\s*$/iu;
+const SWAP_TO_ELSE = new RegExp(String.raw`(?:thay|đổi)\s+(?:(?:điểm|địa\s*điểm)\s+)?(?:tham quan\s+)?(.+?)\s+(?:bằng|sang|thành|qua)\s+${SOMEWHERE_ELSE}`, "iu");
+const DONT_WANT_ELSE = new RegExp(String.raw`không\s+(?:muốn|thích)\s+(?:đi\s+)?(?:tham quan\s+)?(.+?)\s*[,.;]?\s*(?:mà\s+|hãy\s+|thì\s+|nên\s+|bạn\s+)*(?:đổi|thay|chọn)\s+(?:sang\s+|bằng\s+|qua\s+|thành\s+)?${SOMEWHERE_ELSE}`, "iu");
+
+/**
+ * Khách muốn đổi một điểm sang "điểm khác" mà không nói điểm nào:
+ * "đổi Bàu Trắng thành một địa điểm khác", "tôi không muốn đi Bàu Trắng vào ngày 2, hãy đổi địa điểm khác".
+ */
+export function swapToSomewhereElse(text: string): { name: string; day?: number } | null {
+  const m = text.match(SWAP_TO_ELSE) ?? text.match(DONT_WANT_ELSE);
+  if (!m) return null;
+  let name = m[1].trim().replace(/[,.;:!?]+$/u, "").trim();
+  const day = name.match(DAY_SUFFIX);
+  if (day) name = name.slice(0, day.index).trim();
+  return name.length >= 2 ? { name, day: day ? Number(day[1]) : undefined } : null;
+}
+
 export function planEditIntent(text: string, plan: TourConfiguration): PlanEditIntent {
   const t = text.trim();
   if (/(lên|tạo|làm)\s+(lại|lộ trình khác|phương án khác)|lộ trình khác|phương án khác/iu.test(t)) return { kind: "redo" };

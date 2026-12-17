@@ -29,6 +29,20 @@ public sealed partial class TourService
     /// Khách đổi/thêm điểm tham quan: AI ước tính giá vé và cho biết điểm có thuộc điểm đến không.
     /// Ở tỉnh khác thì không đưa vào; AI không chắc thì vẫn đưa vào nhưng ghi chú để công ty lữ hành kiểm tra.
     /// </summary>
+    /// <summary>Khách muốn đổi một điểm sang "điểm khác": AI chọn một điểm có thật ở điểm đến, không trùng điểm đã có.</summary>
+    public async Task<CustomerAttractionResult> CustomerAlternative(string actor, AiAlternativeAttractionRequest request, CancellationToken ct)
+    {
+        await RequireCustomer(actor, ct);
+        ValidateObject(request);
+        var destination = request.Destination.Trim();
+        var a = await generator.SuggestAlternative(request, ct);
+        if (a is null)
+            return new CustomerAttractionResult("", null, null, null, null, "none", null,
+                $"Mình chưa tìm được điểm phù hợp để thay {request.Replacing.Trim()}. Bạn ghi tên điểm cụ thể ở {destination} giúp mình nhé, ví dụ \"đổi {request.Replacing.Trim()} thành …\".");
+        return new CustomerAttractionResult(a.Name, a.Description, a.TicketPriceKind, a.TicketPricePerPerson, a.TicketPriceSource,
+            "in_area", null, null);
+    }
+
     public async Task<CustomerAttractionResult> CustomerAttraction(string actor, AiAttractionOptionRequest request, CancellationToken ct)
     {
         await RequireCustomer(actor, ct);

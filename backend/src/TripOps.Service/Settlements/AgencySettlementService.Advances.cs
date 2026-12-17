@@ -114,6 +114,17 @@ public sealed partial class AgencySettlementService
     }
 
     /// <summary>Lượt tự động: cập nhật lệnh ứng đang chạy, rồi ứng cho mọi đơn đã tới mức và đủ điều kiện.</summary>
+    /// <summary>
+    /// Lần chuyển gần nhất của đợt đang cần ứng (20% hay lên 40%) bị lỗi: lượt tự động bỏ qua, không thử lại mãi
+    /// (mỗi lần thử là một lệnh chi hộ mới). Admin xem lý do rồi bấm chuyển lại hoặc ghi nhận chuyển tay.
+    /// </summary>
+    public static bool LastAttemptFailed(AdvancePlanDto plan)
+    {
+        var stage = plan.TargetPercent >= FullAdvancePercent ? 2 : 1;
+        var last = plan.Advances.Where(a => a.Stage == stage).OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).FirstOrDefault();
+        return last?.Status == nameof(SettlementStatus.Failed);
+    }
+
     private async Task<(int Started, int Synced, List<string> Errors)> RunDueAdvances(CancellationToken ct)
     {
         var errors = new List<string>();
@@ -128,7 +139,7 @@ public sealed partial class AgencySettlementService
         var started = 0;
         foreach (var plan in await AdvancePlans(null, ct))
         {
-            if (plan.Due <= 0 || plan.AutoBlockers.Count > 0) continue;
+            if (plan.Due <= 0 || plan.AutoBlockers.Count > 0 || LastAttemptFailed(plan)) continue;
             try
             {
                 if (await StartAdvance(null, plan.BookingAgencyId, automatic: true, ct)) started++;

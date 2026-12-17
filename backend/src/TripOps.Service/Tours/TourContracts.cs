@@ -90,6 +90,12 @@ public sealed record AiAttractionOptionRequest([Required, StringLength(255)] str
 /// </summary>
 public sealed record AiAttractionCheck(ActivityInput Activity, string Location = "unknown", string? Area = null);
 
+/// <summary>Khách muốn đổi một điểm sang "điểm khác" mà không nói điểm nào: AI chọn một điểm có thật ở điểm đến, khác các điểm đã có.</summary>
+public sealed record AiAlternativeAttractionRequest(
+    [Required, StringLength(255)] string Destination,
+    [Required, StringLength(255)] string Replacing,
+    [MaxLength(60)] IReadOnlyList<string>? Existing = null);
+
 /// <summary>Kết quả trả khách: Location "elsewhere" thì không đưa vào lộ trình, Message giải thích lý do.</summary>
 public sealed record CustomerAttractionResult(string Name, string? Description, string? TicketPriceKind, decimal? TicketPricePerPerson,
     string? TicketPriceSource, string Location, string? Area, string? Message);
@@ -148,6 +154,10 @@ public interface IItineraryDraftGenerator
     /// <summary>Phân loại giá vé tham khảo cho một điểm Agency muốn thay trong bản nháp.</summary>
     Task<ActivityInput> SuggestAttraction(AiAttractionOptionRequest request, CancellationToken ct)
         => Task.FromResult(new ActivityInput(request.Name.Trim(), TicketPriceKind: "unknown"));
+
+    /// <summary>Gợi ý một điểm tham quan có thật ở điểm đến thay cho Replacing, không trùng Existing. Không gợi ý được thì null.</summary>
+    Task<ActivityInput?> SuggestAlternative(AiAlternativeAttractionRequest request, CancellationToken ct)
+        => Task.FromResult<ActivityInput?>(null);
 
     /// <summary>Như SuggestAttraction, thêm vị trí của điểm so với điểm đến của tour (khách tự thêm/đổi điểm).</summary>
     async Task<AiAttractionCheck> CheckAttraction(AiAttractionOptionRequest request, CancellationToken ct)
