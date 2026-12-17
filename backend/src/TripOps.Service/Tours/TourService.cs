@@ -423,6 +423,22 @@ public sealed partial class TourService(TourRepository repository, AccountServic
         request.Status = CustomRequestStatus.InProgress; request.UpdatedAt = DateTime.UtcNow;
         return await Save(tour, actor, "Created from customer request", ct);
     }
+    public async Task<Tour> CreateSharedFromOpenOffer(string agencyId, int requestId, TourConfiguration config, DateTime sharedAt, CancellationToken ct)
+    {
+        var request = await db.TourDesignRequests.AsNoTracking().SingleAsync(r => r.Id == requestId, ct);
+        config = await CollaborationConfiguration(request, MergeDesign(config with { Timelines = [], PricingTiers = [], AgencyPricing = [] }, config, agencyId, agencyId), ct);
+        await Validate(config, false, ct, agencyId, requestId);
+        var tour = new Tour { AgencyId = agencyId, Code = $"TC-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
+            IsRequest = true, DesignRequestId = requestId, Version = 1,
+            Status = TourStatus.Completed, Visibility = TourVisibility.Hidden };
+        Apply(tour, config); repository.Add(tour);
+        await Save(tour, agencyId, "Khách chọn phương án từ yêu cầu mở", ct);
+        var v1 = await db.TourVersions.SingleAsync(v => v.TourId == tour.Id && v.VersionNumber == 1, ct);
+        tour.SharedVersion = 1;
+        v1.SharedAt = sharedAt; v1.SharedBy = agencyId;
+        await db.SaveChangesAsync(ct);
+        return tour;
+    }
     public Task<TourDto> CustomerRequestTour(string actor, int requestId, CancellationToken ct) => SharedTour(actor, requestId, ct);
     public async Task<IReadOnlyList<TourDto>> CustomerRequestTours(string actor, int requestId, CancellationToken ct)
     {

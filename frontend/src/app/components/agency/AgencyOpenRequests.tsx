@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, Building2, CalendarDays, CheckCircle2, Clock, EyeOff, Loader2, MapPin, MessageCircle, Route, Send, Sparkles,
+  ArrowLeft, Building2, CalendarDays, CheckCircle2, ChevronDown, Clock, EyeOff, Loader2, MapPin, MessageCircle, Route, Send, Sparkles,
   SquarePen, Users, XCircle,
 } from "lucide-react";
 import type { Service, Tour, TourCompany } from "@/app/types";
 import { Button } from "@/app/components/ui/button";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/app/components/ui/dropdown-menu";
 import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
 import { TourDetailPage } from "@/app/components/user/TourDetailPage";
 import { TourFormPage } from "@/app/components/agency/AgencyTourManagement";
@@ -55,7 +58,7 @@ export function useOpenRequestBadge(enabled = true) {
 
 type View =
   | { kind: "preview"; request: OpenRequest; tour: Tour }
-  | { kind: "edit"; request: OpenRequest; tour: Tour };
+  | { kind: "edit"; request: OpenRequest; tour: Tour; versions: number[] };
 
 // Nút viền: di chuột vào thì nổi lên (bóng đậm, nhích lên 1px).
 const LIFT = "transition-all duration-150 hover:-translate-y-px hover:shadow-md active:translate-y-0 active:shadow-sm disabled:hover:translate-y-0 disabled:hover:shadow-none";
@@ -67,11 +70,12 @@ const VIEW_BUTTON = `border-slate-300 bg-white text-slate-700 hover:border-[#075
  * Tab "Yêu cầu mở": mọi Agency thấy yêu cầu, bấm Nhận hoặc Bỏ qua. Nhận thì có bản lộ trình riêng (lộ trình AI của khách làm gốc):
  * chỉnh giờ, điểm tham quan, thêm khách sạn, nhà hàng, giá mỗi khách ở tab Bảng giá, rồi gửi cho khách. Khách chọn một công ty.
  */
-export function AgencyOpenRequests({ company, services, onDetailChange, onChosen }: {
+export function AgencyOpenRequests({ company, services, onDetailChange, onChosen, onEditChosen }: {
   company: TourCompany;
   services: Service[];
   onDetailChange?: (focused: boolean) => void;
   onChosen?: () => void;
+  onEditChosen?: (requestId: number) => void;
 }) {
   const [rows, setRows] = useState<OpenRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,13 +83,21 @@ export function AgencyOpenRequests({ company, services, onDetailChange, onChosen
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [view, setView] = useState<View | null>(null);
+  const [selectedVersions, setSelectedVersions] = useState<Record<number, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const seenSelected = useRef<Set<number>>(new Set());
+  const onChosenRef = useRef(onChosen);
+  onChosenRef.current = onChosen;
 
   const load = useCallback(async (background = false) => {
     try {
-      setRows(await agencyOpenRequests());
+      const next = await agencyOpenRequests();
+      setRows(next);
       setError("");
+      const freshSelected = next.filter((r) => r.state === "selected" && !seenSelected.current.has(r.id));
+      next.filter((r) => r.state === "selected").forEach((r) => seenSelected.current.add(r.id));
+      if (freshSelected.length > 0) onChosenRef.current?.();
     } catch (e) {
       if (!background) setError(e instanceof Error ? e.message : "Không tải được yêu cầu mở.");
     } finally {
@@ -112,24 +124,35 @@ export function AgencyOpenRequests({ company, services, onDetailChange, onChosen
     finally { setBusy(null); }
   };
 
+  const resolveVersion = (r: OpenRequest): number => {
+    const picked = selectedVersions[r.id];
+    if (picked && (!r.myVersions?.length || r.myVersions.some((v) => v.version === picked))) return picked;
+    return r.mySharedVersion ?? r.myCurrentVersion ?? r.myVersions?.[0]?.version ?? 1;
+  };
+
   /** "Xem lộ trình": chưa nhận thì xem lộ trình AI của khách như trang tour; đã nhận thì xem bản của mình. */
-  const openPlan = (r: OpenRequest) => run(`view-${r.id}`, async () => {
-    const plan = await agencyOpenPlan(r.id);
+  const openPlan = (r: OpenRequest, version?: number) => run(`view-${r.id}`, async () => {
+    const targetVersion = mine(r.state) ? (version ?? resolveVersion(r)) : undefined;
+    const plan = await agencyOpenPlan(r.id, targetVersion);
     if (!plan) throw new Error("Yêu cầu này chưa có lộ trình.");
-    setView({ kind: "preview", request: r, tour: planToTour(plan, company.id, mine(r.state) ? company.name : "Lộ trình khách lên với AI") });
+    setView({ kind: "preview", request: r, tour: planToTour(plan, company.id, mine(r.state) ? company.name : "Lộ trình khách lên với AI", targetVersion ?? 1) });
   });
-  const edit = (r: OpenRequest) => run(`edit-${r.id}`, async () => {
-    const plan = await agencyOpenPlan(r.id);
+  const edit = (r: OpenRequest, version?: number) => run(`edit-${r.id}`, async () => {
+    const targetVersion = version ?? resolveVersion(r);
+    const plan = await agencyOpenPlan(r.id, targetVersion);
     if (!plan) throw new Error("Yêu cầu này chưa có lộ trình.");
-    setView({ kind: "edit", request: r, tour: { ...planToTour(plan, company.id, company.name), companyLogo: company.logo } });
+    const versions = r.myVersions?.length ? r.myVersions.map((v) => v.version) : [targetVersion];
+    setView({ kind: "edit", request: r, tour: { ...planToTour(plan, company.id, company.name, targetVersion), companyLogo: company.logo }, versions });
   });
   const accept = (r: OpenRequest, thenEdit = false) => run(`accept-${r.id}`, async () => {
     const next = await acceptOpenRequest(r.id);
     replace(next);
     toast.success("Đã nhận yêu cầu. Chỉnh lộ trình, thêm khách sạn, nhà hàng và giá rồi gửi cho khách.");
     if (thenEdit) {
-      const plan = await agencyOpenPlan(r.id);
-      if (plan) setView({ kind: "edit", request: next, tour: { ...planToTour(plan, company.id, company.name), companyLogo: company.logo } });
+      const targetVersion = next.myCurrentVersion ?? 1;
+      const plan = await agencyOpenPlan(r.id, targetVersion);
+      const versions = next.myVersions?.length ? next.myVersions.map((v) => v.version) : [targetVersion];
+      if (plan) setView({ kind: "edit", request: next, tour: { ...planToTour(plan, company.id, company.name, targetVersion), companyLogo: company.logo }, versions });
     } else setView(null);
   });
   const skip = (r: OpenRequest) => run(`skip-${r.id}`, async () => {
@@ -139,26 +162,58 @@ export function AgencyOpenRequests({ company, services, onDetailChange, onChosen
     setRows((old) => old.filter((x) => x.id !== r.id));
     setView(null);
   });
-  const send = (r: OpenRequest) => run(`send-${r.id}`, async () => {
-    const next = await sendOpenPlan(r.id);
+  const send = (r: OpenRequest, version?: number) => run(`send-${r.id}`, async () => {
+    const targetVersion = version ?? resolveVersion(r);
+    const next = await sendOpenPlan(r.id, targetVersion);
     replace(next);
-    toast.success(r.state === "sent" ? "Đã gửi lại lộ trình cho khách." : "Đã gửi lộ trình và giá cho khách.");
+    setSelectedVersions((prev) => ({ ...prev, [r.id]: next.mySharedVersion ?? targetVersion }));
+    toast.success(r.state === "sent" ? `Đã gửi lại lộ trình v${targetVersion} cho khách.` : `Đã gửi lộ trình v${targetVersion} và giá cho khách.`);
   });
 
   if (view?.kind === "edit") {
     const r = view.request;
+    const currentVersion = view.tour.version ?? 1;
     return (
       <TourFormPage
-        key={`open-${r.id}`}
+        key={`open-${r.id}-${currentVersion}`}
         company={company}
         tour={view.tour}
         isCustomTour
+        allowNewVersion
+        designVersions={view.versions}
+        onDesignVersionChange={async (version) => {
+          const nextPlan = await agencyOpenPlan(r.id, version);
+          if (!nextPlan) throw new Error("Không tìm thấy phiên bản lộ trình.");
+          setSelectedVersions((prev) => ({ ...prev, [r.id]: version }));
+          setView({
+            kind: "edit",
+            request: r,
+            tour: { ...planToTour(nextPlan, company.id, company.name, version), companyLogo: company.logo },
+            versions: view.versions,
+          });
+        }}
         initialTab="itinerary"
         onBack={() => { setView(null); void load(true); }}
         onSubmit={async (data) => {
-          const next = await saveOpenPlan(r.id, toConfiguration({ ...view.tour, ...data }));
+          const isCreatingNew = Boolean(data.createNewVersion);
+          const targetVersion = data.version ?? currentVersion;
+          const next = await saveOpenPlan(r.id, toConfiguration({ ...view.tour, ...data }), data.pendingTourImages, {
+            version: targetVersion,
+            createNewVersion: isCreatingNew,
+          });
           replace(next);
-          toast.success(next.state === "sent" ? "Đã lưu. Khách thấy ngay bản mới." : "Đã lưu lộ trình. Bấm \"Gửi cho khách\" khi sẵn sàng.");
+          if (next.myCurrentVersion) {
+            setSelectedVersions((prev) => ({ ...prev, [r.id]: next.myCurrentVersion! }));
+          }
+          setView(null);
+          void load(true);
+          toast.success(
+            isCreatingNew
+              ? `Đã lưu phiên bản v${next.myCurrentVersion ?? targetVersion}. Chọn phiên bản này và bấm "Gửi cho khách" khi sẵn sàng.`
+              : next.state === "sent" && next.mySharedVersion === targetVersion
+                ? "Đã lưu. Khách thấy ngay bản mới."
+                : "Đã lưu lộ trình. Bấm \"Gửi cho khách\" khi sẵn sàng.",
+          );
         }}
       />
     );
@@ -166,10 +221,12 @@ export function AgencyOpenRequests({ company, services, onDetailChange, onChosen
 
   if (view?.kind === "preview") {
     const r = rows.find((x) => x.id === view.request.id) ?? view.request;
+    const pickedVersion = resolveVersion(r);
     return (
       <div className="space-y-3">
-        <OpenRequestBar request={r} busy={busy} now={now} onBack={() => setView(null)}
-          onAccept={() => accept(r, true)} onSkip={() => skip(r)} onEdit={() => edit(r)} onSend={() => send(r)} />
+        <OpenRequestBar request={r} busy={busy} now={now}
+          onBack={() => setView(null)}
+          onAccept={() => accept(r, true)} onSkip={() => skip(r)} onEdit={() => edit(r, pickedVersion)} onSend={(v) => send(r, v)} onEditChosen={onEditChosen} />
         <TourDetailPage tour={view.tour} services={services} currentUser={company} previewOnly onBack={() => setView(null)} />
       </div>
     );
@@ -204,10 +261,13 @@ export function AgencyOpenRequests({ company, services, onDetailChange, onChosen
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {pageSlice(shown, current).map((r) => (
-            <OpenRequestCard key={r.id} request={r} now={now} busy={busy}
-              onView={() => openPlan(r)} onAccept={() => accept(r)} onSkip={() => skip(r)} onEdit={() => edit(r)} onSend={() => send(r)} />
-          ))}
+          {pageSlice(shown, current).map((r) => {
+            const selectedVersion = resolveVersion(r);
+            return (
+              <OpenRequestCard key={r.id} request={r} now={now} busy={busy}
+                onView={() => openPlan(r)} onAccept={() => accept(r)} onSkip={() => skip(r)} onEdit={() => edit(r, selectedVersion)} onSend={(v) => send(r, v)} onEditChosen={onEditChosen} />
+            );
+          })}
         </div>
       )}
       <ListPager page={current} total={shown.length} onPage={setPage} />
@@ -217,9 +277,86 @@ export function AgencyOpenRequests({ company, services, onDetailChange, onChosen
 
 const chatContext = (r: OpenRequest) => ({ kind: "design-request" as const, id: r.id, title: `Yêu cầu mở #${r.id}`, subtitle: r.destination });
 
-function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEdit, onSend }: {
+/** Nút gộp "Gửi cho khách" / "Gửi lại cho khách": có nhiều version thì bấm mở menu chọn v1, v2... để gửi ngay. */
+function SendVersionButton({ request: r, busy, size = "sm", onSend }: {
+  request: OpenRequest; busy: string | null; size?: "sm" | "default";
+  onSend: (version: number) => void;
+}) {
+  const sending = busy === `send-${r.id}`;
+  const versions = r.myVersions?.length
+    ? r.myVersions
+    : [{ version: r.mySharedVersion ?? r.myCurrentVersion ?? 1, pricePerGuest: r.myPricePerGuest, updatedAt: r.myQuotedAt ?? r.createdAt, isShared: r.state === "sent" }];
+  const hasAnyPriced = versions.some((v) => (v.pricePerGuest ?? 0) > 0);
+  const label = r.state === "sent" ? "Gửi lại cho khách" : "Gửi cho khách";
+  const single = versions[0];
+
+  if (versions.length <= 1) {
+    return (
+      <Button
+        size={size}
+        disabled={busy !== null || !hasAnyPriced}
+        onClick={() => onSend(single?.version ?? 1)}
+        title={hasAnyPriced ? undefined : "Mở \"Chỉnh lộ trình & giá\", điền giá ở tab Bảng giá rồi lưu"}
+        className="bg-[#075985] text-white hover:bg-[#0369a1]"
+      >
+        {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+        {label}
+      </Button>
+    );
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          size={size}
+          disabled={busy !== null || !hasAnyPriced}
+          title={hasAnyPriced ? "Chọn phiên bản để gửi cho khách" : "Mở \"Chỉnh lộ trình & giá\", điền giá ở tab Bảng giá rồi lưu"}
+          className="bg-[#075985] text-white hover:bg-[#0369a1]"
+        >
+          {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          {label}
+          <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64 bg-white">
+        <DropdownMenuLabel className="text-xs font-semibold text-slate-600">
+          Chọn phiên bản gửi cho khách
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {versions.map((v) => {
+          const priced = (v.pricePerGuest ?? 0) > 0;
+          const isCurrentShared = v.isShared || r.mySharedVersion === v.version;
+          return (
+            <DropdownMenuItem
+              key={v.version}
+              disabled={!priced}
+              onClick={() => onSend(v.version)}
+              className="flex cursor-pointer items-center justify-between gap-2 py-2 text-xs"
+            >
+              <span className="font-semibold text-slate-800">
+                Phiên bản v{v.version}
+                {isCurrentShared && (
+                  <span className="ml-1.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                    Đang gửi
+                  </span>
+                )}
+              </span>
+              <span className={`tabular-nums ${priced ? "font-semibold text-[#075985]" : "text-slate-400"}`}>
+                {priced ? `${formatVnd(v.pricePerGuest!)}/khách` : "Chưa có giá"}
+              </span>
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEdit, onSend, onEditChosen }: {
   request: OpenRequest; now: number; busy: string | null;
-  onView: () => void; onAccept: () => void; onSkip: () => void; onEdit: () => void; onSend: () => void;
+  onView: () => void; onAccept: () => void; onSkip: () => void; onEdit: () => void; onSend: (version: number) => void;
+  onEditChosen?: (requestId: number) => void;
 }) {
   const total = r.budgetPerPerson ? r.budgetPerPerson * r.numberOfPeople : null;
   const state = STATE[r.state];
@@ -258,13 +395,6 @@ function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEd
         </div>
       </div>
 
-      {r.dayTitles.length > 0 && (
-        <ol className="space-y-0.5 text-xs text-slate-600">
-          {r.dayTitles.slice(0, 3).map((t, i) => <li key={i}><b className="text-slate-800">Ngày {i + 1}:</b> {t}</li>)}
-          {r.dayTitles.length > 3 && <li className="text-slate-400">… và {r.dayTitles.length - 3} ngày nữa</li>}
-        </ol>
-      )}
-
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
         <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-slate-600">
           <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -287,24 +417,22 @@ function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEd
           {mine(r.state) && (
             <>
               <ChatWithButton userId={r.customerId} context={chatContext(r)}>Chat</ChatWithButton>
-              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onView} className={VIEW_BUTTON}>
-                {spin("view") ? <Loader2 className="h-4 w-4 animate-spin" /> : <Route className="h-4 w-4" />} Xem lộ trình
-              </Button>
               <Button size="sm" variant="outline" disabled={busy !== null} onClick={onEdit}>
                 {spin("edit") ? <Loader2 className="h-4 w-4 animate-spin" /> : <SquarePen className="h-4 w-4" />} Chỉnh lộ trình & giá
               </Button>
-              <Button size="sm" disabled={busy !== null || !r.myPricePerGuest} onClick={onSend}
-                title={r.myPricePerGuest ? undefined : "Mở \"Chỉnh lộ trình & giá\", điền giá ở tab Bảng giá rồi lưu"}
-                className="bg-[#075985] text-white hover:bg-[#0369a1]">
-                {spin("send") ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                {r.state === "sent" ? "Gửi lại cho khách" : "Gửi cho khách"}
-              </Button>
+              <SendVersionButton request={r} busy={busy} onSend={onSend} />
             </>
           )}
           {!isOpen(r.state) && (
-            <Button size="sm" variant="outline" disabled={busy !== null} onClick={onView} className={VIEW_BUTTON}>
-              <Route className="h-4 w-4" /> Xem lộ trình
-            </Button>
+            r.state === "selected" && onEditChosen ? (
+              <Button size="sm" disabled={busy !== null} onClick={() => onEditChosen(r.id)} className={ACCEPT_BUTTON}>
+                <SquarePen className="h-4 w-4" /> Xem &amp; Chỉnh lộ trình
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onView} className={VIEW_BUTTON}>
+                <Route className="h-4 w-4" /> Xem lộ trình
+              </Button>
+            )
           )}
         </div>
       </div>
@@ -313,9 +441,10 @@ function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEd
 }
 
 /** Thanh trên cùng khi xem lộ trình: trạng thái, hạn, và các nút Nhận / Bỏ qua hoặc Chỉnh / Gửi. */
-function OpenRequestBar({ request: r, busy, now, onBack, onAccept, onSkip, onEdit, onSend }: {
+function OpenRequestBar({ request: r, busy, now, onBack, onAccept, onSkip, onEdit, onSend, onEditChosen }: {
   request: OpenRequest; busy: string | null; now: number;
-  onBack: () => void; onAccept: () => void; onSkip: () => void; onEdit: () => void; onSend: () => void;
+  onBack: () => void; onAccept: () => void; onSkip: () => void; onEdit: () => void; onSend: (version: number) => void;
+  onEditChosen?: (requestId: number) => void;
 }) {
   const state = STATE[r.state];
   return (
@@ -349,11 +478,13 @@ function OpenRequestBar({ request: r, busy, now, onBack, onAccept, onSkip, onEdi
           <>
             <ChatWithButton userId={r.customerId} context={chatContext(r)}><MessageCircle className="h-4 w-4" /> Chat với khách</ChatWithButton>
             <Button variant="outline" disabled={busy !== null} onClick={onEdit}><SquarePen className="h-4 w-4" /> Chỉnh lộ trình & giá</Button>
-            <Button disabled={busy !== null || !r.myPricePerGuest} onClick={onSend} className="bg-[#075985] text-white hover:bg-[#0369a1]">
-              {busy === `send-${r.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              {r.state === "sent" ? "Gửi lại cho khách" : "Gửi cho khách"}
-            </Button>
+            <SendVersionButton request={r} busy={busy} size="default" onSend={onSend} />
           </>
+        )}
+        {r.state === "selected" && onEditChosen && (
+          <Button disabled={busy !== null} onClick={() => onEditChosen(r.id)} className={ACCEPT_BUTTON}>
+            <SquarePen className="h-4 w-4" /> Xem &amp; Chỉnh lộ trình
+          </Button>
         )}
       </div>
     </div>

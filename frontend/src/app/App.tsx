@@ -1250,7 +1250,7 @@ function Application() {
   const handleUpdateCustomTourRequest = async (id: string, update: Partial<CustomTourRequest>) => {
     if (update.status === "reviewing" || update.status === "rejected")
       await actOnDesignRequest(id, update.status === "reviewing" ? "review" : "reject", update.rejectionReason);
-    await refreshCustomRequests();
+    await Promise.all([refreshCustomRequests(), refreshTours()]);
   };
 
   // Company admin - tour CRUD

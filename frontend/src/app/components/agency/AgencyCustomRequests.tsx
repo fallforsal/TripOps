@@ -38,6 +38,8 @@ import type { DesignRequestDecision } from "./DesignRequestAgencyActions";
 interface Props {
   embedded?: boolean;
   onDetailChange?: (open: boolean) => void;
+  autoDesignRequestId?: string | null;
+  onAutoDesignConsumed?: () => void;
   onViewBooking?: (id: string) => void;
   services?: Service[];
   requests: CustomTourRequest[];
@@ -82,6 +84,8 @@ export function AgencyCustomRequests({
   services = [],
   embedded = false,
   onDetailChange,
+  autoDesignRequestId,
+  onAutoDesignConsumed,
 }: Props) {
   const [preview, setPreview] = useState<Tour | null>(null);
   const [collaborating, setCollaborating] = useState<string | null>(null);
@@ -108,6 +112,19 @@ export function AgencyCustomRequests({
   const currentTour = (request: CustomTourRequest) =>
     overrides[request.id] || tours.find(t => t.id === request.designedTourId || t.customRequestId === request.id) || null;
   const active = (request: CustomTourRequest) => request.status === "reviewing" || request.status === "designed";
+
+  useEffect(() => {
+    if (!autoDesignRequestId) return;
+    const match = requests.find(r => String(r.id) === String(autoDesignRequestId));
+    if (!match || !active(match)) return;
+    onAutoDesignConsumed?.();
+    const existing = currentTour(match);
+    if (existing || match.designedTourId) {
+      void start(match, existing, existing?.version);
+    } else {
+      beginDesign(match, null);
+    }
+  }, [autoDesignRequestId, requests, tours]);
 
   const perform = async (fn: () => Promise<void>) => {
     if (lock.current) return false;
@@ -160,8 +177,8 @@ export function AgencyCustomRequests({
     if (!active(request)) return;
     await perform(async () => {
       setTemplate(null);
-      if (existing) {
-        const saved = await getDesignVersion(request.id, version ?? overrides[request.id]?.version ?? existing.version ?? 1);
+      if (existing || request.designedTourId) {
+        const saved = await getDesignVersion(request.id, version ?? overrides[request.id]?.version ?? existing?.version ?? 1);
         setEditing(saved);
       } else {
         setEditing(null);

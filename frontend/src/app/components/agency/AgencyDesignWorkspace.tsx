@@ -10,6 +10,7 @@ type Props = ComponentProps<typeof AgencyCustomRequests> & {
 
 export function AgencyDesignWorkspace({ mode, ...props }: Props) {
   const [focused, setFocused] = useState(false);
+  const [focusDirectRequestId, setFocusDirectRequestId] = useState<string | null>(null);
   // "Yêu cầu gửi trực tiếp" (khách chọn sẵn công ty) | "Yêu cầu mở" (mọi công ty báo giá, khách chọn).
   const [tab, setTab] = useState<"direct" | "open">(() => window.location.hash.includes("tab=open") ? "open" : "direct");
   const openBadge = useOpenRequestBadge(mode === "customers");
@@ -82,9 +83,27 @@ export function AgencyDesignWorkspace({ mode, ...props }: Props) {
         )}
 
         {tab === "open" ? (
-          <AgencyOpenRequests company={props.company} services={props.services ?? []} onDetailChange={setFocused} onChosen={() => void props.onUpdateRequest("", {})} />
+          <AgencyOpenRequests
+            company={props.company}
+            services={props.services ?? []}
+            onDetailChange={setFocused}
+            onChosen={() => void props.onUpdateRequest("", {})}
+            onEditChosen={(requestId) => {
+              void props.onUpdateRequest("", {});
+              setFocused(false);
+              setFocusDirectRequestId(String(requestId));
+              setTab("direct");
+            }}
+          />
         ) : (
-          <AgencyCustomRequests {...props} requests={customers} embedded onDetailChange={setFocused} />
+          <AgencyCustomRequests
+            {...props}
+            requests={customers}
+            embedded
+            onDetailChange={setFocused}
+            autoDesignRequestId={focusDirectRequestId}
+            onAutoDesignConsumed={() => setFocusDirectRequestId(null)}
+          />
         )}
       </div>
     );

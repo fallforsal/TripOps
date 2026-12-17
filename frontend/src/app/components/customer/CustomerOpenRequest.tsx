@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowLeft, BedDouble, Building2, CalendarDays, CheckCircle2, Clock, Loader2, MapPin, RefreshCw, Route, Sparkles, Star, Users,
+  ArrowLeft, ArrowLeftRight, BedDouble, Building2, CalendarDays, Check, CheckCircle2, Clock, Loader2, MapPin, RefreshCw, Route, Sparkles, Star, Users,
   UtensilsCrossed, Wallet,
 } from "lucide-react";
 import type { CustomTourRequest, Service, Tour } from "@/app/types";
 import { TourDetailPage } from "@/app/components/user/TourDetailPage";
+import { OpenOfferCompare } from "@/app/components/customer/OpenOfferCompare";
 import { Button } from "@/app/components/ui/button";
 import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
 import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
@@ -34,6 +35,9 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
   const [busy, setBusy] = useState<string | null>(null);
   /** Đang xem lộ trình của một công ty (hiển thị như trang tour). */
   const [viewing, setViewing] = useState<{ offer: OpenOffer; tour: Tour } | null>(null);
+  /** Danh sách tối đa 2 offer khách chọn để so sánh song song. */
+  const [compareIds, setCompareIds] = useState<number[]>([]);
+  const [comparing, setComparing] = useState(false);
 
   const load = useCallback(async (background = false) => {
     if (!background) setLoading(true);
@@ -78,7 +82,35 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
   const days = [...(plan?.timelines ?? [])].sort((a, b) => a.dayNumber - b.dayNumber);
   const offers = data?.offers ?? [];
   const quoted = offers.filter((o) => o.sent);
+  const quotedWithPlan = offers.filter((o) => o.sent && o.plan);
+  const selectedCompareIds = compareIds.filter((id) => quotedWithPlan.some((o) => o.id === id));
+  const comparePair = selectedCompareIds.length === 2
+    ? ([
+        quotedWithPlan.find((o) => o.id === selectedCompareIds[0])!,
+        quotedWithPlan.find((o) => o.id === selectedCompareIds[1])!,
+      ] as [OpenOffer, OpenOffer])
+    : null;
   const expiresAt = data?.expiresAt ?? request.openUntil;
+
+  const toggleCompare = (offerId: number) => {
+    setCompareIds((prev) => {
+      const valid = prev.filter((id) => quotedWithPlan.some((o) => o.id === id));
+      if (valid.includes(offerId)) return valid.filter((id) => id !== offerId);
+      if (valid.length >= 2) return [valid[1], offerId];
+      return [...valid, offerId];
+    });
+  };
+
+  const startCompare = () => {
+    if (comparePair) {
+      setComparing(true);
+      return;
+    }
+    if (quotedWithPlan.length === 2) {
+      setCompareIds([quotedWithPlan[0].id, quotedWithPlan[1].id]);
+      setComparing(true);
+    }
+  };
 
   if (viewing) {
     const o = offers.find((x) => x.id === viewing.offer.id) ?? viewing.offer;
@@ -87,7 +119,7 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
           <div>
             <button type="button" onClick={() => setViewing(null)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#075985]">
-              <ArrowLeft className="h-3.5 w-3.5" /> Quay lại yêu cầu #{request.id}
+              <ArrowLeft className="h-3.5 w-3.5" /> {comparing ? "Quay lại so sánh 2 lộ trình" : `Quay lại yêu cầu #${request.id}`}
             </button>
             <h1 className="mt-1 text-lg font-bold text-slate-900">Lộ trình của {o.agencyName}</h1>
             {o.pricePerGuest ? <p className="text-sm text-slate-600">Giá {formatVnd(o.pricePerGuest)}/khách · ~{formatVnd(o.pricePerGuest * Number(request.numberOfPeople))} cả đoàn</p> : null}
@@ -105,6 +137,22 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
         </div>
         <TourDetailPage tour={viewing.tour} services={services} previewOnly onBack={() => setViewing(null)} />
       </div>
+    );
+  }
+
+  if (comparing && comparePair) {
+    return (
+      <OpenOfferCompare
+        request={request}
+        offers={quotedWithPlan}
+        pair={comparePair}
+        referencePricePerGuest={data?.referencePricePerGuest}
+        busy={busy}
+        onChangePair={(nextIds) => setCompareIds(nextIds)}
+        onBack={() => setComparing(false)}
+        onViewFull={(o) => setViewing({ offer: o, tour: planToTour(o.plan!, o.agencyId, o.agencyName) })}
+        onChoose={(o) => void choose(o)}
+      />
     );
   }
 
@@ -140,7 +188,55 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
               <Building2 className="h-4 w-4" /> Công ty đã nhận yêu cầu
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">{quoted.length}/{offers.length}</span>
             </h2>
+            {quotedWithPlan.length >= 2 && (
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedCompareIds.length > 0 && (
+                  <Button size="sm" variant="ghost" className="h-8 px-2.5 text-xs text-slate-500" onClick={() => setCompareIds([])}>
+                    Bỏ chọn
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant={comparePair || quotedWithPlan.length === 2 ? "default" : "outline"}
+                  disabled={quotedWithPlan.length > 2 && !comparePair}
+                  className={comparePair || quotedWithPlan.length === 2 ? "bg-[#075985] text-white hover:bg-[#0369a1]" : ""}
+                  onClick={startCompare}
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5" />
+                  {comparePair || quotedWithPlan.length === 2
+                    ? "So sánh 2 lộ trình"
+                    : `So sánh (${selectedCompareIds.length}/2)`}
+                </Button>
+              </div>
+            )}
           </div>
+          {quotedWithPlan.length >= 2 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/50 px-3.5 py-2.5 text-xs text-slate-600">
+              {comparePair ? (
+                <>
+                  <span>
+                    Đã chọn so sánh: <strong className="text-[#075985]">{comparePair[0].agencyName}</strong> và{" "}
+                    <strong className="text-teal-700">{comparePair[1].agencyName}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setComparing(true)}
+                    className="font-bold text-[#075985] underline-offset-2 hover:underline"
+                  >
+                    Mở bảng so sánh →
+                  </button>
+                </>
+              ) : selectedCompareIds.length === 1 ? (
+                <span>
+                  Đã chọn <strong className="text-[#075985]">{quotedWithPlan.find((o) => o.id === selectedCompareIds[0])?.agencyName}</strong>. Chọn thêm 1 công ty nữa để so sánh.
+                </span>
+              ) : quotedWithPlan.length === 2 ? (
+                <span>Chọn 2 công ty bên dưới hoặc nhấn <b>So sánh 2 lộ trình</b> để đối chiếu lịch trình, khách sạn, bữa ăn và giá.</span>
+              ) : (
+                <span>Tích chọn 2 công ty bên dưới để so sánh lộ trình song song ({selectedCompareIds.length}/2).</span>
+              )}
+            </div>
+          )}
           {loading && !data ? (
             <p className="py-8 text-center text-sm text-slate-500">Đang tải…</p>
           ) : offers.length === 0 ? (
@@ -151,14 +247,25 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
             </div>
           ) : (
             <ul className="space-y-3">
-              {offers.map((o) => (
-                <li key={o.id} className={`rounded-xl border p-4 ${o.pricePerGuest ? "border-sky-200 bg-sky-50/40" : "border-slate-200 bg-white"}`}>
+              {offers.map((o) => {
+                const compareIdx = selectedCompareIds.indexOf(o.id);
+                const isCompared = compareIdx !== -1;
+                const slotLabel = compareIdx === 0 ? "A" : compareIdx === 1 ? "B" : null;
+                return (
+                <li key={o.id} className={`rounded-xl border p-4 transition ${isCompared ? "border-[#075985] bg-sky-50/60 ring-2 ring-sky-100" : o.pricePerGuest ? "border-sky-200 bg-sky-50/40" : "border-slate-200 bg-white"}`}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       {o.logoUrl ? <img src={o.logoUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 object-cover" />
                         : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100"><Building2 className="h-5 w-5 text-slate-400" /></span>}
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-slate-900">{o.agencyName}</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-sm font-bold text-slate-900">{o.agencyName}</p>
+                          {slotLabel && (
+                            <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold text-white ${slotLabel === "A" ? "bg-[#075985]" : "bg-teal-700"}`}>
+                              So sánh {slotLabel}
+                            </span>
+                          )}
+                        </div>
                         <p className="flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
                           {o.ratingAverage ? <span className="inline-flex items-center gap-0.5"><Star className="h-3 w-3 fill-amber-400 text-amber-400" />{o.ratingAverage.toFixed(1)} ({o.reviewCount})</span> : <span>Chưa có đánh giá</span>}
                           <span>{o.publishedTourCount} tour</span>
@@ -167,12 +274,7 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
                       </div>
                     </div>
                     <div className="text-right">
-                      {o.sent && o.plan && (
-                      <Button size="sm" variant="outline" onClick={() => setViewing({ offer: o, tour: planToTour(o.plan!, o.agencyId, o.agencyName) })}>
-                        <Route className="h-4 w-4" /> Xem lộ trình
-                      </Button>
-                    )}
-                    {o.sent && o.pricePerGuest ? (
+                      {o.sent && o.pricePerGuest ? (
                         <>
                           <p className="text-lg font-bold tabular-nums text-[#075985]">{formatVnd(o.pricePerGuest)}<span className="text-xs font-normal text-slate-500">/khách</span></p>
                           <p className="text-xs text-slate-500">~{formatVnd(o.pricePerGuest * Number(request.numberOfPeople))} cả đoàn</p>
@@ -181,24 +283,41 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
                     </div>
                   </div>
                   {o.note && <p className="mt-2 whitespace-pre-wrap rounded-lg bg-white px-3 py-2 text-xs text-slate-700">{o.note}</p>}
-                  <div className="mt-3 flex flex-wrap justify-end gap-2">
-                    <ChatWithButton userId={o.agencyId} context={{ kind: "design-request", id: Number(request.id), title: `Yêu cầu mở #${request.id}`, subtitle: request.destinations }}>
-                      Chat
-                    </ChatWithButton>
-                    {o.sent && o.plan && (
-                      <Button size="sm" variant="outline" onClick={() => setViewing({ offer: o, tour: planToTour(o.plan!, o.agencyId, o.agencyName) })}>
-                        <Route className="h-4 w-4" /> Xem lộ trình
-                      </Button>
-                    )}
-                    {o.sent && o.pricePerGuest ? (
-                      <Button size="sm" disabled={busy !== null} className="bg-[#075985] text-white hover:bg-[#0369a1]" onClick={() => void choose(o)}>
-                        {busy === o.agencyId ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                        Chọn công ty này
-                      </Button>
-                    ) : null}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      {quotedWithPlan.length >= 2 && o.sent && o.plan && (
+                        <Button
+                          size="sm"
+                          type="button"
+                          variant={isCompared ? "default" : "outline"}
+                          className={isCompared ? "bg-[#075985] text-white hover:bg-[#0369a1]" : "bg-white text-slate-700"}
+                          onClick={() => toggleCompare(o.id)}
+                        >
+                          {isCompared ? <Check className="h-3.5 w-3.5" /> : <ArrowLeftRight className="h-3.5 w-3.5" />}
+                          {isCompared ? `Đã chọn (${slotLabel})` : "Chọn so sánh"}
+                        </Button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <ChatWithButton userId={o.agencyId} context={{ kind: "design-request", id: Number(request.id), title: `Yêu cầu mở #${request.id}`, subtitle: request.destinations }}>
+                        Chat
+                      </ChatWithButton>
+                      {o.sent && o.plan && (
+                        <Button size="sm" variant="outline" onClick={() => setViewing({ offer: o, tour: planToTour(o.plan!, o.agencyId, o.agencyName) })}>
+                          <Route className="h-4 w-4" /> Xem lộ trình
+                        </Button>
+                      )}
+                      {o.sent && o.pricePerGuest ? (
+                        <Button size="sm" disabled={busy !== null} className="bg-[#075985] text-white hover:bg-[#0369a1]" onClick={() => void choose(o)}>
+                          {busy === o.agencyId ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                          Chọn công ty này
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </section>

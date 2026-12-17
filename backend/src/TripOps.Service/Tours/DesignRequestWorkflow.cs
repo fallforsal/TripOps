@@ -44,8 +44,9 @@ public sealed partial class DesignRequestService
         // Yêu cầu mở: Agency được khách chọn thiết kế tiếp từ chính lộ trình đã gửi (có khách sạn, nhà hàng, giá của mình).
         if (r.AgencyId == actor && await db.TourRequestOffers.AsNoTracking()
                 .Where(o => o.TourDesignRequestId == id && o.AgencyId == actor && o.Status == "selected" && o.PlanJson != null)
-                .Select(o => o.PlanJson).FirstOrDefaultAsync(ct) is { } offerPlan)
-            return JsonSerializer.Deserialize<JsonElement>(offerPlan);
+                .Select(o => o.PlanJson).FirstOrDefaultAsync(ct) is { } offerPlan
+            && OpenTourRequestService.ResolveConfiguration(offerPlan, preferShared: true) is { } chosenOfferConfig)
+            return JsonSerializer.SerializeToElement(chosenOfferConfig, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         return r.SourceSnapshotJson == null ? null : JsonSerializer.SerializeToElement(CustomerConfiguration(
             JsonSerializer.Deserialize<TourConfiguration>(r.SourceSnapshotJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))!));
     }
