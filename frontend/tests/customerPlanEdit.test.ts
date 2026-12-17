@@ -58,3 +58,16 @@ test("asking to swap an attraction for somewhere else is recognised, with or wit
   assert.deepEqual(swapToSomewhereElse("thay Đồi Cát Bay bằng một nơi tham quan khác"), { name: "Đồi Cát Bay", day: undefined });
   assert.equal(swapToSomewhereElse("đổi Bàu Trắng thành Tháp Chàm Poshanu"), null);
 });
+
+test("attractions the customer dropped earlier are remembered so AI does not pick them again", async () => {
+  const { droppedAttractions } = await import("../src/app/lib/customerPlanEdit.ts");
+  const plan = (...names: string[]) => ({ timelines: [{ activities: names.map((name) => ({ name })) }] });
+  const history = [
+    plan("Bàu Trắng", "Tham quan Tháp Chăm Poshanư", "Làng chài Mũi Né"),
+    plan("Bàu Trắng", "Lâu đài nước", "Làng chài Mũi Né"),
+    plan("Bàu Trắng", "Lâu đài nước", "Hòn Rơm"),
+  ];
+  assert.deepEqual(droppedAttractions(history), ["Tham quan Tháp Chăm Poshanư", "Làng chài Mũi Né"]);
+  assert.deepEqual(droppedAttractions([plan("A")]), []);
+  assert.deepEqual(droppedAttractions([]), []);
+});

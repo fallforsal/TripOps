@@ -24,6 +24,7 @@ import type { CustomTourRequest, Tour, Service } from "@/app/types";
 import { customerDesignRequests, customerRequestPlans } from "@/app/services/customTourRequests";
 import { Button } from "@/app/components/ui/button";
 import { CustomRequestDetailModal } from "@/app/components/common/CustomRequestDetailModal";
+import { ChosenAgencyCard } from "@/app/components/customer/ChosenAgencyCard";
 import { StatusBadge } from "@/app/components/customer/StatusBadge";
 import { CustomerOpenRequest } from "@/app/components/customer/CustomerOpenRequest";
 import { timeLeft } from "@/app/services/openRequests";
@@ -418,8 +419,12 @@ export function MyRequestsPage({
             {plan && <TourAccommodationSummary tour={plan} services={services} />}
           </div>
 
-          {/* Cột phụ: Tóm tắt hồ sơ yêu cầu */}
-          <aside className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs lg:sticky lg:top-6">
+          {/* Cột phụ: công ty lữ hành được chọn + tóm tắt hồ sơ yêu cầu */}
+          <div className="space-y-4 lg:sticky lg:top-6 self-start">
+          {selected.targetCompanyId && (
+            <ChosenAgencyCard agencyId={selected.targetCompanyId} fallbackName={selected.targetCompanyName} />
+          )}
+          <aside className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
                 <FileText className="h-4 w-4 text-[#075985]" />
@@ -469,13 +474,6 @@ export function MyRequestsPage({
               </div>
             </dl>
 
-            {selected.additionalInfo && (
-              <div className="rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
-                <span className="mb-1 block font-semibold text-slate-700">Ghi chú yêu cầu:</span>
-                <p className="whitespace-pre-wrap">{selected.additionalInfo}</p>
-              </div>
-            )}
-
             {!selected.designedTourId && (selected.status === "pending" || selected.status === "reviewing") && (
               <div className="border-t border-slate-100 pt-3">
                 <Button
@@ -500,6 +498,7 @@ export function MyRequestsPage({
               </div>
             )}
           </aside>
+          </div>
         </div>
 
         <CustomRequestDetailModal

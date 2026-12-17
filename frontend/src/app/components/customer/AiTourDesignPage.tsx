@@ -11,7 +11,7 @@ import { getProvinceName, VIETNAM_PROVINCES } from "@/app/data/vietnamProvinces"
 import { ApiError } from "@/app/lib/http";
 import { formatVnd } from "@/app/lib/tourReview";
 import { clearFormDraft, FORM_DRAFT_KEYS, loadFormDraft, saveFormDraft } from "@/app/lib/formDraft";
-import { planEditIntent, applyRemoval, addAttraction, missingMustHaves, fixSplitSyllables, placeCase, swapToSomewhereElse } from "@/app/lib/customerPlanEdit";
+import { planEditIntent, applyRemoval, addAttraction, missingMustHaves, fixSplitSyllables, placeCase, swapToSomewhereElse, droppedAttractions } from "@/app/lib/customerPlanEdit";
 import { attractionChangeTarget, replaceDraftAttraction } from "@/app/lib/aiDraftAttractionEdit";
 import {
   customerAiPlan, customerAttraction, customerAlternative, OPEN_REQUEST_DAYS, priceCustomerPlan, sendOpenRequest, type CustomerPlan,
@@ -147,7 +147,9 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
       if (elsewhere) {
         const found = attractionChangeTarget(`đổi ${elsewhere.name} thành Điểm thay thế`, plan.plan);
         if (found?.error || !found?.change) return say(found?.error ?? `Mình không thấy điểm “${elsewhere.name}” trong lộ trình.`);
-        const existing = plan.plan.timelines.flatMap((d) => d.activities.map((a) => a.name));
+        // Điểm đang có + điểm khách đã bỏ/đổi đi trước đó: AI không chọn lại.
+        const dropped = droppedAttractions(history.map((h) => h.plan));
+        const existing = [...plan.plan.timelines.flatMap((d) => d.activities.map((a) => a.name)), ...dropped.slice(-30)];
         const option = await customerAlternative(plan.plan.destination || destination, found.change.oldName, existing);
         if (!option.name) return say(option.message || "Mình chưa tìm được điểm phù hợp. Bạn ghi tên điểm cụ thể giúp mình nhé.");
         return push(await reprice(replaceDraftAttraction(plan.plan, { ...found.change, newName: option.name }, option)),

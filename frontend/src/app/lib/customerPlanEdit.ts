@@ -54,6 +54,24 @@ export function swapToSomewhereElse(text: string): { name: string; day?: number 
   return name.length >= 2 ? { name, day: day ? Number(day[1]) : undefined } : null;
 }
 
+type NamedPlan = { timelines: { activities: { name: string }[] }[] };
+
+/**
+ * Điểm khách đã bỏ hoặc đã đổi đi trong phiên chỉnh sửa: có ở một bản trước nhưng không còn ở bản hiện tại.
+ * AI chọn "điểm khác" không được chọn lại những điểm này (khách gõ đích danh thì vẫn đổi được).
+ */
+export function droppedAttractions(history: NamedPlan[]): string[] {
+  const current = history[history.length - 1];
+  if (!current) return [];
+  const key = (name: string) => name.trim().toLocaleLowerCase("vi-VN");
+  const kept = new Set(current.timelines.flatMap((d) => d.activities.map((a) => key(a.name))));
+  const dropped = new Map<string, string>();
+  for (const plan of history.slice(0, -1))
+    for (const name of plan.timelines.flatMap((d) => d.activities.map((a) => a.name)))
+      if (!kept.has(key(name)) && !dropped.has(key(name))) dropped.set(key(name), name.trim());
+  return [...dropped.values()];
+}
+
 export function planEditIntent(text: string, plan: TourConfiguration): PlanEditIntent {
   const t = text.trim();
   if (/(lên|tạo|làm)\s+(lại|lộ trình khác|phương án khác)|lộ trình khác|phương án khác/iu.test(t)) return { kind: "redo" };
