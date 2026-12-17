@@ -82,7 +82,7 @@ export function AgencyDesignWorkspace({ mode, ...props }: Props) {
         )}
 
         {tab === "open" ? (
-          <AgencyOpenRequests onDetailChange={setFocused} onChosen={() => void props.onUpdateRequest("", {})} />
+          <AgencyOpenRequests company={props.company} services={props.services ?? []} onDetailChange={setFocused} onChosen={() => void props.onUpdateRequest("", {})} />
         ) : (
           <AgencyCustomRequests {...props} requests={customers} embedded onDetailChange={setFocused} />
         )}

@@ -401,7 +401,7 @@ export function EditTourForm({
               <button
                 type="button"
                 onClick={handleAddHighlight}
-                className="px-3 py-1 bg-[#F97316] text-white rounded-lg hover:bg-[#EA580C] transition-colors text-sm flex items-center gap-1"
+                className="btn-lift px-3 py-1 bg-[#F97316] text-white rounded-lg hover:bg-[#EA580C] transition-colors text-sm flex items-center gap-1"
               >
                 <Plus className="w-4 h-4" />
                 Thêm
@@ -445,7 +445,7 @@ export function EditTourForm({
               <button
                 type="button"
                 onClick={handleAddDay}
-                className="px-3 py-1 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm flex items-center gap-1"
+                className="btn-lift px-3 py-1 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm flex items-center gap-1"
               >
                 <Plus className="w-4 h-4" />
                 Thêm ngày

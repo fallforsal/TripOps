@@ -21,6 +21,7 @@ import { VietnameseDatePicker } from "@/app/components/ui/VietnameseDatePicker";
 import { AgencyDiscoveryPicker } from "@/app/components/common/AgencyDiscoveryPicker";
 import { SearchableCombobox } from "@/app/components/common/SearchableCombobox";
 import { getProvinceName, VIETNAM_PROVINCES } from "@/app/data/vietnamProvinces";
+import { clearFormDraft, FORM_DRAFT_KEYS, loadFormDraft, saveFormDraft } from "@/app/lib/formDraft";
 
 interface CustomTourRequestPageProps {
   sourceTour?: import("@/app/types").Tour;
@@ -30,9 +31,18 @@ interface CustomTourRequestPageProps {
   onSubmit: (data: Omit<CustomTourRequest, "id" | "createdAt" | "status">) => Promise<void>;
   onShowLogin: () => void;
   onViewMyRequests?: () => void;
+  /** Trong trang "Thiết kế tour" nút Quay lại nằm trên thanh tab, không lặp ở đây. */
+  hideBack?: boolean;
 }
 
 const TODAY = new Date().toISOString().split("T")[0];
+
+type DraftState = {
+  sourceTourId: string;
+  form: Record<string, string>;
+  initialChanges?: CustomTourRequest["initialChanges"];
+  chosenAgency: TourCompany | null;
+};
 const formatDateDisplay = (value: string) => value.split("-").reverse().join("/");
 
 export function CustomTourRequestPage({
@@ -43,8 +53,14 @@ export function CustomTourRequestPage({
   onSubmit,
   onShowLogin,
   onViewMyRequests,
+  hideBack = false,
 }: CustomTourRequestPageProps) {
-  const [form, setForm] = useState({
+  // Nội dung đã điền trước khi sang màn đăng nhập (cùng tab, cùng tour mẫu).
+  const [draft] = useState(() => {
+    const saved = loadFormDraft<DraftState>(FORM_DRAFT_KEYS.customTour);
+    return saved && (saved.sourceTourId ?? "") === (sourceTour?.id ?? "") ? saved : null;
+  });
+  const [form, setForm] = useState(() => ({
     businessName: "",
     contactName: currentUser?.name ?? "",
     contactEmail: currentUser?.email ?? "",
@@ -58,14 +74,30 @@ export function CustomTourRequestPage({
     hotelStars: "Khách sạn / Resort 4 sao",
     additionalInfo: "",
     targetCompanyId: sourceTour?.companyId || "",
-  });
+    ...draft?.form,
+  }));
 
-  const [initialChanges, setInitialChanges] = useState<CustomTourRequest["initialChanges"]>();
+  const [initialChanges, setInitialChanges] = useState<CustomTourRequest["initialChanges"]>(draft?.initialChanges);
   const [editTemplate, setEditTemplate] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [chosenAgency, setChosenAgency] = useState<TourCompany | null>(null);
+  const [chosenAgency, setChosenAgency] = useState<TourCompany | null>(draft?.chosenAgency ?? null);
+  const sentRef = useRef(false);
+  useEffect(() => {
+    if (sentRef.current) return;
+    saveFormDraft(FORM_DRAFT_KEYS.customTour, { sourceTourId: sourceTour?.id ?? "", form, initialChanges, chosenAgency } satisfies DraftState);
+  }, [form, initialChanges, chosenAgency, sourceTour?.id]);
+  // Vừa đăng nhập xong: điền tên, email, SĐT còn trống từ tài khoản.
+  useEffect(() => {
+    if (!currentUser) return;
+    setForm((p) => ({
+      ...p,
+      contactName: p.contactName || currentUser.name || "",
+      contactEmail: p.contactEmail || currentUser.email || "",
+      contactPhone: p.contactPhone || currentUser.phone || "",
+    }));
+  }, [currentUser]);
   const [hotelDropdownOpen, setHotelDropdownOpen] = useState(false);
   const hotelComboRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -176,7 +208,10 @@ export function CustomTourRequestPage({
         additionalInfo: form.additionalInfo.trim() || undefined,
         targetCompanyId: form.targetCompanyId,
         targetCompanyName: selectedCompany?.name ?? "",
-      }); setSubmitted(true);
+      });
+      sentRef.current = true;
+      clearFormDraft(FORM_DRAFT_KEYS.customTour);
+      setSubmitted(true);
     }
     catch (error) { setErrorMsg(error instanceof Error ? error.message : "Không thể gửi yêu cầu."); }
     finally { setSubmitting(false); }
@@ -260,7 +295,7 @@ export function CustomTourRequestPage({
       <PageHeader
         title="Tạo yêu cầu thiết kế tour riêng"
         subtitle="Dành cho đoàn thể, doanh nghiệp cần lịch trình theo sở thích, ngân sách và thời gian tự chọn"
-        onBack={onBack}
+        onBack={hideBack ? undefined : onBack}
         backText="Quay lại"
       />
 

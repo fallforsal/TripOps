@@ -91,7 +91,7 @@ export function CustomerHeader({
   const links = [
     { id: "home", label: "Trang chủ" },
     { id: "book-tours", label: "Khám phá tour" },
-    { id: "custom-tour", label: "Thiết kế tour theo yêu cầu" },
+    { id: "custom-tour", label: "Thiết kế tour" },
   ];
   const accountLinks = [
     { id: "user-profile", label: "Thông tin tài khoản", icon: UserRound },
@@ -140,6 +140,7 @@ export function CustomerHeader({
                 key={link.id}
                 aria-current={
                   currentPage === link.id ||
+                    (link.id === "custom-tour" && currentPage === "ai-design") ||
                     (link.id === "book-tours" && currentPage === "tour-detail")
                     ? "page"
                     : undefined
@@ -298,7 +299,7 @@ export function CustomerHeader({
                       key={link.id}
                       onClick={() => navigate(link.id)}
                       aria-current={
-                        currentPage === link.id ? "page" : undefined
+                        currentPage === link.id || (link.id === "custom-tour" && currentPage === "ai-design") ? "page" : undefined
                       }
                     >
                       {link.label}
