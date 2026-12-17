@@ -11,10 +11,10 @@ import { getProvinceName, VIETNAM_PROVINCES } from "@/app/data/vietnamProvinces"
 import { ApiError } from "@/app/lib/http";
 import { formatVnd } from "@/app/lib/tourReview";
 import { clearFormDraft, FORM_DRAFT_KEYS, loadFormDraft, saveFormDraft } from "@/app/lib/formDraft";
-import { planEditIntent, applyRemoval, addAttraction, missingMustHaves, fixSplitSyllables, placeCase } from "@/app/lib/customerPlanEdit";
+import { planEditIntent, applyRemoval, addAttraction, missingMustHaves, fixSplitSyllables, placeCase, swapToSomewhereElse } from "@/app/lib/customerPlanEdit";
 import { attractionChangeTarget, replaceDraftAttraction } from "@/app/lib/aiDraftAttractionEdit";
 import {
-  customerAiPlan, customerAttraction, OPEN_REQUEST_DAYS, priceCustomerPlan, sendOpenRequest, type CustomerPlan,
+  customerAiPlan, customerAttraction, customerAlternative, OPEN_REQUEST_DAYS, priceCustomerPlan, sendOpenRequest, type CustomerPlan,
 } from "@/app/services/openRequests";
 
 /** Điền sẵn từ khung chat AI (cách B): #/ai-design?dest=Phan%20Thiết&days=3&guests=20&budget=2500000&stars=3&note=... */
@@ -113,9 +113,11 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
       const data = await customerAiPlan({ destination: destination.trim(), durationDays: d, groupSize: g, budgetPerPerson: b, style: style(), hotelStars: stars, keepDays: true });
       setHistory([data]);
       const missing = missingMustHaves(extra, data.plan);
-      setLog([{ role: "assistant", text: `Đã tạo lộ trình ${data.plan.durationDays} ngày ${data.plan.durationNights} đêm, giá tổng dự kiến ${formatVnd(data.breakdown.total)}/khách.` +
-        (missing.length ? ` Lộ trình chưa có: ${missing.join(", ")}. Bạn nhắn "thêm ${missing[0]} vào ngày 2" để thêm.` : "") +
-        " Muốn đổi gì cứ nhắn bên dưới." }]);
+      setLog([{
+        role: "assistant", text: `Đã tạo lộ trình ${data.plan.durationDays} ngày ${data.plan.durationNights} đêm, giá tổng dự kiến ${formatVnd(data.breakdown.total)}/khách.` +
+          (missing.length ? ` Lộ trình chưa có: ${missing.join(", ")}. Bạn nhắn "thêm ${missing[0]} vào ngày 2" để thêm.` : "") +
+          " Muốn đổi gì cứ nhắn bên dưới."
+      }]);
       setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(""); }
@@ -140,6 +142,17 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
     setBusy("edit");
     try {
       const typed = fixSplitSyllables(text);
+      // "Đổi Bàu Trắng thành một địa điểm khác": AI chọn một điểm có thật ở điểm đến, không trùng điểm đã có.
+      const elsewhere = swapToSomewhereElse(typed);
+      if (elsewhere) {
+        const found = attractionChangeTarget(`đổi ${elsewhere.name} thành Điểm thay thế`, plan.plan);
+        if (found?.error || !found?.change) return say(found?.error ?? `Mình không thấy điểm “${elsewhere.name}” trong lộ trình.`);
+        const existing = plan.plan.timelines.flatMap((d) => d.activities.map((a) => a.name));
+        const option = await customerAlternative(plan.plan.destination || destination, found.change.oldName, existing);
+        if (!option.name) return say(option.message || "Mình chưa tìm được điểm phù hợp. Bạn ghi tên điểm cụ thể giúp mình nhé.");
+        return push(await reprice(replaceDraftAttraction(plan.plan, { ...found.change, newName: option.name }, option)),
+          `Đã đổi ${found.change.oldName} thành ${option.name}.`);
+      }
       const change = attractionChangeTarget(typed, plan.plan);
       if (change?.error) return say(change.error);
       if (change?.change) {
@@ -170,19 +183,25 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
         case "days": {
           if (intent.days === plan.plan.durationDays) return say(`Lộ trình hiện đã là ${plan.plan.durationDays} ngày ${plan.plan.durationNights} đêm.`);
           setDays(String(intent.days));
-          const data = await customerAiPlan({ destination: destination.trim() || plan.plan.destination || "", durationDays: intent.days, groupSize: plan.groupSize,
-            budgetPerPerson: plan.budgetPerPerson, style: style(), hotelStars: plan.hotelStars, keepDays: true });
+          const data = await customerAiPlan({
+            destination: destination.trim() || plan.plan.destination || "", durationDays: intent.days, groupSize: plan.groupSize,
+            budgetPerPerson: plan.budgetPerPerson, style: style(), hotelStars: plan.hotelStars, keepDays: true
+          });
           return push(data, `Đã lên lại lộ trình ${data.plan.durationDays} ngày ${data.plan.durationNights} đêm.`);
         }
         case "budget": {
           setBudget(String(intent.budget));
-          const data = await customerAiPlan({ destination: destination.trim() || plan.plan.destination || "", durationDays: plan.plan.durationDays, groupSize: plan.groupSize,
-            budgetPerPerson: intent.budget, style: style(), hotelStars: plan.hotelStars, keepDays: true });
+          const data = await customerAiPlan({
+            destination: destination.trim() || plan.plan.destination || "", durationDays: plan.plan.durationDays, groupSize: plan.groupSize,
+            budgetPerPerson: intent.budget, style: style(), hotelStars: plan.hotelStars, keepDays: true
+          });
           return push(data, `Đã lên lại theo ngân sách ${formatVnd(intent.budget)}/người.`);
         }
         case "redo": {
-          const data = await customerAiPlan({ destination: destination.trim() || plan.plan.destination || "", durationDays: plan.plan.durationDays, groupSize: plan.groupSize,
-            budgetPerPerson: plan.budgetPerPerson, style: style(), hotelStars: plan.hotelStars, keepDays: true });
+          const data = await customerAiPlan({
+            destination: destination.trim() || plan.plan.destination || "", durationDays: plan.plan.durationDays, groupSize: plan.groupSize,
+            budgetPerPerson: plan.budgetPerPerson, style: style(), hotelStars: plan.hotelStars, keepDays: true
+          });
           return push(data, "Đã lên một lộ trình khác.");
         }
         default:
@@ -317,10 +336,7 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
                         <input className={field} value={phone} onChange={(e) => setPhone(e.target.value.slice(0, 15))} disabled={!!busy} />
                       </label>
                     </div>
-                    <p className="text-xs text-slate-600">
-                      Mọi công ty lữ hành trên TripOps sẽ thấy yêu cầu. Công ty nhận yêu cầu sẽ chỉnh lộ trình theo cách điều phối của họ, thêm khách sạn,
-                      nhà hàng và gửi giá trong {OPEN_REQUEST_DAYS} ngày. Số điện thoại, email chỉ gửi cho công ty bạn chọn.
-                    </p>
+
                     <div className="flex gap-2">
                       <Button type="submit" disabled={!!busy} className="bg-[#075985] text-white hover:bg-[#0369a1]">
                         {busy === "send" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Gửi yêu cầu

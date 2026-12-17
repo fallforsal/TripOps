@@ -14,3 +14,15 @@ test("advance status reads as one plain line", () => {
   assert.equal(advanceStatus({ ...base, bookingStatus: "Cancelled", advanced: 17600 }, date).text, "Đơn đã hủy");
   assert.equal(advanceStatus({ ...base, advances: [{ status: "Processing" }] }, date).text, "Đang chuyển tiền ứng");
 });
+
+test("failed advance attempts of one stage collapse into one line and disappear once that stage is paid", async () => {
+  const { advanceLines } = await import("../src/app/lib/advanceStatus.ts");
+  const money = (v: number) => `${v}đ`;
+  const fail = (id: number, at: string, note = "Số dư không đủ") => ({ id, stage: 2, amount: 35200, status: "Failed" as const, note, createdAt: at });
+  const lines = advanceLines([fail(1, "2026-12-17T10:00:00Z"), fail(2, "2026-12-17T11:00:00Z", "payOS: tài khoản không đủ số dư"), fail(3, "2026-12-17T10:30:00Z")], money);
+  assert.deepEqual(lines.map((l) => l.text), ["Lên 40%: 35200đ · lỗi 3 lần"]);
+  assert.equal(lines[0].title, "Lần gần nhất: payOS: tài khoản không đủ số dư");
+  assert.deepEqual(advanceLines([fail(1, "2026-12-17T10:00:00Z")], money).map((l) => l.text), ["Lên 40%: 35200đ · lỗi"]);
+  const paid = advanceLines([fail(1, "2026-12-17T10:00:00Z"), { id: 4, stage: 2, amount: 35200, status: "Paid", createdAt: "2026-12-17T12:00:00Z" }], money);
+  assert.deepEqual(paid.map((l) => l.text), ["Lên 40%: 35200đ · đã chuyển"]);
+});

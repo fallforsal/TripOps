@@ -49,3 +49,12 @@ test("split syllables from the keyboard are joined back, names typed in lowercas
   assert.equal(placeCase("công viên bạch đằng"), "Công Viên Bạch Đằng");
   assert.equal(placeCase("chợ Đà Lạt"), "Chợ Đà Lạt");
 });
+
+test("asking to swap an attraction for somewhere else is recognised, with or without a day", async () => {
+  const { swapToSomewhereElse } = await import("../src/app/lib/customerPlanEdit.ts");
+  assert.deepEqual(swapToSomewhereElse("hãy đổi điểm tham quan Bàu trắng thành 1 địa điểm khác"), { name: "Bàu trắng", day: undefined });
+  assert.deepEqual(swapToSomewhereElse("tôi không muốn đi tham quan Bàu Trắng vào ngày 2 hãy đổi địa điểm khác"), { name: "Bàu Trắng", day: 2 });
+  assert.deepEqual(swapToSomewhereElse("không thích chợ đêm, đổi sang chỗ khác"), { name: "chợ đêm", day: undefined });
+  assert.deepEqual(swapToSomewhereElse("thay Đồi Cát Bay bằng một nơi tham quan khác"), { name: "Đồi Cát Bay", day: undefined });
+  assert.equal(swapToSomewhereElse("đổi Bàu Trắng thành Tháp Chàm Poshanu"), null);
+});

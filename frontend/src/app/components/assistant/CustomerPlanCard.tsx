@@ -3,7 +3,7 @@ import { formatVnd } from "@/app/lib/tourReview";
 import type { CustomerPlan } from "@/app/services/openRequests";
 
 /**
- * Phương án AI lên cho khách: chỉ lộ trình (giờ + điểm tham quan) và giá tổng dự kiến.
+ * Phương án AI lên cho khách: chỉ lộ trình (tên điểm theo từng ngày, không ghi giờ) và giá tổng dự kiến.
  * Không hiện giá vé từng điểm, tiêu chuẩn khách sạn/ăn uống/xe hay cách chia giá.
  */
 export function CustomerPlanCard({ data, latest, busy, sent, onSend, onRegenerate }: {
@@ -32,7 +32,7 @@ export function CustomerPlanCard({ data, latest, busy, sent, onSend, onRegenerat
             <b>Ngày {day.dayNumber}:</b> {day.title}
             {(day.activities || []).map((a) => (
               <span className="ai-draft-service" key={a.name}>
-                <Ticket size={12} aria-hidden="true" /> {a.estimatedTime ? `${a.estimatedTime.slice(0, 5)} · ` : ""}{a.name}
+                <Ticket size={12} aria-hidden="true" /> {a.name}
               </span>
             ))}
           </li>

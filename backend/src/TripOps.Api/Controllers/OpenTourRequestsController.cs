@@ -29,8 +29,14 @@ public sealed class CustomerOpenRequestsController(OpenTourRequestService open) 
     [HttpPost("ai-plan/attraction")]
     [EnableRateLimiting("ai-chat")]
     [EndpointSummary("Estimate the ticket of an attraction the customer wants instead")]
-    [ProducesResponseType<ActivityInput>(StatusCodes.Status200OK)]
+    [ProducesResponseType<CustomerAttractionResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Attraction(AiAttractionOptionRequest request, CancellationToken ct) => Ok(await open.Attraction(Actor, request, ct));
+
+    [HttpPost("ai-plan/attraction/alternative")]
+    [EnableRateLimiting("ai-chat")]
+    [EndpointSummary("Let AI pick another real attraction at the destination when the customer asks to swap one for \"somewhere else\"")]
+    [ProducesResponseType<CustomerAttractionResult>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Alternative(AiAlternativeAttractionRequest request, CancellationToken ct) => Ok(await open.Alternative(Actor, request, ct));
 
     [HttpPost]
     [EndpointSummary("Send the AI plan as an open request that every approved Agency can quote for 3 days")]

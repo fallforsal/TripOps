@@ -128,10 +128,15 @@ export const priceCustomerPlan = (plan: TourConfiguration, groupSize: number, bu
   http<CustomerPlan>("/tour-design-requests/open/ai-plan/price", { method: "POST", body: JSON.stringify({ plan, groupSize, budgetPerPerson, hotelStars, mealPerPerson }), signal });
 
 /** Điểm khách đổi/thêm: "elsewhere" = ở tỉnh khác (không đưa vào), "unknown" = AI chưa xác minh được vị trí. */
-export type CustomerAttraction = AiAttractionOption & { location: "in_area" | "elsewhere" | "unknown"; area: string | null; message: string | null };
+export type CustomerAttraction = AiAttractionOption & { location: "in_area" | "elsewhere" | "unknown" | "none"; area: string | null; message: string | null };
 
 export const customerAttraction = (name: string, destination: string, signal?: AbortSignal) =>
   http<CustomerAttraction>("/tour-design-requests/open/ai-plan/attraction", { method: "POST", body: JSON.stringify({ name, destination }), signal });
+
+/** Khách muốn đổi một điểm sang "điểm khác": AI chọn điểm có thật ở điểm đến; name rỗng = chưa tìm được (xem message). */
+export const customerAlternative = (destination: string, replacing: string, existing: string[], signal?: AbortSignal) =>
+  http<CustomerAttraction>("/tour-design-requests/open/ai-plan/attraction/alternative",
+    { method: "POST", body: JSON.stringify({ destination, replacing, existing: existing.slice(0, 60) }), signal });
 
 export const sendOpenRequest = (input: OpenRequestInput) =>
   http<{ id: number; status: string }>("/tour-design-requests/open", { method: "POST", body: JSON.stringify(input) });

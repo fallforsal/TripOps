@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, RefreshCw, Send } from "lucide-react";
+import { Landmark, Loader2, RefreshCw, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
@@ -17,7 +17,7 @@ import { formatVietnamDateTime } from "@/app/services/payos";
 import { ListPager } from "@/app/components/common/ListPager";
 import { SettlementStat } from "@/app/components/admin/SettlementStat";
 import { pageSlice } from "@/app/lib/pagination";
-import { ADVANCE_TONE_CLASS, advanceStatus, maxAdvance } from "@/app/lib/advanceStatus";
+import { ADVANCE_TONE_CLASS, advanceLines, advanceStatus, maxAdvance } from "@/app/lib/advanceStatus";
 import {
   formatVND,
   listAdvancePlans,
@@ -216,10 +216,9 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
                     </td>
                     <td className="py-3 pr-3 text-right">
                       <p className="font-semibold text-gray-900">{formatVND(p.advanced)}</p>
-                      {p.advances.map((a) => (
-                        <p key={a.id} className="text-[11px] text-gray-400">
-                          {a.stage === 2 ? "Lên 40%" : "20%"}: {formatVND(a.amount)} ·{" "}
-                          {a.status === "Paid" ? "đã chuyển" : a.status === "Processing" ? "đang chuyển" : "lỗi"}
+                      {advanceLines(p.advances, formatVND).map((line) => (
+                        <p key={line.key} title={line.title} className={`text-[11px] ${line.failed ? "text-rose-500" : "text-gray-400"}`}>
+                          {line.text}
                         </p>
                       ))}
                     </td>
@@ -239,19 +238,19 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
                         ) : (
                           <>
                             <Button
-                              onClick={() => open("manual", p)}
+                              onClick={() => open("payout", p)}
                               disabled={p.due <= 0 || p.blockers.length > 0}
-                              className="h-8 text-xs bg-[#075985] hover:bg-[#0C4A6E] text-white"
+                              className="h-8 w-48 justify-center text-xs gap-1.5 bg-[#075985] hover:bg-[#0C4A6E] text-white"
                             >
-                              Ghi nhận đã chuyển tay
+                              <Send className="w-3.5 h-3.5" /> Chuyển khoản tự động
                             </Button>
                             <Button
                               variant="outline"
-                              onClick={() => open("payout", p)}
+                              onClick={() => open("manual", p)}
                               disabled={p.due <= 0 || p.blockers.length > 0}
-                              className="h-8 text-xs gap-1.5"
+                              className="h-8 w-48 justify-center text-xs gap-1.5"
                             >
-                              <Send className="w-3.5 h-3.5" /> Chuyển qua payOS
+                              <Landmark className="w-3.5 h-3.5" /> Ghi nhận đã chuyển tay
                             </Button>
                           </>
                         )}
@@ -272,7 +271,7 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
           {action && (
             <>
               <DialogHeader>
-                <DialogTitle>{action.mode === "manual" ? "Ghi nhận đã chuyển tiền ứng" : "Ứng tiền qua chi hộ payOS"}</DialogTitle>
+                <DialogTitle>{action.mode === "manual" ? "Ghi nhận đã chuyển tiền ứng" : "Chuyển khoản tự động tiền ứng"}</DialogTitle>
                 <DialogDescription>
                   {action.plan.bookingCode} · {action.plan.agencyName}: ứng <strong>{formatVND(action.plan.due)}</strong>.
                 </DialogDescription>

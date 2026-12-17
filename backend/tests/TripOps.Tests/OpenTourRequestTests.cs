@@ -213,6 +213,21 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
+    public void Alternative_attraction_from_ai_must_be_new()
+    {
+        var request = new AiAlternativeAttractionRequest("Phan Thiết", "Bàu Trắng", ["Đồi cát bay Mũi Né", "Làng chài Mũi Né"]);
+        static System.Text.Json.Nodes.JsonObject J(string json) => System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        var parse = TripOps.Service.Ai.OpenAiItineraryDraftGenerator.ParseAlternative;
+
+        var ok = parse(J("""{"name":"Tham quan Tháp Chàm Poshanu","ticketPriceKind":"estimated","ticketPricePerPerson":15000}"""), request);
+        Assert.Equal("Tháp Chàm Poshanu", ok!.Name);
+        Assert.Equal(15000m, ok.TicketPricePerPerson);
+        Assert.Null(parse(J("""{"name":"Bàu Trắng"}"""), request));          // chính điểm khách không muốn
+        Assert.Null(parse(J("""{"name":"Đồi Cát Bay"}"""), request));        // đã có trong lộ trình
+        Assert.Null(parse(J("""{"name":null}"""), request));
+    }
+
+    [Fact]
     public void Plan_price_is_a_full_package_and_is_squeezed_into_the_budget()
     {
         var plan = new TourConfiguration("Nha Trang", Destination: "Nha Trang", DurationDays: 3, DurationNights: 2, Timelines:
