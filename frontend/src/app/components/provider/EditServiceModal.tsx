@@ -580,7 +580,7 @@ export function EditServiceModal({
                         <button
                           type="button"
                           onClick={handleAddAmenity}
-                          className="px-4 py-2 bg-[#075985] text-white rounded-lg text-xs font-semibold hover:bg-[#F97316]"
+                          className="btn-lift px-4 py-2 bg-[#075985] text-white rounded-lg text-xs font-semibold hover:bg-[#F97316]"
                         >
                           Thêm
                         </button>
@@ -667,7 +667,7 @@ export function EditServiceModal({
                         <button
                           type="button"
                           onClick={handleAddDietary}
-                          className="px-4 py-2 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700"
+                          className="btn-lift px-4 py-2 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700"
                         >
                           Thêm
                         </button>

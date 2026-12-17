@@ -689,8 +689,10 @@ Table tour_request_offers {
   created_at datetime2 [not null]
   id int [not null]
   note nvarchar(2000)
+  plan_json nvarchar(max)
   price_per_guest decimal(12,2)
   quoted_at datetime2
+  sent_at datetime2
   status varchar(20) [not null]
   tour_design_request_id int [not null]
   updated_at datetime2 [not null]

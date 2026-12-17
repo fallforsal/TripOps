@@ -548,7 +548,7 @@ export function BookTourModal({
 
         <button
           onClick={onClose}
-          className="w-full py-3 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition-colors font-semibold text-sm shadow-sm"
+          className="btn-lift w-full py-3 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition-colors font-semibold text-sm shadow-sm"
         >
           Hoàn tất &amp; Đóng
         </button>
@@ -599,7 +599,7 @@ export function BookTourModal({
 
             <button
               onClick={currentStep === "info" ? handleNext : handleConfirm}
-              className="px-8 py-3 bg-[#075985] text-white rounded-lg hover:from-blue-700 hover:to-purple-700 transition-all shadow-lg hover:shadow-xl font-semibold flex items-center gap-2"
+              className="btn-lift px-8 py-3 bg-[#075985] text-white rounded-lg hover:from-blue-700 hover:to-purple-700 transition-all shadow-lg hover:shadow-xl font-semibold flex items-center gap-2"
             >
               {currentStep === "info" ? (
                 <>

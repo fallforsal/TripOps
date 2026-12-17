@@ -1,10 +1,10 @@
-import { BedDouble, Bus, CalendarDays, CheckCircle2, Loader2, MapPin, RefreshCw, Send, Ticket, Users, UtensilsCrossed } from "lucide-react";
+import { CalendarDays, CheckCircle2, Loader2, MapPin, RefreshCw, Send, Ticket, Users } from "lucide-react";
 import { formatVnd } from "@/app/lib/tourReview";
 import type { CustomerPlan } from "@/app/services/openRequests";
 
 /**
- * Phương án AI lên cho khách. Chỉ ghi đích danh điểm tham quan; khách sạn, ăn uống ghi tiêu chuẩn và giá trung bình,
- * không ghi tên nơi nào (công ty lữ hành được chọn sẽ tự chọn nhà cung cấp). Giá trọn gói do hệ thống tính.
+ * Phương án AI lên cho khách: chỉ lộ trình (giờ + điểm tham quan) và giá tổng dự kiến.
+ * Không hiện giá vé từng điểm, tiêu chuẩn khách sạn/ăn uống/xe hay cách chia giá.
  */
 export function CustomerPlanCard({ data, latest, busy, sent, onSend, onRegenerate }: {
   data: CustomerPlan;
@@ -17,14 +17,6 @@ export function CustomerPlanCard({ data, latest, busy, sent, onSend, onRegenerat
 }) {
   const { plan, breakdown: b } = data;
   const days = [...(plan.timelines || [])].sort((x, y) => x.dayNumber - y.dayNumber);
-  const rows: [string, number][] = [
-    [`Chỗ ở (${data.hotelStars} sao, ${b.nights} đêm)`, b.hotel],
-    [`Ăn uống (${b.mealCount} bữa trưa, tối${b.nights ? `; ${b.nights} bữa sáng tại khách sạn` : ""})`, b.meals],
-    ["Vé tham quan", b.tickets],
-    [`Xe (${b.vehicle})`, b.transport],
-    ["Bảo hiểm du lịch", b.insurance],
-    ["Chi phí tổ chức (hướng dẫn viên, điều hành)", b.organization],
-  ];
   return (
     <div className="ai-draft-card">
       <strong>{plan.name}</strong>
@@ -40,37 +32,19 @@ export function CustomerPlanCard({ data, latest, busy, sent, onSend, onRegenerat
             <b>Ngày {day.dayNumber}:</b> {day.title}
             {(day.activities || []).map((a) => (
               <span className="ai-draft-service" key={a.name}>
-                <Ticket size={12} aria-hidden="true" /> {a.name}
-                {a.ticketPriceKind === "estimated" && a.ticketPricePerPerson
-                  ? <em className="ai-source platform">vé ~{formatVnd(a.ticketPricePerPerson)}</em>
-                  : a.ticketPriceKind === "free" ? <em className="ai-source platform">miễn phí</em> : null}
+                <Ticket size={12} aria-hidden="true" /> {a.estimatedTime ? `${a.estimatedTime.slice(0, 5)} · ` : ""}{a.name}
               </span>
             ))}
           </li>
         ))}
       </ol>
 
-      <div className="ai-plan-standard">
-        <span><BedDouble size={12} aria-hidden="true" /> Khách sạn {data.hotelStars} sao, 2 khách/phòng, có bữa sáng (~{formatVnd(b.roomPerNight)}/phòng/đêm)</span>
-        <span><UtensilsCrossed size={12} aria-hidden="true" /> Bữa trưa, tối tại nhà hàng địa phương (~{formatVnd(b.mealPerPerson)}/người/bữa)</span>
-        <span><Bus size={12} aria-hidden="true" /> {b.vehicle} đưa đón suốt tuyến, có hướng dẫn viên</span>
-        <small>Nơi ở, nơi ăn cụ thể do công ty lữ hành bạn chọn sắp xếp theo đúng tiêu chuẩn trên.</small>
-      </div>
-
       <div className="ai-draft-cost">
-        <b>Giá trọn gói: {formatVnd(b.total)}/khách</b>
-        <table className="ai-plan-table">
-          <tbody>
-            {rows.filter(([, v]) => v > 0).map(([label, value]) => (
-              <tr key={label}><td>{label}</td><td>{formatVnd(value)}</td></tr>
-            ))}
-            <tr className="total"><td>Tổng mỗi khách</td><td>{formatVnd(b.total)}</td></tr>
-          </tbody>
-        </table>
+        <b>Giá tổng dự kiến: {formatVnd(b.total)}/khách</b>
       </div>
 
       {latest && !sent && (
-        <small className="ai-plan-hint">Muốn đổi? Cứ nhắn, ví dụ: "thay {days[0]?.activities?.[0]?.name || "điểm A"} bằng chỗ khác", "bỏ …", "khách sạn 4 sao", "đi 4 ngày".</small>
+        <small className="ai-plan-hint">Muốn đổi? Nhắn bên dưới, ví dụ: "đổi {days[0]?.activities?.[0]?.name || "điểm A"} thành …", "bỏ …", "thêm … vào ngày 2", "khách sạn 4 sao", "đi 4 ngày".</small>
       )}
       {latest && (
         <div className="ai-draft-actions">
