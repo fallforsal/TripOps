@@ -216,7 +216,7 @@ export function CustomRequestDetailModal({
           <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-4 space-y-3">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#075985]">
               <Building2 className="w-4 h-4 text-[#075985]" />
-              <span>1. {userRole === "customer" ? "Công ty lữ hành được chọn" : "Đơn vị Lữ hành phụ trách (Travel Agency)"}</span>
+              <span>1. {userRole === "customer" ? "Công ty lữ hành phụ trách" : "Đơn vị Lữ hành phụ trách (Travel Agency)"}</span>
             </div>
 
             {request.targetCompanyId ? (

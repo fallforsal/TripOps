@@ -103,7 +103,7 @@ export function ChosenAgencyCard({ agencyId, fallbackName, variant = "card" }: P
     <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
       <h2 className="flex items-center gap-2 border-b border-slate-100 pb-3 text-sm font-bold text-slate-900">
         <Building2 className="h-4 w-4 text-[#075985]" />
-        Công ty lữ hành bạn đã chọn
+        Công ty lữ hành phụ trách
       </h2>
       {body}
     </section>

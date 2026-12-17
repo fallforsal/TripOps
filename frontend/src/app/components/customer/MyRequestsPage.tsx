@@ -157,6 +157,12 @@ export function MyRequestsPage({
   useEffect(() => {
     setPlans([]);
     setPlanVersion(null);
+    // Địa chỉ trang luôn ghi đúng yêu cầu đang xem (bấm #62 thì requestId=62, quay lại danh sách thì bỏ requestId).
+    const [route] = window.location.hash.split("?");
+    if (route.startsWith("#/my-requests")) {
+      const next = selectedId ? `${route}?requestId=${encodeURIComponent(selectedId)}` : route;
+      if (window.location.hash !== next) window.history.replaceState(window.history.state, "", next);
+    }
   }, [selectedId]);
 
   useEffect(() => {

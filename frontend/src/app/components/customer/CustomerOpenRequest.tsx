@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import type { CustomTourRequest, Service, Tour } from "@/app/types";
 import { TourDetailPage } from "@/app/components/user/TourDetailPage";
+import { CustomRequestDetailModal } from "@/app/components/common/CustomRequestDetailModal";
 import { Button } from "@/app/components/ui/button";
 import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
 import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
@@ -32,6 +33,7 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [showDetail, setShowDetail] = useState(false);
   /** Đang xem lộ trình của một công ty (hiển thị như trang tour). */
   const [viewing, setViewing] = useState<{ offer: OpenOffer; tour: Tour } | null>(null);
 
@@ -205,7 +207,12 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
 
         <aside className="space-y-4 lg:sticky lg:top-6">
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900"><Sparkles className="h-4 w-4 text-[#075985]" />Phương án của bạn</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900"><Sparkles className="h-4 w-4 text-[#075985]" />Phương án của bạn</h2>
+              <button type="button" onClick={() => setShowDetail(true)} className="text-xs font-semibold text-[#075985] hover:underline">
+                Xem đầy đủ
+              </button>
+            </div>
             {plan?.name && <p className="text-sm font-semibold text-slate-800">{plan.name}</p>}
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
               <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{request.destinations}</span>
@@ -220,6 +227,16 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
               {days.map((d) => (
                 <li key={d.dayNumber} className="text-xs text-slate-600">
                   <b className="text-slate-800">Ngày {d.dayNumber}: {d.title}</b>
+                  {(d.activities ?? []).length > 0 && (
+                    <ul className="mt-1 space-y-0.5 pl-1">
+                      {[...(d.activities ?? [])].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0)).map((a, i) => (
+                        <li key={`a${i}`} className="flex items-start gap-1.5">
+                          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#075985]" aria-hidden="true" />
+                          <span>{a.name}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {(d.accommodations ?? []).filter((a) => a.isDefault !== false).map((a, i) => <span key={`h${i}`} className="mt-0.5 flex items-center gap-1"><BedDouble className="h-3 w-3" />{a.hotelName}</span>)}
                   {(d.meals ?? []).filter((m) => m.isDefault !== false).map((m, i) => <span key={`m${i}`} className="mt-0.5 flex items-center gap-1"><UtensilsCrossed className="h-3 w-3" />{MEAL[m.mealType] ?? m.mealType}: {m.restaurantName}</span>)}
                 </li>
@@ -236,6 +253,8 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
           </div>
         </aside>
       </div>
+
+      <CustomRequestDetailModal isOpen={showDetail} onClose={() => setShowDetail(false)} request={request} userRole="customer" />
     </div>
   );
 }
