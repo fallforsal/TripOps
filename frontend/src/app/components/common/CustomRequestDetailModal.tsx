@@ -52,6 +52,8 @@ export interface CustomRequestDetailModalProps {
   onBookTour?: (tour: Tour) => Promise<void> | void;
   agencyActionBusy?: boolean;
   onAgencyDecision?: (request: CustomTourRequest, decision: DesignRequestDecision) => Promise<void>;
+  /** Lộ trình dự kiến (yêu cầu mở): mỗi ngày kèm các hoạt động, không ghi giờ. */
+  itinerary?: { day: number; title: string; items: string[] }[];
 }
 
 const STATUS_CONFIG: Record<
@@ -156,6 +158,7 @@ export function CustomRequestDetailModal({
   onBookTour,
   agencyActionBusy = false,
   onAgencyDecision,
+  itinerary,
 }: CustomRequestDetailModalProps) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -390,6 +393,29 @@ export function CustomRequestDetailModal({
             </div>
 
             {/* Ghi chú & Yêu cầu riêng */}
+            {itinerary && itinerary.length > 0 && (
+              <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-3">
+                <span className="text-xs font-semibold text-slate-700 block">Lộ trình dự kiến:</span>
+                <ol className="space-y-3">
+                  {itinerary.map((d) => (
+                    <li key={d.day} className="text-xs text-slate-600">
+                      <b className="text-slate-900">Ngày {d.day}: {d.title}</b>
+                      {d.items.length > 0 && (
+                        <ul className="mt-1 space-y-0.5 pl-1">
+                          {d.items.map((item, i) => (
+                            <li key={i} className="flex items-start gap-1.5">
+                              <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#075985]" aria-hidden="true" />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
             {/* Chỉ hiện khi khách tự ghi (không hiện dòng tiêu chuẩn/giá hệ thống tự ghi ở yêu cầu cũ). */}
             {customerNote(request.additionalInfo) && (
               <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-1">

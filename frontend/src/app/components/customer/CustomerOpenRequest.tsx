@@ -227,16 +227,6 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
               {days.map((d) => (
                 <li key={d.dayNumber} className="text-xs text-slate-600">
                   <b className="text-slate-800">Ngày {d.dayNumber}: {d.title}</b>
-                  {(d.activities ?? []).length > 0 && (
-                    <ul className="mt-1 space-y-0.5 pl-1">
-                      {[...(d.activities ?? [])].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0)).map((a, i) => (
-                        <li key={`a${i}`} className="flex items-start gap-1.5">
-                          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#075985]" aria-hidden="true" />
-                          <span>{a.name}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
                   {(d.accommodations ?? []).filter((a) => a.isDefault !== false).map((a, i) => <span key={`h${i}`} className="mt-0.5 flex items-center gap-1"><BedDouble className="h-3 w-3" />{a.hotelName}</span>)}
                   {(d.meals ?? []).filter((m) => m.isDefault !== false).map((m, i) => <span key={`m${i}`} className="mt-0.5 flex items-center gap-1"><UtensilsCrossed className="h-3 w-3" />{MEAL[m.mealType] ?? m.mealType}: {m.restaurantName}</span>)}
                 </li>
@@ -254,7 +244,12 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
         </aside>
       </div>
 
-      <CustomRequestDetailModal isOpen={showDetail} onClose={() => setShowDetail(false)} request={request} userRole="customer" />
+      <CustomRequestDetailModal isOpen={showDetail} onClose={() => setShowDetail(false)} request={request} userRole="customer"
+        itinerary={days.map((d) => ({
+          day: d.dayNumber,
+          title: d.title,
+          items: [...(d.activities ?? [])].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0)).map((a) => a.name),
+        }))} />
     </div>
   );
 }
