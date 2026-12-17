@@ -71,3 +71,15 @@ test("attractions the customer dropped earlier are remembered so AI does not pic
   assert.deepEqual(droppedAttractions([plan("A")]), []);
   assert.deepEqual(droppedAttractions([]), []);
 });
+
+test("a plan over the customer's budget comes with a warning and a way out", async () => {
+  const { budgetWarning } = await import("../src/app/lib/customerPlanEdit.ts");
+  assert.equal(budgetWarning(2_800_000, 3_000_000, 3, true), null);
+  const lowest = budgetWarning(6_400_000, 3_000_000, 10, true)!;
+  assert.match(lowest, /vượt ngân sách 3\.000\.000đ\/khách \(vượt 3\.400\.000đ\)/);
+  assert.match(lowest, /mức thấp nhất/);
+  assert.match(lowest, /đi 4 ngày/);
+  assert.match(lowest, /ngân sách 6,4 triệu/);
+  const edited = budgetWarning(3_200_000, 3_000_000, 3, false)!;
+  assert.doesNotMatch(edited, /mức thấp nhất/);
+});
