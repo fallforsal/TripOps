@@ -11,10 +11,10 @@ import { getProvinceName, VIETNAM_PROVINCES } from "@/app/data/vietnamProvinces"
 import { ApiError } from "@/app/lib/http";
 import { formatVnd } from "@/app/lib/tourReview";
 import { clearFormDraft, FORM_DRAFT_KEYS, loadFormDraft, saveFormDraft } from "@/app/lib/formDraft";
-import { planEditIntent, applyRemoval, addAttraction, missingMustHaves, fixSplitSyllables, placeCase } from "@/app/lib/customerPlanEdit";
+import { planEditIntent, applyRemoval, addAttraction, missingMustHaves, fixSplitSyllables, placeCase, swapToSomewhereElse } from "@/app/lib/customerPlanEdit";
 import { attractionChangeTarget, replaceDraftAttraction } from "@/app/lib/aiDraftAttractionEdit";
 import {
-  customerAiPlan, customerAttraction, OPEN_REQUEST_DAYS, priceCustomerPlan, sendOpenRequest, type CustomerPlan,
+  customerAiPlan, customerAttraction, customerAlternative, OPEN_REQUEST_DAYS, priceCustomerPlan, sendOpenRequest, type CustomerPlan,
 } from "@/app/services/openRequests";
 
 /** Điền sẵn từ khung chat AI (cách B): #/ai-design?dest=Phan%20Thiết&days=3&guests=20&budget=2500000&stars=3&note=... */
@@ -140,6 +140,17 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
     setBusy("edit");
     try {
       const typed = fixSplitSyllables(text);
+      // "Đổi Bàu Trắng thành một địa điểm khác": AI chọn một điểm có thật ở điểm đến, không trùng điểm đã có.
+      const elsewhere = swapToSomewhereElse(typed);
+      if (elsewhere) {
+        const found = attractionChangeTarget(`đổi ${elsewhere.name} thành Điểm thay thế`, plan.plan);
+        if (found?.error || !found?.change) return say(found?.error ?? `Mình không thấy điểm “${elsewhere.name}” trong lộ trình.`);
+        const existing = plan.plan.timelines.flatMap((d) => d.activities.map((a) => a.name));
+        const option = await customerAlternative(plan.plan.destination || destination, found.change.oldName, existing);
+        if (!option.name) return say(option.message || "Mình chưa tìm được điểm phù hợp. Bạn ghi tên điểm cụ thể giúp mình nhé.");
+        return push(await reprice(replaceDraftAttraction(plan.plan, { ...found.change, newName: option.name }, option)),
+          `Đã đổi ${found.change.oldName} thành ${option.name}.`);
+      }
       const change = attractionChangeTarget(typed, plan.plan);
       if (change?.error) return say(change.error);
       if (change?.change) {
