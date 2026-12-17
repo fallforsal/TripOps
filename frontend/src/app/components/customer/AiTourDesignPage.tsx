@@ -113,9 +113,11 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
       const data = await customerAiPlan({ destination: destination.trim(), durationDays: d, groupSize: g, budgetPerPerson: b, style: style(), hotelStars: stars, keepDays: true });
       setHistory([data]);
       const missing = missingMustHaves(extra, data.plan);
-      setLog([{ role: "assistant", text: `Đã tạo lộ trình ${data.plan.durationDays} ngày ${data.plan.durationNights} đêm, giá tổng dự kiến ${formatVnd(data.breakdown.total)}/khách.` +
-        (missing.length ? ` Lộ trình chưa có: ${missing.join(", ")}. Bạn nhắn "thêm ${missing[0]} vào ngày 2" để thêm.` : "") +
-        " Muốn đổi gì cứ nhắn bên dưới." }]);
+      setLog([{
+        role: "assistant", text: `Đã tạo lộ trình ${data.plan.durationDays} ngày ${data.plan.durationNights} đêm, giá tổng dự kiến ${formatVnd(data.breakdown.total)}/khách.` +
+          (missing.length ? ` Lộ trình chưa có: ${missing.join(", ")}. Bạn nhắn "thêm ${missing[0]} vào ngày 2" để thêm.` : "") +
+          " Muốn đổi gì cứ nhắn bên dưới."
+      }]);
       setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(""); }
@@ -181,19 +183,25 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
         case "days": {
           if (intent.days === plan.plan.durationDays) return say(`Lộ trình hiện đã là ${plan.plan.durationDays} ngày ${plan.plan.durationNights} đêm.`);
           setDays(String(intent.days));
-          const data = await customerAiPlan({ destination: destination.trim() || plan.plan.destination || "", durationDays: intent.days, groupSize: plan.groupSize,
-            budgetPerPerson: plan.budgetPerPerson, style: style(), hotelStars: plan.hotelStars, keepDays: true });
+          const data = await customerAiPlan({
+            destination: destination.trim() || plan.plan.destination || "", durationDays: intent.days, groupSize: plan.groupSize,
+            budgetPerPerson: plan.budgetPerPerson, style: style(), hotelStars: plan.hotelStars, keepDays: true
+          });
           return push(data, `Đã lên lại lộ trình ${data.plan.durationDays} ngày ${data.plan.durationNights} đêm.`);
         }
         case "budget": {
           setBudget(String(intent.budget));
-          const data = await customerAiPlan({ destination: destination.trim() || plan.plan.destination || "", durationDays: plan.plan.durationDays, groupSize: plan.groupSize,
-            budgetPerPerson: intent.budget, style: style(), hotelStars: plan.hotelStars, keepDays: true });
+          const data = await customerAiPlan({
+            destination: destination.trim() || plan.plan.destination || "", durationDays: plan.plan.durationDays, groupSize: plan.groupSize,
+            budgetPerPerson: intent.budget, style: style(), hotelStars: plan.hotelStars, keepDays: true
+          });
           return push(data, `Đã lên lại theo ngân sách ${formatVnd(intent.budget)}/người.`);
         }
         case "redo": {
-          const data = await customerAiPlan({ destination: destination.trim() || plan.plan.destination || "", durationDays: plan.plan.durationDays, groupSize: plan.groupSize,
-            budgetPerPerson: plan.budgetPerPerson, style: style(), hotelStars: plan.hotelStars, keepDays: true });
+          const data = await customerAiPlan({
+            destination: destination.trim() || plan.plan.destination || "", durationDays: plan.plan.durationDays, groupSize: plan.groupSize,
+            budgetPerPerson: plan.budgetPerPerson, style: style(), hotelStars: plan.hotelStars, keepDays: true
+          });
           return push(data, "Đã lên một lộ trình khác.");
         }
         default:
@@ -328,10 +336,7 @@ export function AiTourDesignPage({ currentUser, prefill, onBack, onShowLogin, on
                         <input className={field} value={phone} onChange={(e) => setPhone(e.target.value.slice(0, 15))} disabled={!!busy} />
                       </label>
                     </div>
-                    <p className="text-xs text-slate-600">
-                      Mọi công ty lữ hành trên TripOps sẽ thấy yêu cầu. Công ty nhận yêu cầu sẽ chỉnh lộ trình theo cách điều phối của họ, thêm khách sạn,
-                      nhà hàng và gửi giá trong {OPEN_REQUEST_DAYS} ngày. Số điện thoại, email chỉ gửi cho công ty bạn chọn.
-                    </p>
+
                     <div className="flex gap-2">
                       <Button type="submit" disabled={!!busy} className="bg-[#075985] text-white hover:bg-[#0369a1]">
                         {busy === "send" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Gửi yêu cầu
