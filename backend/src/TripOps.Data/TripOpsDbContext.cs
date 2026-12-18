@@ -48,6 +48,7 @@ public class TripOpsDbContext : DbContext
     public DbSet<BookingAgency> BookingAgencies => Set<BookingAgency>();
     public DbSet<AgencyAdvance> AgencyAdvances => Set<AgencyAdvance>();
     public DbSet<TourRequestOffer> TourRequestOffers => Set<TourRequestOffer>();
+    public DbSet<TourRequestOfferAgency> TourRequestOfferAgencies => Set<TourRequestOfferAgency>();
     public DbSet<BookingSupplierRequest> BookingSupplierRequests => Set<BookingSupplierRequest>();
     public DbSet<BookingQuotation> BookingQuotations => Set<BookingQuotation>();
 

@@ -1035,6 +1035,14 @@ export interface CustomTourRequest {
   // Multi-company co-hosting / B2B partnership
   isCoHosted?: boolean;
   coHosts?: TourCoHost[];
+  /** Nếu là lời mời đồng tổ chức trên báo giá của Yêu cầu mở (khi chưa chọn công ty thắng thầu). */
+  openOfferMeta?: {
+    offerId: number;
+    offerStatus: "active" | "selected" | "declined" | "expired" | "cancelled";
+    expiresAt: string;
+    revision: number;
+    sharedVersion?: number;
+  };
 }
 
 // ============================================================================

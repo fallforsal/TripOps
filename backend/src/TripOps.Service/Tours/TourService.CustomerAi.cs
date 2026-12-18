@@ -61,8 +61,8 @@ public sealed partial class TourService
             check.Location, check.Area, message);
     }
 
-    /// <summary>Kiểm tra bản lộ trình Agency gửi cho yêu cầu mở (nhà cung cấp phải thuộc Agency hoặc trên TripOps).</summary>
-    public Task ValidateAgencyPlan(string actor, TourConfiguration plan, CancellationToken ct) => Validate(plan, false, ct, actor);
+    /// <summary>Kiểm tra bản lộ trình Agency gửi cho yêu cầu mở (nhà cung cấp phải thuộc Agency hoặc các đối tác liên minh hay trên TripOps).</summary>
+    public Task ValidateAgencyPlan(string actor, TourConfiguration plan, CancellationToken ct, bool complete = false, string[]? partnerIds = null) => Validate(plan, complete, ct, actor, null, partnerIds);
 
     private async Task RequireCustomer(string actor, CancellationToken ct)
     {

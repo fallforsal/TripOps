@@ -5,7 +5,6 @@ import {
   Edit,
   Trash,
   MapPin,
-  DollarSign,
   Star,
   Clock,
   CheckCircle,

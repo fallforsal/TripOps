@@ -3745,6 +3745,13 @@ namespace TripOps.Data.Migrations
                         .HasColumnType("datetime2")
                         .HasColumnName("quoted_at");
 
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasColumnName("revision");
+
                     b.Property<DateTime?>("SentAt")
                         .HasColumnType("datetime2")
                         .HasColumnName("sent_at");
@@ -3774,6 +3781,79 @@ namespace TripOps.Data.Migrations
                     b.ToTable("tour_request_offers", null, t =>
                         {
                             t.HasCheckConstraint("CK_tour_request_offers_status", "[status] IN ('active', 'skipped', 'selected', 'declined', 'expired', 'cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("TripOps.Data.Entities.TourRequestOfferAgency", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AgencyId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)")
+                        .HasColumnName("agency_id");
+
+                    b.Property<DateTime>("AssignedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("assigned_at");
+
+                    b.Property<string>("CommunicationNotes")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("communication_notes");
+
+                    b.Property<bool>("IsHost")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_host");
+
+                    b.Property<DateTime?>("RespondedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("responded_at");
+
+                    b.Property<string>("StageArea")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)")
+                        .HasColumnName("stage_area");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("pending")
+                        .HasColumnName("status");
+
+                    b.Property<decimal?>("SuggestedBudget")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("suggested_budget");
+
+                    b.Property<int>("TourRequestOfferId")
+                        .HasColumnType("int")
+                        .HasColumnName("tour_request_offer_id");
+
+                    b.Property<int>("VersionNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version_number");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AgencyId", "Status");
+
+                    b.HasIndex("TourRequestOfferId", "VersionNumber", "AgencyId")
+                        .IsUnique();
+
+                    b.ToTable("tour_request_offer_agencies", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_tour_request_offer_agencies_status", "[status] IN ('pending', 'accepted', 'rejected', 'excluded')");
                         });
                 });
 
@@ -4999,6 +5079,25 @@ namespace TripOps.Data.Migrations
                     b.Navigation("Agency");
 
                     b.Navigation("TourDesignRequest");
+                });
+
+            modelBuilder.Entity("TripOps.Data.Entities.TourRequestOfferAgency", b =>
+                {
+                    b.HasOne("TripOps.Data.Entities.User", "Agency")
+                        .WithMany()
+                        .HasForeignKey("AgencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TripOps.Data.Entities.TourRequestOffer", "TourRequestOffer")
+                        .WithMany()
+                        .HasForeignKey("TourRequestOfferId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Agency");
+
+                    b.Navigation("TourRequestOffer");
                 });
 
             modelBuilder.Entity("TripOps.Data.Entities.TourTimeline", b =>

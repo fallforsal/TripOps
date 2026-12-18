@@ -1,6 +1,7 @@
 import { countPendingCoHostInvites } from "@/app/lib/designAlliance";
 import { AgencyDesignWorkspace } from "./AgencyDesignWorkspace";
 import { useOpenRequestBadge } from "./AgencyOpenRequests";
+import { openInvitationToRequest, openPartnerInvitations, type OpenPartnerInvitation } from "@/app/services/openRequests";
 import { useEffect, useState } from "react";
 import {
   Tour,
@@ -103,6 +104,25 @@ export function AgencyDashboard({
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
   const [focusedItineraryTab, setFocusedItineraryTab] = useState<ItineraryFocus | null>(null);
   const [notificationFocusVersion, setNotificationFocusVersion] = useState(0);
+  const [openInvites, setOpenInvites] = useState<OpenPartnerInvitation[]>([]);
+  const loadOpenInvites = () => {
+    if (company.status !== "approved") return Promise.resolve();
+    return openPartnerInvitations()
+      .then(setOpenInvites)
+      .catch(() => undefined);
+  };
+  useEffect(() => {
+    if (company.status !== "approved") return;
+    void loadOpenInvites();
+    const timer = window.setInterval(() => void loadOpenInvites(), 30000);
+    const onFocus = () => void loadOpenInvites();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [company.status, company.id]);
+
   // Hash routing for reload / Back / Forward
   useEffect(() => {
     const handleHash = () => {
@@ -163,6 +183,10 @@ export function AgencyDashboard({
       r.targetCompanyId === company.id ||
       r.coHosts?.some((ch) => ch.companyId === company.id)
   );
+  const mappedOpenInvites = openInvites
+    .filter((inv) => !(inv.offerStatus === "selected" && companyCustomRequests.some((r) => r.id === String(inv.requestId))))
+    .map(openInvitationToRequest);
+  const partnerCustomRequests = [...companyCustomRequests, ...mappedOpenInvites];
   // Yêu cầu mở mới (chưa xem) cũng tính vào chấm đỏ của menu Thiết kế tour.
   const newOpenRequests = useOpenRequestBadge(company.status === "approved");
   const pendingCustomRequestsCount = companyCustomRequests.filter(
@@ -173,7 +197,7 @@ export function AgencyDashboard({
   const pendingBookingsCount = companyBookings.filter((b) => b.status === "pending").length;
 
   // Count incoming pending co-host invitations for this company
-  const pendingCoHostInvitesCount = countPendingCoHostInvites(customTourRequests,tours,company.id);
+  const pendingCoHostInvitesCount = countPendingCoHostInvites(partnerCustomRequests,tours,company.id);
 
   const currentSelectedBooking = selectedBookingId
     ? companyBookings.find((b) => b.id === selectedBookingId) || bookings.find((b) => b.id === selectedBookingId)
@@ -287,11 +311,14 @@ export function AgencyDashboard({
             mode="partners"
             onViewBooking={id=>{setSelectedBookingId(id);setActiveSection("bookings");window.location.hash="#/agency/bookings";}}
             services={services}
-            requests={companyCustomRequests}
+            requests={partnerCustomRequests}
             company={company}
             tours={companyTours}
             allCompanies={allCompanies || mockTourCompanies}
-            onUpdateRequest={(id, update) => onUpdateCustomRequest?.(id, update)}
+            onUpdateRequest={async (id, update) => {
+              await loadOpenInvites();
+              await onUpdateCustomRequest?.(id, update);
+            }}
             onCreateTour={onCreateTour}
             onEditTour={onEditTour}
             onViewTour={onViewTour}

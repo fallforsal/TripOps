@@ -18,8 +18,15 @@ export {
   parseDateString,
 } from "@/app/utils/guestValidation";
 import * as XLSX from "xlsx";
+import ExcelJS from "exceljs";
 import { validBirthDate } from "@/app/utils/birthDate";
 import { isValidPassengerPhone, phoneFromSpreadsheet } from "@/app/lib/passengerPhone";
+import {
+  ROOM_CODES,
+  formatRoomingPreference,
+  parseRoomingPreference,
+  roomCodeStyle,
+} from "@/app/lib/roomingPreference";
 import { descriptionWithoutSchedule, isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
 import { formatDepartureDate } from "@/app/lib/departureDate";
 import {
@@ -365,95 +372,92 @@ export function BookingFormPage({
   const [excelError, setExcelError] = useState<string | null>(null);
   const [excelSuccess, setExcelSuccess] = useState<string | null>(null);
 
-  const handleDownloadExcelTemplate = () => {
+  const handleDownloadExcelTemplate = async () => {
     try {
-      const templateRows = [
-        {
-          STT: 1,
-          "Họ và tên (*)": "Nguyễn Văn An",
-          "Số CCCD / Passport / Định danh": "001090012345",
-          "Ngày sinh (YYYY-MM-DD) (*)": "1990-05-15",
-          "Giới tính (Nam/Nữ)": "Nam",
-          "Loại khách": "Người lớn",
-          "Nguyện vọng xếp phòng / Muốn ở cùng ai":
-            "Muốn ở cùng Trần Thị Bình (STT 2), ưu tiên hai giường đơn",
-          "Yêu cầu ăn uống / Dị ứng thực phẩm": "Ăn chay nhẹ, không ăn cay",
-          "Ghi chú cá nhân": "Người đại diện đoàn",
-          "Số điện thoại": "0901234567",
-        },
-        {
-          STT: 2,
-          "Họ và tên (*)": "Trần Thị Bình",
-          "Số CCCD / Passport / Định danh": "001192005678",
-          "Ngày sinh (YYYY-MM-DD) (*)": "1992-08-20",
-          "Giới tính (Nam/Nữ)": "Nữ",
-          "Loại khách": "Người lớn",
-          "Nguyện vọng xếp phòng / Muốn ở cùng ai":
-            "Muốn ở cùng Nguyễn Văn An (STT 1)",
-          "Yêu cầu ăn uống / Dị ứng thực phẩm": "Không ăn thịt bò",
-          "Ghi chú cá nhân": "Hay say xe ngồi đầu xe",
-          "Số điện thoại": "0912345678",
-        },
-        {
-          STT: 3,
-          "Họ và tên (*)": "Nguyễn Gia Hưng",
-          "Số CCCD / Passport / Định danh": "001218009999",
-          "Ngày sinh (YYYY-MM-DD) (*)": "2018-11-10",
-          "Giới tính (Nam/Nữ)": "Nam",
-          "Loại khách": "Trẻ em (2–11 tuổi)",
-          "Nguyện vọng xếp phòng / Muốn ở cùng ai":
-            "Ở cùng phòng bố mẹ (Nguyễn Văn An)",
-          "Yêu cầu ăn uống / Dị ứng thực phẩm":
-            "Dị ứng hải sản, tôm cua, kiêng đậu phộng",
-          "Ghi chú cá nhân": "Trẻ nhỏ cần chú ý",
-          "Số điện thoại": "",
-        },
-        {
-          STT: 4,
-          "Họ và tên (*)": "Nguyễn Bảo Ngọc",
-          "Số CCCD / Passport / Định danh": "",
-          "Ngày sinh (YYYY-MM-DD) (*)": "2024-03-25",
-          "Giới tính (Nam/Nữ)": "Nữ",
-          "Loại khách": "Trẻ em (dưới 2 tuổi)",
-          "Nguyện vọng xếp phòng / Muốn ở cùng ai":
-            "Cần nôi trẻ em trong phòng",
-          "Yêu cầu ăn uống / Dị ứng thực phẩm":
-            "Dùng thức ăn mềm / cháo dinh dưỡng",
-          "Ghi chú cá nhân": "Trẻ nhỏ cần hỗ trợ",
-          "Số điện thoại": "",
-        },
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("Danh_Sach_Khach");
+
+      const headers = [
+        "STT",
+        "Họ và tên (*)",
+        "Số CCCD / Passport / Định danh",
+        "Ngày sinh (YYYY-MM-DD) (*)",
+        "Giới tính (Nam/Nữ)",
+        "Nguyện vọng xếp phòng / Mã ghép phòng (P01..P30)",
+        "Yêu cầu ăn uống / Dị ứng thực phẩm",
+        "Ghi chú cá nhân",
+        "Số điện thoại",
       ];
 
-      const ws = XLSX.utils.json_to_sheet(templateRows);
+      ws.columns = [
+        { header: headers[0], key: "stt", width: 6 },
+        { header: headers[1], key: "fullName", width: 25 },
+        { header: headers[2], key: "idNumber", width: 28 },
+        { header: headers[3], key: "dob", width: 24 },
+        { header: headers[4], key: "gender", width: 18 },
+        { header: headers[5], key: "roomCode", width: 44 },
+        { header: headers[6], key: "dietary", width: 38 },
+        { header: headers[7], key: "notes", width: 32 },
+        { header: headers[8], key: "phone", width: 20 },
+      ];
 
-      // Định dạng kiểu text 's' và format '@' cho cột CCCD (Cột C) để không bị mất số 0 đầu
-      Object.keys(ws).forEach((cellKey) => {
-        if (/^[CJ]\d+$/.test(cellKey) && !["C1", "J1"].includes(cellKey)) {
-          if (ws[cellKey]) {
-            ws[cellKey].t = "s";
-            ws[cellKey].z = "@";
-          }
-        }
+      const headerRow = ws.getRow(1);
+      headerRow.height = 28;
+      headerRow.eachCell((cell) => {
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF075985" } };
+        cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
       });
 
-      ws["!cols"] = [
-        { wch: 6 }, // STT
-        { wch: 25 }, // Họ và tên
-        { wch: 30 }, // Số CCCD / Passport / Định danh
-        { wch: 26 }, // Ngày sinh
-        { wch: 16 }, // Giới tính
-        { wch: 22 }, // Loại khách
-        { wch: 45 }, // Nguyện vọng xếp phòng / Muốn ở cùng ai
-        { wch: 40 }, // Yêu cầu ăn uống / Dị ứng thực phẩm
-        { wch: 35 }, // Ghi chú cá nhân
-        { wch: 22 }, // Số điện thoại (text)
+      const sampleRows = [
+        [1, "Nguyễn Văn An", "001090012345", "1990-05-15", "Nam", "P01", "Ăn chay nhẹ, không ăn cay", "Người đại diện đoàn", "0901234567"],
+        [2, "Trần Thị Bình", "001192005678", "1992-08-20", "Nữ", "P01", "Không ăn thịt bò", "Hay say xe ngồi đầu xe", "0912345678"],
+        [3, "Nguyễn Gia Hưng", "001218009999", "2018-11-10", "Nam", "P01", "Dị ứng hải sản, tôm cua", "Trẻ nhỏ đi cùng bố mẹ", ""],
+        [4, "Nguyễn Bảo Ngọc", "", "2024-03-25", "Nữ", "P01", "Dùng thức ăn mềm / cháo", "Cần nôi trẻ em", ""],
+        [5, "Lê Minh Tuấn", "001091003344", "1991-03-12", "Nam", "P02", "", "", "0909888777"],
+        [6, "Phạm Quốc Bảo", "001093005566", "1993-07-08", "Nam", "P02", "", "", "0908777666"],
       ];
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Danh_Sach_Khach");
-      XLSX.writeFile(
-        wb,
-        `Mau_Danh_Sach_Khach_Tour_${tour.tourCode || "Tour"}.xlsx`,
-      );
+      sampleRows.forEach((row) => ws.addRow(row));
+
+      const roomListFormula = `"${ROOM_CODES.join(",")}"`;
+      for (let rowIdx = 2; rowIdx <= 120; rowIdx++) {
+        // Cột C (CCCD), D (Ngày sinh), I (SĐT) định dạng text '@' để giữ số 0 đầu
+        ws.getCell(rowIdx, 3).numFmt = "@";
+        ws.getCell(rowIdx, 4).numFmt = "@";
+        ws.getCell(rowIdx, 9).numFmt = "@";
+
+        ws.getCell(rowIdx, 5).dataValidation = {
+          type: "list",
+          allowBlank: true,
+          formulae: ['"Nam,Nữ"'],
+        };
+
+        ws.getCell(rowIdx, 6).dataValidation = {
+          type: "list",
+          allowBlank: true,
+          formulae: [roomListFormula],
+          showInputMessage: true,
+          promptTitle: "Chọn mã ghép phòng (P01..P30)",
+          prompt: "Chọn cùng 1 mã (VD: P01) cho những người muốn ở cùng phòng. Để trống nếu ghép tự do.",
+          showErrorMessage: true,
+          errorStyle: "warning",
+          errorTitle: "Mã ghép phòng",
+          error: "Bạn nên chọn mã theo danh sách P01..P30 hoặc để trống.",
+        };
+      }
+
+      const buffer = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Mau_Danh_Sach_Khach_Tour_${tour.tourCode || "Tour"}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
     } catch (err: any) {
       toast.error(
         "Không thể tải file mẫu: " + (err?.message || "Lỗi không xác định"),
@@ -557,9 +561,11 @@ export function BookingFormPage({
             ],
             ["xếp phòng", "ở cùng", "roommate"],
           );
-          const roommateNote = findVal(
+          const rawRoommateNote = findVal(
             [
               "nguyện vọng xếp phòng",
+              "mã ghép phòng",
+              "ma ghep phong",
               "muốn ở cùng ai",
               "ở cùng ai",
               "xếp phòng",
@@ -571,6 +577,8 @@ export function BookingFormPage({
             ],
             ["ăn uống", "dị ứng", "thực phẩm"],
           );
+          const parsedRooming = parseRoomingPreference(rawRoommateNote);
+          const roommateNote = formatRoomingPreference(parsedRooming.code, parsedRooming.extraNote);
 
           const notes = findVal(
             [
@@ -1140,7 +1148,16 @@ export function BookingFormPage({
               </div>
 
               <div className="space-y-4">
-                {passengers.map((p, idx) => (
+                {(() => {
+                  const roomCodeCounts = new Map<string, number>();
+                  for (const item of passengers) {
+                    const { code } = parseRoomingPreference(item.roommateNote);
+                    if (code) roomCodeCounts.set(code, (roomCodeCounts.get(code) ?? 0) + 1);
+                  }
+                  return passengers.map((p, idx) => {
+                  const { code: roomCode, extraNote: roomExtra } = parseRoomingPreference(p.roommateNote);
+                  const roomColor = roomCode ? roomCodeStyle(roomCode) : null;
+                  return (
                   <div
                     key={p.id}
                     className="border border-[#CBD5E1] rounded-xl p-4 space-y-3"
@@ -1248,28 +1265,55 @@ export function BookingFormPage({
                         {!isValidPassengerPhone(p.phone) && <p className="mt-1 text-xs text-red-600">Số điện thoại không hợp lệ.</p>}
                         <p className="mt-1 text-xs text-slate-500">Có thể để trống nếu hành khách không có số riêng.</p>
                       </div>
-                      {/* Nguyện vọng xếp phòng / Muốn ở cùng ai */}
-                      <div className="sm:col-span-2 space-y-1">
-                        <Label className="text-xs font-semibold text-gray-700">
-                          Nguyện vọng xếp phòng / Muốn ở cùng ai{" "}
-                          <span className="text-gray-400 font-normal">
-                            (Tùy chọn)
-                          </span>
-                        </Label>
-                        <Input
-                          value={p.roommateNote ?? ""}
-                          onChange={(e) =>
-                            updatePassenger(p.id, {
-                              roommateNote: e.target.value,
-                            })
-                          }
-                          placeholder="VD: Muốn ở cùng Nguyễn Văn A, ưu tiên hai giường đơn…"
-                          className="mt-1 text-sm"
-                        />
+                      {/* Nguyện vọng xếp phòng / Mã ghép phòng (P01..P30) */}
+                      <div className="sm:col-span-2 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <Label className="text-xs font-semibold text-gray-700">
+                            Mã ghép phòng / Nguyện vọng xếp phòng{" "}
+                            <span className="text-gray-400 font-normal">
+                              (Tùy chọn)
+                            </span>
+                          </Label>
+                          {roomCode && roomColor && (
+                            <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${roomColor.badge}`}>
+                              Cùng phòng {roomCode} ({roomCodeCounts.get(roomCode) ?? 1} khách)
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[230px_1fr]">
+                          <select
+                            aria-label={`Mã ghép phòng khách ${idx + 1}`}
+                            value={roomCode ?? ""}
+                            onChange={(e) =>
+                              updatePassenger(p.id, {
+                                roommateNote: formatRoomingPreference(e.target.value || null, roomExtra),
+                              })
+                            }
+                            className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-teal-400"
+                          >
+                            <option value="">Ghép tự do (không chọn mã)</option>
+                            {ROOM_CODES.map((code) => {
+                              const count = roomCodeCounts.get(code) ?? 0;
+                              return (
+                                <option key={code} value={code}>
+                                  {code}{count > 0 ? ` (${count} khách đã chọn)` : ""}
+                                </option>
+                              );
+                            })}
+                          </select>
+                          <Input
+                            value={roomExtra}
+                            onChange={(e) =>
+                              updatePassenger(p.id, {
+                                roommateNote: formatRoomingPreference(roomCode, e.target.value),
+                              })
+                            }
+                            placeholder="Ghi chú thêm (VD: ưu tiên hai giường đơn, thêm nôi…)"
+                            className="text-sm"
+                          />
+                        </div>
                         <p className="text-[11px] text-gray-500 leading-relaxed">
-                          Đơn vị phụ trách sẽ xem xét theo tình trạng phòng.
-                          (Nguyện vọng mang tính tham khảo, không tự động xác
-                          nhận, phân phòng hoặc tính phụ thu).
+                          Chọn cùng một mã (VD: <b>P01</b>) cho những khách muốn ở chung phòng. Khách sạn sẽ gom nhóm theo mã để chuẩn bị số phòng phù hợp.
                         </p>
                       </div>
 
@@ -1371,7 +1415,9 @@ export function BookingFormPage({
                       );
                     })()}
                   </div>
-                ))}
+                  );
+                });
+                })()}
               </div>
 
               {/* Total Price & Payment Policy */}

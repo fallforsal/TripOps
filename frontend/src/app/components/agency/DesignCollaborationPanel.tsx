@@ -83,8 +83,12 @@ export function DesignCollaborationPanel({ request, company, onChanged, onClose,
   const [reason, setReason] = useState("");
   const [rejecting, setRejecting] = useState(false);
 
+  const isOpenOffer = Boolean(request.openOfferMeta);
+  const openOfferId = request.openOfferMeta?.offerId;
   const lead = request.targetCompanyId === company.id;
-  const mutable = request.status === "reviewing" || request.status === "designed";
+  const mutable = isOpenOffer
+    ? request.openOfferMeta?.offerStatus === "active" && request.status === "reviewing"
+    : request.status === "reviewing" || request.status === "designed";
   const me = hosts.find(h => h.companyId === company.id);
   const leadHost = hosts.find(h => h.role === "lead" || h.companyId === request.targetCompanyId);
 
@@ -94,8 +98,16 @@ export function DesignCollaborationPanel({ request, company, onChanged, onClose,
     }
   }, [request.collaborationVersions, request.designedTourId, version]);
 
-  const query = version ? `?version=${version}` : "";
-  const root = `/agency/tour-design-requests/${request.id}`;
+  const buildQuery = (ver?: number, includeOfferId = false) => {
+    const p = new URLSearchParams();
+    if (ver) p.set("version", String(ver));
+    if (includeOfferId && isOpenOffer && openOfferId) p.set("offerId", String(openOfferId));
+    return p.size ? `?${p}` : "";
+  };
+  const query = buildQuery(version, isOpenOffer);
+  const offerOnlyQuery = isOpenOffer && openOfferId ? `?offerId=${openOfferId}` : "";
+  const root = isOpenOffer ? `/agency/open-requests/${request.id}` : `/agency/tour-design-requests/${request.id}`;
+  const workingPath = (ver?: number) => isOpenOffer ? `${root}/working-offer${buildQuery(ver, true)}` : `${root}/working-tour${ver ? `?version=${ver}` : ""}`;
 
   const load = async () => {
     const sequence = ++loadSequence.current;
@@ -103,8 +115,8 @@ export function DesignCollaborationPanel({ request, company, onChanged, onClose,
     try {
       const rows = await http<TourCoHost[]>(`${root}/co-hosts${query}`);
       const tour =
-        request.designedTourId && (lead || rows.some(h => h.companyId === company.id && h.status === "accepted"))
-          ? fromApiTour(await http<ApiTour>(`${root}/working-tour${query}`))
+        (isOpenOffer || request.designedTourId) && (lead || rows.some(h => h.companyId === company.id && h.status === "accepted"))
+          ? fromApiTour(await http<ApiTour>(workingPath(version)))
           : null;
       if (sequence === loadSequence.current) {
         setHosts(rows);
@@ -154,7 +166,7 @@ export function DesignCollaborationPanel({ request, company, onChanged, onClose,
         designVersions={request.collaborationVersions}
         onDesignVersionChange={async selected => {
           await action(async () => {
-            const fresh = fromApiTour(await http<ApiTour>(`${root}/working-tour?version=${selected}`));
+            const fresh = fromApiTour(await http<ApiTour>(workingPath(selected)));
             setVersion(selected);
             setEditing(fresh);
           });
@@ -183,7 +195,10 @@ export function DesignCollaborationPanel({ request, company, onChanged, onClose,
             data,
           );
           const saved = fromApiTour(
-            await http<ApiTour>(body instanceof FormData ? `${root}/segment/with-images` : `${root}/segment`, { method: "PUT", body }),
+            await http<ApiTour>(
+              `${root}/${body instanceof FormData ? "segment/with-images" : "segment"}${offerOnlyQuery}`,
+              { method: "PUT", body },
+            ),
           );
           setEditing(null);
           await load();
@@ -211,7 +226,7 @@ export function DesignCollaborationPanel({ request, company, onChanged, onClose,
           )}
           <h2 className="flex items-center gap-2 text-xl font-bold text-[#075985]">
             <Handshake className="h-5 w-5" />
-            Đồng tổ chức &amp; Quản lý đối tác · Yêu cầu #{request.id}
+            Đồng tổ chức &amp; Quản lý đối tác · {isOpenOffer ? `Yêu cầu mở #${request.id}` : `Yêu cầu #${request.id}`}
           </h2>
           <p className="text-sm text-slate-600">
             <strong className="font-semibold text-slate-800">{request.destinations}</strong>
@@ -325,7 +340,7 @@ export function DesignCollaborationPanel({ request, company, onChanged, onClose,
                 className="bg-[#075985] text-white hover:bg-[#0369a1]"
                 onClick={() =>
                   void action(async () => {
-                    const tour = fromApiTour(await http<ApiTour>(`${root}/working-tour${query}`));
+                    const tour = fromApiTour(await http<ApiTour>(workingPath(version)));
                     setEditing({ ...tour, coHosts: hosts, isCoHosted: true });
                   })
                 }
@@ -382,7 +397,7 @@ export function DesignCollaborationPanel({ request, company, onChanged, onClose,
                   className="bg-[#075985] text-white hover:bg-[#0369a1]"
                   onClick={() =>
                     void action(async () => {
-                      await http(`${root}/co-hosts/decision`, { method: "POST", body: JSON.stringify({ action: "accept", version }) });
+                      await http(`${root}/co-hosts/decision${offerOnlyQuery}`, { method: "POST", body: JSON.stringify({ action: "accept", version }) });
                       await load();
                       toast.success("Đã nhận lời mời đồng tổ chức.");
                     })
@@ -420,7 +435,7 @@ export function DesignCollaborationPanel({ request, company, onChanged, onClose,
                       className="bg-rose-600 text-white hover:bg-rose-700"
                       onClick={() =>
                         void action(async () => {
-                          await http(`${root}/co-hosts/decision`, {
+                          await http(`${root}/co-hosts/decision${offerOnlyQuery}`, {
                             method: "POST",
                             body: JSON.stringify({ action: "reject", reason: reason.trim(), version }),
                           });
@@ -606,7 +621,7 @@ export function DesignCollaborationPanel({ request, company, onChanged, onClose,
             e.preventDefault();
             void action(async () => {
               setHosts(
-                await http<TourCoHost[]>(`${root}/co-hosts${query}`, {
+                await http<TourCoHost[]>(`${root}/co-hosts${version ? `?version=${version}` : ""}`, {
                   method: "POST",
                   body: JSON.stringify({ agencyId: partner, version, segment, budget: budget ? Number(budget) : null, notes }),
                 }),
@@ -851,13 +866,22 @@ export function AgencyDesignCoHosting({
   embedded?: boolean;
   onDetailChange?: (open: boolean) => void;
 }) {
-  const [selected, setSelected] = useState<{ id: string; version?: number; edit?: boolean } | null>(() => {
+  const [selected, setSelected] = useState<{ id: string; offerId?: number; version?: number; edit?: boolean } | null>(() => {
     const params = new URLSearchParams(window.location.hash.split("?")[1]);
     const id = params.get("requestId");
+    const offerId = Number(params.get("offerId"));
     const version = Number(params.get("version"));
-    return id ? { id, version: Number.isInteger(version) && version > 0 ? version : undefined } : null;
+    return id
+      ? {
+          id,
+          offerId: Number.isInteger(offerId) && offerId > 0 ? offerId : undefined,
+          version: Number.isInteger(version) && version > 0 ? version : undefined,
+        }
+      : null;
   });
-  const source = requests.find(r => r.id === selected?.id);
+  const source = requests.find(r =>
+    selected?.offerId ? r.openOfferMeta?.offerId === selected.offerId : r.id === selected?.id,
+  );
   const request = source && selected?.version ? { ...source, currentVersion: selected.version } : source;
 
   useEffect(() => {
@@ -868,7 +892,7 @@ export function AgencyDesignCoHosting({
   if (request) {
     return (
       <DesignCollaborationPanel
-        key={`${request.id}-${selected?.version || "current"}-${selected?.edit ? "edit" : "view"}`}
+        key={`${request.openOfferMeta?.offerId ?? request.id}-${selected?.version || "current"}-${selected?.edit ? "edit" : "view"}`}
         request={request}
         company={company}
         autoEdit={!!selected?.edit}
@@ -879,6 +903,7 @@ export function AgencyDesignCoHosting({
           const params = new URLSearchParams(query);
           if (params.has("requestId")) {
             params.delete("requestId");
+            params.delete("offerId");
             params.delete("version");
             window.history.replaceState(null, "", path + (params.size ? `?${params}` : ""));
           }
@@ -900,8 +925,8 @@ export function AgencyDesignCoHosting({
         company={company}
         tours={tours}
         onChanged={onChanged}
-        onOpen={(row, version) => setSelected({ id: row.id, version })}
-        onDesign={(row, version) => setSelected({ id: row.id, version, edit: true })}
+        onOpen={(row, version) => setSelected({ id: row.id, offerId: row.openOfferMeta?.offerId, version })}
+        onDesign={(row, version) => setSelected({ id: row.id, offerId: row.openOfferMeta?.offerId, version, edit: true })}
       />
     </div>
   );

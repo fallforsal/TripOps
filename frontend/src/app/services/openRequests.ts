@@ -1,7 +1,7 @@
 import { http } from "@/app/lib/http";
 import { tourSaveBody } from "@/app/lib/tourSaveBody";
-import { fromApiTour, type TourConfiguration } from "@/app/services/wf02Tours";
-import type { Tour } from "@/app/types";
+import { fromApiTour, type ApiTour, type TourConfiguration } from "@/app/services/wf02Tours";
+import type { CustomTourRequest, Tour, TourCoHost } from "@/app/types";
 import type { AiAttractionOption } from "@/app/services/aiTourDraft";
 
 /**
@@ -63,6 +63,7 @@ export interface OpenPlanVersion {
   pricePerGuest: number | null;
   updatedAt: string;
   isShared: boolean;
+  partnerCount?: number;
 }
 
 export interface OpenRequest {
@@ -92,6 +93,9 @@ export interface OpenRequest {
   myCurrentVersion?: number | null;
   mySharedVersion?: number | null;
   myVersions?: OpenPlanVersion[] | null;
+  coHosts?: TourCoHost[] | null;
+  hasCollaborations?: boolean;
+  revision?: number;
 }
 
 export interface OpenOffer {
@@ -159,13 +163,14 @@ export const saveOpenPlan = (
   id: number,
   configuration: TourConfiguration,
   pendingTourImages?: Tour["pendingTourImages"],
-  options?: { version?: number; createNewVersion?: boolean },
+  options?: { version?: number; createNewVersion?: boolean; revision?: number },
 ) => {
   const body = tourSaveBody(
     {
       configuration,
       version: options?.version ?? null,
       createNewVersion: options?.createNewVersion === true,
+      revision: options?.revision ?? null,
     },
     { pendingTourImages },
   );
@@ -175,6 +180,141 @@ export const saveOpenPlan = (
 };
 export const sendOpenPlan = (id: number, version?: number) =>
   http<OpenRequest>(`/agency/open-requests/${id}/send${version ? `?version=${version}` : ""}`, { method: "POST" });
+
+// ------------------------------------------------------------ Đồng tổ chức trên Yêu cầu mở
+
+export interface OpenPartnerInvitation {
+  offerId: number;
+  requestId: number;
+  leadAgencyId: string;
+  leadAgencyName: string;
+  leadAgencyLogo?: string | null;
+  leadAgencyPhone?: string | null;
+  leadAgencyEmail?: string | null;
+  destination: string;
+  departureDate: string;
+  returnDate: string | null;
+  numberOfPeople: number;
+  budgetPerPerson: number | null;
+  requestStatus: CustomTourRequest["status"];
+  offerStatus: OpenOffer["status"];
+  expiresAt: string;
+  currentVersion: number;
+  sharedVersion?: number | null;
+  revision: number;
+  collaborationVersions: number[];
+  coHosts: TourCoHost[];
+  invitations: NonNullable<CustomTourRequest["collaborationInvitations"]>;
+}
+
+const offerQuery = (params: Record<string, string | number | undefined | null>) => {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== "") q.set(k, String(v));
+  });
+  return q.size ? `?${q}` : "";
+};
+
+export const openPartnerInvitations = (signal?: AbortSignal) =>
+  http<OpenPartnerInvitation[]>("/agency/open-requests/invitations", { signal });
+
+export const openOfferCoHosts = (requestId: number, options?: { offerId?: number; version?: number }) =>
+  http<TourCoHost[]>(`/agency/open-requests/${requestId}/co-hosts${offerQuery(options ?? {})}`);
+
+export const inviteOpenOfferCoHost = (
+  requestId: number,
+  input: { agencyId: string; segment?: string; budget?: number | null; notes?: string; version?: number },
+) =>
+  http<TourCoHost[]>(`/agency/open-requests/${requestId}/co-hosts`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+
+export const decideOpenOfferCoHost = (
+  requestId: number,
+  input: { action: "accept" | "reject"; reason?: string; version?: number },
+  offerId?: number,
+) =>
+  http<void>(`/agency/open-requests/${requestId}/co-hosts/decision${offerQuery({ offerId })}`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+
+export const removeOpenOfferCoHost = (requestId: number, partnerId: string, version: number, reason: string) =>
+  http<void>(
+    `/agency/open-requests/${requestId}/co-hosts/${partnerId}${offerQuery({ version, reason })}`,
+    { method: "DELETE" },
+  );
+
+export const workingOpenOffer = async (requestId: number, options?: { offerId?: number; version?: number }) =>
+  fromApiTour(await http<ApiTour>(`/agency/open-requests/${requestId}/working-offer${offerQuery(options ?? {})}`));
+
+/** Chuyển đổi lời mời Yêu cầu mở thành CustomTourRequest thống nhất để hiển thị chung trong PartnerInvitationTable & DesignCollaborationPanel. */
+export const openInvitationToRequest = (inv: OpenPartnerInvitation): CustomTourRequest => ({
+  id: String(inv.requestId),
+  contactName: "Khách đoàn",
+  contactEmail: "",
+  contactPhone: "",
+  destinations: inv.destination,
+  departureDate: inv.departureDate.slice(0, 10),
+  returnDate: (inv.returnDate || inv.departureDate).slice(0, 10),
+  numberOfPeople: String(inv.numberOfPeople),
+  budgetPerPerson: inv.budgetPerPerson == null ? undefined : String(inv.budgetPerPerson),
+  targetCompanyId: inv.leadAgencyId,
+  targetCompanyName: inv.leadAgencyName,
+  status: inv.offerStatus === "active" || inv.offerStatus === "selected" ? inv.requestStatus : "closed",
+  createdAt: inv.invitations[0]?.invitedAt ?? new Date().toISOString(),
+  openUntil: inv.expiresAt,
+  designedTourId: String(inv.offerId),
+  currentVersion: inv.currentVersion,
+  sharedVersion: inv.sharedVersion ?? undefined,
+  collaborationVersions: inv.collaborationVersions,
+  collaborationInvitations: inv.invitations,
+  coHosts: inv.coHosts,
+  isCoHosted: inv.coHosts.some((h) => h.role === "partner" && (h.status === "accepted" || h.status === "pending")),
+  hasCollaborations: true,
+  openOfferMeta: {
+    offerId: inv.offerId,
+    offerStatus: inv.offerStatus,
+    expiresAt: inv.expiresAt,
+    revision: inv.revision,
+    sharedVersion: inv.sharedVersion ?? undefined,
+  },
+});
+
+export const openRequestToCustomRequest = (r: OpenRequest, company: { id: string; name: string }): CustomTourRequest => ({
+  id: String(r.id),
+  userId: r.customerId,
+  businessName: r.businessName ?? undefined,
+  contactName: r.customerName,
+  contactEmail: "",
+  contactPhone: "",
+  destinations: r.destination,
+  departureDate: r.departureDate.slice(0, 10),
+  returnDate: (r.returnDate || r.departureDate).slice(0, 10),
+  numberOfPeople: String(r.numberOfPeople),
+  budgetPerPerson: r.budgetPerPerson == null ? undefined : String(r.budgetPerPerson),
+  hotelStars: r.hotelStars ?? undefined,
+  additionalInfo: r.additionalInfo ?? undefined,
+  targetCompanyId: company.id,
+  targetCompanyName: company.name,
+  status: r.state === "accepted" || r.state === "sent" ? "reviewing" : r.state === "selected" ? "designed" : "closed",
+  createdAt: r.createdAt,
+  openUntil: r.expiresAt,
+  designedTourId: "open-offer",
+  currentVersion: r.myCurrentVersion ?? 1,
+  sharedVersion: r.mySharedVersion ?? undefined,
+  collaborationVersions: r.myVersions?.length ? r.myVersions.map((v) => v.version) : [r.myCurrentVersion ?? 1],
+  coHosts: r.coHosts ?? undefined,
+  hasCollaborations: Boolean(r.hasCollaborations),
+  openOfferMeta: {
+    offerId: 0,
+    offerStatus: r.state === "selected" ? "selected" : r.state === "lost" ? "declined" : r.state === "expired" ? "expired" : r.state === "cancelled" ? "cancelled" : "active",
+    expiresAt: r.expiresAt,
+    revision: r.revision ?? 1,
+    sharedVersion: r.mySharedVersion ?? undefined,
+  },
+});
 
 export { timeLeft, unseenOpenCount } from "@/app/lib/openRequestTime";
 

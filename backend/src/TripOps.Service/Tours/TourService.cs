@@ -95,7 +95,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
     }
 
     // Also validates calls from non-HTTP boundaries such as AI generation.
-    private static void ValidateObject(object value)
+    internal static void ValidateObject(object value)
     {
         foreach (var parameter in value.GetType().GetConstructors().OrderByDescending(c => c.GetParameters().Length).First().GetParameters())
         {
@@ -115,7 +115,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
         }
     }
 
-    private async Task Validate(TourConfiguration config, bool complete, CancellationToken ct, string? actor = null, int? designRequestId = null)
+    private async Task Validate(TourConfiguration config, bool complete, CancellationToken ct, string? actor = null, int? designRequestId = null, string[]? extraAllowedOwners = null)
     {
         Require(config != null, "Configuration is required.");
         ValidateObject(config!);
@@ -137,7 +137,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
             Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == "https" && url.Length <= 2048 ||
             System.Text.RegularExpressions.Regex.IsMatch(url,@"^/api/v1/files/tours/[a-zA-Z0-9-]{1,36}/[a-f0-9]{32}\.(png|jpg)$"),
             "Images must be uploaded files or HTTPS URLs.");
-        await ValidateSuppliers(config, actor, complete, ct, designRequestId);
+        await ValidateSuppliers(config, actor, complete, ct, designRequestId, extraAllowedOwners);
         var linked = (config.Timelines ?? []).SelectMany(d =>
             (d.Meals ?? []).Where(m => m.ServiceId.HasValue && SupplierSources.Resolve(m.SupplierSource, m.ServiceId) == SupplierSources.PlatformPartner).Select(m => (Id: m.ServiceId!.Value, Category: ServiceCategory.Fnb))
             .Concat((d.Accommodations ?? []).Where(a => a.ServiceId.HasValue && SupplierSources.Resolve(a.SupplierSource, a.ServiceId) == SupplierSources.PlatformPartner).Select(a => (Id: a.ServiceId!.Value, Category: ServiceCategory.Hotel)))).ToArray();
@@ -197,7 +197,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
         }
     }
 
-    private async Task ValidateSuppliers(TourConfiguration config, string? actor, bool complete, CancellationToken ct, int? designRequestId)
+    private async Task ValidateSuppliers(TourConfiguration config, string? actor, bool complete, CancellationToken ct, int? designRequestId, string[]? extraAllowedOwners = null)
     {
         var entries = new List<(string Label, string Name, string Type, string? RawSource, string Source, int? ServiceId, int? SupplierId, SupplierSnapshotInput? Snapshot)>();
         foreach (var day in config.Timelines ?? [])
@@ -236,7 +236,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
         // Both request membership and participation in this version are required.
         var versionOwners=(config.CoHosts??[]).Where(h=>h.Status=="accepted").Select(h=>h.CompanyId).ToArray();
         var partners = designRequestId.HasValue ? await db.TourDesignRequestAgencies.Where(a => a.TourDesignRequestId == designRequestId && a.Status == "accepted" && a.TourDesignRequest.AgencyId == actor && versionOwners.Contains(a.AgencyId)).Select(a => a.AgencyId).ToArrayAsync(ct) : [];
-        var allowedOwners = new[] { actor! }.Concat(partners).Distinct().ToArray();
+        var allowedOwners = new[] { actor! }.Concat(partners).Concat(extraAllowedOwners ?? []).Distinct().ToArray();
         var owned = await db.AgencySuppliers.AsNoTracking().Where(s => ids.Contains(s.Id) && allowedOwners.Contains(s.AgencyId)).ToListAsync(ct);
         foreach (var e in entries.Where(e => e.SupplierId.HasValue))
             Require(owned.Any(s => s.Id == e.SupplierId && s.SupplierType == e.Type),
@@ -426,7 +426,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
     public async Task<Tour> CreateSharedFromOpenOffer(string agencyId, int requestId, TourConfiguration config, DateTime sharedAt, CancellationToken ct)
     {
         var request = await db.TourDesignRequests.AsNoTracking().SingleAsync(r => r.Id == requestId, ct);
-        config = await CollaborationConfiguration(request, MergeDesign(config with { Timelines = [], PricingTiers = [], AgencyPricing = [] }, config, agencyId, agencyId), ct);
+        config = await CollaborationConfiguration(request, WithTotalPricing(EnsureOwnership(config, agencyId), agencyId), ct);
         await Validate(config, false, ct, agencyId, requestId);
         var tour = new Tour { AgencyId = agencyId, Code = $"TC-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
             IsRequest = true, DesignRequestId = requestId, Version = 1,

@@ -19,6 +19,7 @@ public class TourRequestOffer : BaseEntity<int>
     public string? PlanJson { get; set; }
     public DateTime? SentAt { get; set; }
     public string Status { get; set; } = "active";
+    public int Revision { get; set; } = 1;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public virtual TourDesignRequest TourDesignRequest { get; set; } = null!;

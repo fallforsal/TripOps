@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowLeft, ArrowLeftRight, BedDouble, Building2, CalendarDays, Check, CheckCircle2, Clock, Loader2, MapPin, RefreshCw, Route, Sparkles, Star, Users,
+  ArrowLeft, ArrowLeftRight, BedDouble, Building2, CalendarDays, Check, CheckCircle2, Clock, Handshake, Loader2, MapPin, RefreshCw, Route, Sparkles, Star, Users,
   UtensilsCrossed, Wallet,
 } from "lucide-react";
 import type { CustomTourRequest, Service, Tour } from "@/app/types";
@@ -260,12 +260,23 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="truncate text-sm font-bold text-slate-900">{o.agencyName}</p>
+                          {(o.plan?.coHosts?.filter((h) => h.status === "accepted").length ?? 0) > 1 && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                              <Handshake className="h-3 w-3" />
+                              Liên minh {o.plan!.coHosts!.filter((h) => h.status === "accepted").length} công ty
+                            </span>
+                          )}
                           {slotLabel && (
                             <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold text-white ${slotLabel === "A" ? "bg-[#075985]" : "bg-teal-700"}`}>
                               So sánh {slotLabel}
                             </span>
                           )}
                         </div>
+                        {(o.plan?.coHosts?.filter((h) => h.role === "partner" && h.status === "accepted").length ?? 0) > 0 && (
+                          <p className="mt-0.5 text-xs text-teal-800">
+                            Đồng tổ chức: {o.plan!.coHosts!.filter((h) => h.role === "partner" && h.status === "accepted").map((h) => h.companyName).join(", ")}
+                          </p>
+                        )}
                         <p className="flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
                           {o.ratingAverage ? <span className="inline-flex items-center gap-0.5"><Star className="h-3 w-3 fill-amber-400 text-amber-400" />{o.ratingAverage.toFixed(1)} ({o.reviewCount})</span> : <span>Chưa có đánh giá</span>}
                           <span>{o.publishedTourCount} tour</span>

@@ -155,7 +155,7 @@ public sealed partial class TourService
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
     private static bool HasCoHostContent(TourConfiguration c,string partner)=>(c.Timelines??[]).Any(d=>(d.Activities??[]).Any(a=>a.AgencyId==partner)||(d.Meals??[]).Any(m=>m.AgencyId==partner)||(d.Accommodations??[]).Any(h=>h.AgencyId==partner))||(c.OwnedHighlights??[]).Any(x=>x.AgencyId==partner)||(c.OwnedInclusions??[]).Any(x=>x.AgencyId==partner)||(c.OwnedExclusions??[]).Any(x=>x.AgencyId==partner)||(c.OwnedCancellationPolicy??[]).Any(x=>x.AgencyId==partner)||(c.OwnedImages??[]).Any(x=>x.AgencyId==partner);
-    private static TourConfiguration WithoutCoHost(TourConfiguration c,string partner){
+    internal static TourConfiguration WithoutCoHost(TourConfiguration c,string partner){
         var hl=c.OwnedHighlights?.Where(x=>x.AgencyId!=partner).ToArray();
         var inc=c.OwnedInclusions?.Where(x=>x.AgencyId!=partner).ToArray();
         var exc=c.OwnedExclusions?.Where(x=>x.AgencyId!=partner).ToArray();

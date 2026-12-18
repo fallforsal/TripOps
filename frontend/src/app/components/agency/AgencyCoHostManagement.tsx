@@ -10,7 +10,6 @@ import {
   Calendar,
   Users,
   MapPin,
-  DollarSign,
   ShieldCheck,
   ChevronRight,
   Eye,

@@ -27,7 +27,7 @@ public sealed partial class TourService
         return lines.Length>0 ? string.Join("\n",lines) : null;
     }
 
-    private static TourConfiguration EnsureOwnership(TourConfiguration c,string lead) => c with {
+    internal static TourConfiguration EnsureOwnership(TourConfiguration c,string lead) => c with {
         Timelines=c.Timelines?.Select(d=>d with {
             Activities=d.Activities?.Select((a,i)=>a with {Id=a.Id??$"activity-{d.DayNumber}-{i}",AgencyId=a.AgencyId??d.AgencyId??lead}).ToArray(),
             Meals=d.Meals?.Select((a,i)=>a with {Id=a.Id??$"meal-{d.DayNumber}-{i}",AgencyId=a.AgencyId??d.AgencyId??lead}).ToArray(),
@@ -50,7 +50,7 @@ public sealed partial class TourService
         }
         return foreign.Concat(incoming.Where(x=>foreign.All(f=>id(f)!=id(x))).Select(x=>stamp(x,id(x)??Guid.NewGuid().ToString("N"),actor))).ToArray();
     }
-    private static TourConfiguration MergeDesign(TourConfiguration original,TourConfiguration input,string actor,string lead)
+    internal static TourConfiguration MergeDesign(TourConfiguration original,TourConfiguration input,string actor,string lead)
     {
         var current=EnsureOwnership(original,lead);
         Require((input.Timelines??[]).Select(d=>d.DayNumber).Distinct().Count()==(input.Timelines??[]).Length,"Trùng ngày lịch trình.");
@@ -140,7 +140,7 @@ public sealed partial class TourService
         return tables.Where(p=>p.AgencyId!=actor).Append(new(actor,own)).ToArray();
     }
 
-    private static TourConfiguration WithTotalPricing(TourConfiguration c,string lead)
+    internal static TourConfiguration WithTotalPricing(TourConfiguration c,string lead)
     {
         if(c.AgencyPricing==null)return c;
         var frames=PriceFrames(c,lead);

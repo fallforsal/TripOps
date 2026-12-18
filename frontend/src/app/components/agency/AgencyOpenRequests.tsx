@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, Building2, CalendarDays, CheckCircle2, ChevronDown, Clock, EyeOff, Loader2, MapPin, MessageCircle, Route, Send, Sparkles,
+  ArrowLeft, Building2, CalendarDays, CheckCircle2, ChevronDown, Clock, EyeOff, Handshake, Loader2, MapPin, MessageCircle, Route, Send, Sparkles,
   SquarePen, Users, XCircle,
 } from "lucide-react";
 import type { Service, Tour, TourCompany } from "@/app/types";
@@ -11,6 +11,7 @@ import {
 import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
 import { TourDetailPage } from "@/app/components/user/TourDetailPage";
 import { TourFormPage } from "@/app/components/agency/AgencyTourManagement";
+import { DesignCollaborationPanel } from "@/app/components/agency/DesignCollaborationPanel";
 import { toast } from "@/app/lib/notifications";
 import { confirmAction } from "@/app/lib/notificationDialogs";
 import { formatVnd } from "@/app/lib/tourReview";
@@ -18,7 +19,7 @@ import { ListPager } from "@/app/components/common/ListPager";
 import { pageSlice, clampPage } from "@/app/lib/pagination";
 import { toConfiguration } from "@/app/services/wf02Tours";
 import {
-  acceptOpenRequest, agencyOpenPlan, agencyOpenRequest, agencyOpenRequests, planToTour, saveOpenPlan, sendOpenPlan, skipOpenRequest,
+  acceptOpenRequest, agencyOpenPlan, agencyOpenRequest, agencyOpenRequests, openRequestToCustomRequest, planToTour, saveOpenPlan, sendOpenPlan, skipOpenRequest,
   timeLeft, unseenOpenCount, type OpenRequest, type OpenRequestState,
 } from "@/app/services/openRequests";
 
@@ -58,7 +59,8 @@ export function useOpenRequestBadge(enabled = true) {
 
 type View =
   | { kind: "preview"; request: OpenRequest; tour: Tour }
-  | { kind: "edit"; request: OpenRequest; tour: Tour; versions: number[] };
+  | { kind: "edit"; request: OpenRequest; tour: Tour; versions: number[] }
+  | { kind: "collaborate"; request: OpenRequest };
 
 // Nút viền: di chuột vào thì nổi lên (bóng đậm, nhích lên 1px).
 const LIFT = "transition-all duration-150 hover:-translate-y-px hover:shadow-md active:translate-y-0 active:shadow-sm disabled:hover:translate-y-0 disabled:hover:shadow-none";
@@ -142,8 +144,10 @@ export function AgencyOpenRequests({ company, services, onDetailChange, onChosen
     const plan = await agencyOpenPlan(r.id, targetVersion);
     if (!plan) throw new Error("Yêu cầu này chưa có lộ trình.");
     const versions = r.myVersions?.length ? r.myVersions.map((v) => v.version) : [targetVersion];
-    setView({ kind: "edit", request: r, tour: { ...planToTour(plan, company.id, company.name, targetVersion), companyLogo: company.logo }, versions });
+    const tour = { ...planToTour(plan, company.id, company.name, targetVersion), companyLogo: company.logo, revision: r.revision ?? 1 };
+    setView({ kind: "edit", request: r, tour, versions });
   });
+  const collaborate = (r: OpenRequest) => setView({ kind: "collaborate", request: r });
   const accept = (r: OpenRequest, thenEdit = false) => run(`accept-${r.id}`, async () => {
     const next = await acceptOpenRequest(r.id);
     replace(next);
@@ -170,9 +174,25 @@ export function AgencyOpenRequests({ company, services, onDetailChange, onChosen
     toast.success(r.state === "sent" ? `Đã gửi lại lộ trình v${targetVersion} cho khách.` : `Đã gửi lộ trình v${targetVersion} và giá cho khách.`);
   });
 
+  if (view?.kind === "collaborate") {
+    const r = rows.find((x) => x.id === view.request.id) ?? view.request;
+    return (
+      <DesignCollaborationPanel
+        request={openRequestToCustomRequest(r, company)}
+        company={company}
+        onClose={() => { setView(null); void load(true); }}
+        onChanged={async () => { await load(true); }}
+      />
+    );
+  }
+
   if (view?.kind === "edit") {
-    const r = view.request;
+    const r = rows.find((x) => x.id === view.request.id) ?? view.request;
     const currentVersion = view.tour.version ?? 1;
+    const hasCoHosts = Boolean(
+      view.tour.coHosts?.some((h) => h.role === "partner" && (h.status === "accepted" || h.status === "pending")) ||
+      (view.tour.agencyPricing?.length ?? 0) > 1,
+    );
     return (
       <TourFormPage
         key={`open-${r.id}-${currentVersion}`}
@@ -180,15 +200,18 @@ export function AgencyOpenRequests({ company, services, onDetailChange, onChosen
         tour={view.tour}
         isCustomTour
         allowNewVersion
+        ownershipCollaboration={hasCoHosts}
+        onManageCoHosts={() => setView({ kind: "collaborate", request: r })}
         designVersions={view.versions}
         onDesignVersionChange={async (version) => {
           const nextPlan = await agencyOpenPlan(r.id, version);
           if (!nextPlan) throw new Error("Không tìm thấy phiên bản lộ trình.");
+          const freshReq = await agencyOpenRequest(r.id).catch(() => r);
           setSelectedVersions((prev) => ({ ...prev, [r.id]: version }));
           setView({
             kind: "edit",
-            request: r,
-            tour: { ...planToTour(nextPlan, company.id, company.name, version), companyLogo: company.logo },
+            request: freshReq,
+            tour: { ...planToTour(nextPlan, company.id, company.name, version), companyLogo: company.logo, revision: freshReq.revision ?? 1 },
             versions: view.versions,
           });
         }}
@@ -200,6 +223,7 @@ export function AgencyOpenRequests({ company, services, onDetailChange, onChosen
           const next = await saveOpenPlan(r.id, toConfiguration({ ...view.tour, ...data }), data.pendingTourImages, {
             version: targetVersion,
             createNewVersion: isCreatingNew,
+            revision: view.tour.revision,
           });
           replace(next);
           if (next.myCurrentVersion) {
@@ -226,7 +250,7 @@ export function AgencyOpenRequests({ company, services, onDetailChange, onChosen
       <div className="space-y-3">
         <OpenRequestBar request={r} busy={busy} now={now}
           onBack={() => setView(null)}
-          onAccept={() => accept(r, true)} onSkip={() => skip(r)} onEdit={() => edit(r, pickedVersion)} onSend={(v) => send(r, v)} onEditChosen={onEditChosen} />
+          onAccept={() => accept(r, true)} onSkip={() => skip(r)} onEdit={() => edit(r, pickedVersion)} onCollaborate={() => collaborate(r)} onSend={(v) => send(r, v)} onEditChosen={onEditChosen} />
         <TourDetailPage tour={view.tour} services={services} currentUser={company} previewOnly onBack={() => setView(null)} />
       </div>
     );
@@ -265,7 +289,7 @@ export function AgencyOpenRequests({ company, services, onDetailChange, onChosen
             const selectedVersion = resolveVersion(r);
             return (
               <OpenRequestCard key={r.id} request={r} now={now} busy={busy}
-                onView={() => openPlan(r)} onAccept={() => accept(r)} onSkip={() => skip(r)} onEdit={() => edit(r, selectedVersion)} onSend={(v) => send(r, v)} onEditChosen={onEditChosen} />
+                onView={() => openPlan(r)} onAccept={() => accept(r)} onSkip={() => skip(r)} onEdit={() => edit(r, selectedVersion)} onCollaborate={() => collaborate(r)} onSend={(v) => send(r, v)} onEditChosen={onEditChosen} />
             );
           })}
         </div>
@@ -353,14 +377,16 @@ function SendVersionButton({ request: r, busy, size = "sm", onSend }: {
   );
 }
 
-function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEdit, onSend, onEditChosen }: {
+function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEdit, onCollaborate, onSend, onEditChosen }: {
   request: OpenRequest; now: number; busy: string | null;
-  onView: () => void; onAccept: () => void; onSkip: () => void; onEdit: () => void; onSend: (version: number) => void;
+  onView: () => void; onAccept: () => void; onSkip: () => void; onEdit: () => void; onCollaborate: () => void; onSend: (version: number) => void;
   onEditChosen?: (requestId: number) => void;
 }) {
   const total = r.budgetPerPerson ? r.budgetPerPerson * r.numberOfPeople : null;
   const state = STATE[r.state];
   const spin = (key: string) => busy === `${key}-${r.id}`;
+  const acceptedPartners = r.coHosts?.filter((h) => h.role === "partner" && h.status === "accepted").length ?? 0;
+  const pendingPartners = r.coHosts?.filter((h) => h.role === "partner" && h.status === "pending").length ?? 0;
   return (
     <article className={`flex flex-col gap-3 rounded-2xl border bg-white p-4 shadow-2xs ${r.state === "new" ? "border-amber-200" : "border-slate-200"}`}>
       <div className="min-w-0">
@@ -369,6 +395,16 @@ function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEd
           {isOpen(r.state) && (
             <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
               <Clock className="h-3 w-3" />{timeLeft(r.expiresAt, now)}
+            </span>
+          )}
+          {(r.hasCollaborations || acceptedPartners > 0 || pendingPartners > 0) && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+              <Handshake className="h-3 w-3" />
+              {acceptedPartners > 0
+                ? `Liên minh (${acceptedPartners + 1})`
+                : pendingPartners > 0
+                  ? `Chờ ${pendingPartners} đối tác`
+                  : "Có liên minh"}
             </span>
           )}
           <span className="text-[11px] text-slate-400">#{r.id}</span>
@@ -417,6 +453,10 @@ function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEd
           {mine(r.state) && (
             <>
               <ChatWithButton userId={r.customerId} context={chatContext(r)}>Chat</ChatWithButton>
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={onCollaborate} className="border-teal-200 text-teal-800 hover:bg-teal-50">
+                <Handshake className="h-4 w-4 text-teal-700" />
+                {acceptedPartners > 0 ? `Liên minh (${acceptedPartners + 1})` : "Mời đối tác"}
+              </Button>
               <Button size="sm" variant="outline" disabled={busy !== null} onClick={onEdit}>
                 {spin("edit") ? <Loader2 className="h-4 w-4 animate-spin" /> : <SquarePen className="h-4 w-4" />} Chỉnh lộ trình & giá
               </Button>
@@ -441,9 +481,9 @@ function OpenRequestCard({ request: r, now, busy, onView, onAccept, onSkip, onEd
 }
 
 /** Thanh trên cùng khi xem lộ trình: trạng thái, hạn, và các nút Nhận / Bỏ qua hoặc Chỉnh / Gửi. */
-function OpenRequestBar({ request: r, busy, now, onBack, onAccept, onSkip, onEdit, onSend, onEditChosen }: {
+function OpenRequestBar({ request: r, busy, now, onBack, onAccept, onSkip, onEdit, onCollaborate, onSend, onEditChosen }: {
   request: OpenRequest; busy: string | null; now: number;
-  onBack: () => void; onAccept: () => void; onSkip: () => void; onEdit: () => void; onSend: (version: number) => void;
+  onBack: () => void; onAccept: () => void; onSkip: () => void; onEdit: () => void; onCollaborate: () => void; onSend: (version: number) => void;
   onEditChosen?: (requestId: number) => void;
 }) {
   const state = STATE[r.state];
@@ -477,6 +517,9 @@ function OpenRequestBar({ request: r, busy, now, onBack, onAccept, onSkip, onEdi
         {mine(r.state) && (
           <>
             <ChatWithButton userId={r.customerId} context={chatContext(r)}><MessageCircle className="h-4 w-4" /> Chat với khách</ChatWithButton>
+            <Button variant="outline" disabled={busy !== null} onClick={onCollaborate} className="border-teal-200 text-teal-800 hover:bg-teal-50">
+              <Handshake className="h-4 w-4 text-teal-700" /> Mời đối tác
+            </Button>
             <Button variant="outline" disabled={busy !== null} onClick={onEdit}><SquarePen className="h-4 w-4" /> Chỉnh lộ trình & giá</Button>
             <SendVersionButton request={r} busy={busy} size="default" onSend={onSend} />
           </>

@@ -6,7 +6,6 @@ import {
   MapPin,
   Clock,
   Users,
-  DollarSign,
   Star,
   Calendar,
   CreditCard,

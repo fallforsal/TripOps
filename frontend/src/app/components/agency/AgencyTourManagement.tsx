@@ -67,7 +67,7 @@ import {
   Clock,
   Users,
   Star,
-  DollarSign,
+  Banknote,
   Building2,
   Calendar,
   Sparkles,
@@ -1392,23 +1392,6 @@ export function TourFormPage(props: TourFormPageProps) {
       ? `Tour thiết kế riêng theo yêu cầu của ${customCustomer}.\nYêu cầu đặc biệt: ${customSpecialRequests}`
       : ""),
   );
-  const defaultTextOwnerId = customRequest?.targetCompanyId || tour?.companyId || company.id;
-  const [highlightItems, setHighlightItems] = useState<OwnedTextItem[]>(() =>
-    initOwnedText(
-      tour?.ownedHighlights,
-      tour?.highlights,
-      [
-        "Tham quan danh lam thắng cảnh đặc sắc nhất điểm đến",
-        "Thưởng thức các bữa ăn đặc sản địa phương phong phú",
-        "Nghỉ dưỡng tại hệ thống khách sạn/resort tiêu chuẩn cao",
-      ],
-      "hl",
-      defaultTextOwnerId,
-    ),
-  );
-  const highlights = highlightItems.map((h) => h.text);
-  const [newHighlight, setNewHighlight] = useState("");
-
   // Co-Hosting Alliance & Segment Quotation States (Hỗ trợ liên minh đa công ty)
   const [coHostsList, setCoHostsList] = useState<TourCoHost[]>(() =>
     structuredClone(normalizeDesignHosts(tour?.coHosts?.length ? tour.coHosts : customRequest?.coHosts,
@@ -1423,6 +1406,25 @@ export function TourFormPage(props: TourFormPageProps) {
   const isLeadCompany =
     !isCoHostedTour || !leadHost || leadHost.companyId === company.id;
   const isGeneralLocked = isCoHostedTour && !isLeadCompany;
+
+  const defaultTextOwnerId = customRequest?.targetCompanyId || tour?.companyId || company.id;
+  const [highlightItems, setHighlightItems] = useState<OwnedTextItem[]>(() =>
+    initOwnedText(
+      tour?.ownedHighlights,
+      tour?.highlights,
+      isLeadCompany
+        ? [
+            "Tham quan danh lam thắng cảnh đặc sắc nhất điểm đến",
+            "Thưởng thức các bữa ăn đặc sản địa phương phong phú",
+            "Nghỉ dưỡng tại hệ thống khách sạn/resort tiêu chuẩn cao",
+          ]
+        : [],
+      "hl",
+      defaultTextOwnerId,
+    ),
+  );
+  const highlights = highlightItems.map((h) => h.text);
+  const [newHighlight, setNewHighlight] = useState("");
   const renderOwnerLogo = (ownerId?: string, ownerName?: string) => {
     const matchedHost = ownerId
       ? coHostsList.find((c) => c.companyId === ownerId)
@@ -2976,15 +2978,17 @@ export function TourFormPage(props: TourFormPageProps) {
     initOwnedText(
       tour?.ownedInclusions,
       tour?.inclusions,
-      [
-        "Xe du lịch máy lạnh đưa đón và tham quan theo chương trình.",
-        "Khách sạn theo tiêu chuẩn trong chương trình (2 khách/phòng; khách lẻ có thể ghép 3 khách/phòng).",
-        "Các bữa ăn theo chương trình.",
-        "Vé tham quan một lần tại các điểm có trong lịch trình.",
-        "Hướng dẫn viên tiếng Việt đi theo đoàn suốt tuyến.",
-        "Bảo hiểm du lịch theo quy định.",
-        "Nước suối 0,5 lít/khách/ngày.",
-      ],
+      isLeadCompany
+        ? [
+            "Xe du lịch máy lạnh đưa đón và tham quan theo chương trình.",
+            "Khách sạn theo tiêu chuẩn trong chương trình (2 khách/phòng; khách lẻ có thể ghép 3 khách/phòng).",
+            "Các bữa ăn theo chương trình.",
+            "Vé tham quan một lần tại các điểm có trong lịch trình.",
+            "Hướng dẫn viên tiếng Việt đi theo đoàn suốt tuyến.",
+            "Bảo hiểm du lịch theo quy định.",
+            "Nước suối 0,5 lít/khách/ngày.",
+          ]
+        : [],
       "inc",
       defaultTextOwnerId,
     ),
@@ -2994,13 +2998,15 @@ export function TourFormPage(props: TourFormPageProps) {
     initOwnedText(
       tour?.ownedExclusions,
       tour?.exclusions,
-      [
-        "Chi phí cá nhân ngoài chương trình: giặt ủi, điện thoại, mua sắm, minibar…",
-        "Đồ uống trong các bữa ăn.",
-        "Phụ thu phòng đơn (nếu quý khách muốn ở riêng).",
-        "Các dịch vụ, điểm tham quan tự chọn không có trong lịch trình.",
-        "Thuế VAT (nếu quý khách cần xuất hóa đơn).",
-      ],
+      isLeadCompany
+        ? [
+            "Chi phí cá nhân ngoài chương trình: giặt ủi, điện thoại, mua sắm, minibar…",
+            "Đồ uống trong các bữa ăn.",
+            "Phụ thu phòng đơn (nếu quý khách muốn ở riêng).",
+            "Các dịch vụ, điểm tham quan tự chọn không có trong lịch trình.",
+            "Thuế VAT (nếu quý khách cần xuất hóa đơn).",
+          ]
+        : [],
       "exc",
       defaultTextOwnerId,
     ),
@@ -3010,15 +3016,17 @@ export function TourFormPage(props: TourFormPageProps) {
     initOwnedText(
       tour?.ownedRegulations,
       tour?.regulations,
-      [
-        "Quý khách vui lòng có mặt tại điểm hẹn trước giờ khởi hành 15–30 phút.",
-        "Mang theo CCCD hoặc hộ chiếu bản gốc còn hiệu lực; trẻ em dưới 14 tuổi mang giấy khai sinh (bản chính hoặc bản sao chứng thực).",
-        "Trẻ em phải đi cùng cha mẹ hoặc người giám hộ.",
-        "Người cao tuổi, phụ nữ mang thai hoặc quý khách có bệnh lý vui lòng báo trước khi đặt tour.",
-        "Thứ tự điểm tham quan có thể thay đổi do thời tiết, giao thông nhưng vẫn đảm bảo đủ các điểm trong chương trình.",
-        "Dịch vụ không sử dụng trong chương trình không được hoàn lại.",
-        "Thanh toán, đổi/hủy tour và hoàn tiền thực hiện theo điều khoản đặt tour và chính sách hiển thị khi đặt tour.",
-      ],
+      isLeadCompany
+        ? [
+            "Quý khách vui lòng có mặt tại điểm hẹn trước giờ khởi hành 15–30 phút.",
+            "Mang theo CCCD hoặc hộ chiếu bản gốc còn hiệu lực; trẻ em dưới 14 tuổi mang giấy khai sinh (bản chính hoặc bản sao chứng thực).",
+            "Trẻ em phải đi cùng cha mẹ hoặc người giám hộ.",
+            "Người cao tuổi, phụ nữ mang thai hoặc quý khách có bệnh lý vui lòng báo trước khi đặt tour.",
+            "Thứ tự điểm tham quan có thể thay đổi do thời tiết, giao thông nhưng vẫn đảm bảo đủ các điểm trong chương trình.",
+            "Dịch vụ không sử dụng trong chương trình không được hoàn lại.",
+            "Thanh toán, đổi/hủy tour và hoàn tiền thực hiện theo điều khoản đặt tour và chính sách hiển thị khi đặt tour.",
+          ]
+        : [],
       "pol",
       defaultTextOwnerId,
     ),
@@ -3504,7 +3512,7 @@ export function TourFormPage(props: TourFormPageProps) {
         .map((url, i) => ({
           url,
           id: imageOwners[url]?.id ?? `img-${i}`,
-          agencyId: imageOwners[url]?.agencyId ?? defaultTextOwnerId,
+          agencyId: imageOwners[url]?.agencyId ?? company.id,
         })),
       operationPeriod,
       minGuests,
@@ -3707,6 +3715,17 @@ export function TourFormPage(props: TourFormPageProps) {
               >
                 <Eye className="w-4 h-4" />
                 Xem yêu cầu khách hàng
+              </Button>
+            )}
+            {isCustom && isLeadCompany && props.onManageCoHosts && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={props.onManageCoHosts}
+                className="border-teal-200 text-teal-800 hover:bg-teal-50 gap-1.5"
+              >
+                <Handshake className="w-4 h-4 text-teal-700" />
+                Mời đối tác
               </Button>
             )}
             <Button
@@ -7657,7 +7676,7 @@ export function TourFormPage(props: TourFormPageProps) {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-2">
                   <div>
                     <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                      <DollarSign className="w-4 h-4 text-emerald-600" />
+                      <Banknote className="w-4 h-4 text-emerald-600" />
                       {ownershipCollaboration ? "Bảng giá riêng của Agency theo độ tuổi" : "Bảng giá vé theo phân loại độ tuổi"}
                     </h3>
                     <p className="text-xs text-gray-500 mt-0.5">

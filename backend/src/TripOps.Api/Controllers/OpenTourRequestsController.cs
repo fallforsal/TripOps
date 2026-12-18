@@ -106,4 +106,57 @@ public sealed class AgencyOpenRequestsController(OpenTourRequestService open, Cl
     [EndpointSummary("Send the Agency's itinerary and price per guest to the customer")]
     [ProducesResponseType<OpenRequestDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Send(int id, CancellationToken ct, [FromQuery] int? version = null) => Ok(await open.Send(Actor, id, ct, version));
+
+    [HttpGet("invitations")]
+    [EndpointSummary("List open-request co-hosting invitations received by this Agency as a partner")]
+    [ProducesResponseType<IReadOnlyList<OpenPartnerInvitationDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Invitations(CancellationToken ct) => Ok(await open.PartnerInvitations(Actor, ct));
+
+    [HttpGet("{id:int}/co-hosts")]
+    [EndpointSummary("List the lead Agency and invited co-host partners for an open-request offer version")]
+    public async Task<ActionResult<DesignCoHostDto[]>> CoHosts(int id, CancellationToken ct, [FromQuery] int? offerId = null, [FromQuery] int? version = null) =>
+        Ok(await open.GetOfferCoHosts(Actor, id, offerId, version, ct));
+
+    [HttpPost("{id:int}/co-hosts")]
+    [EndpointSummary("Lead Agency invites an approved partner onto a version of its open-request offer")]
+    public async Task<ActionResult<DesignCoHostDto[]>> InviteCoHost(int id, InviteDesignCoHost input, CancellationToken ct) =>
+        Ok(await open.InviteOfferCoHost(Actor, id, input, ct));
+
+    [HttpPost("{id:int}/co-hosts/decision")]
+    [EndpointSummary("Invited partner accepts or rejects an open-request co-hosting invitation")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DecideCoHost(int id, DesignCoHostDecision input, CancellationToken ct, [FromQuery] int? offerId = null)
+    {
+        await open.DecideOfferCoHost(Actor, id, offerId, input, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("{id:int}/co-hosts/{partner}")]
+    [EndpointSummary("Lead Agency removes a co-host partner from a version of its open-request offer")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RemoveCoHost(int id, string partner, CancellationToken ct, [FromQuery] int? version = null, [FromQuery] string? reason = null)
+    {
+        await open.RemoveOfferCoHost(Actor, id, partner, version, reason, ct);
+        return NoContent();
+    }
+
+    [HttpGet("{id:int}/working-offer")]
+    [EndpointSummary("Lead or accepted co-host reads the working tour configuration for an open-request offer version")]
+    public async Task<ActionResult<TourDto>> WorkingOffer(int id, CancellationToken ct, [FromQuery] int? offerId = null, [FromQuery] int? version = null) =>
+        Ok(await open.WorkingOffer(Actor, id, offerId, version, ct));
+
+    [HttpPut("{id:int}/segment")]
+    [EndpointSummary("Accepted co-host saves its own segment content and age-price table on an open-request offer")]
+    public async Task<ActionResult<TourDto>> SaveSegment(int id, DesignSegmentInput input, CancellationToken ct, [FromQuery] int? offerId = null) =>
+        Ok(await open.SaveOfferSegment(Actor, id, offerId, input, ct));
+
+    [HttpPut("{id:int}/segment/with-images"), RequestSizeLimit(TourSaveForm.MaxBytes), RequestFormLimits(MultipartBodyLengthLimit = TourSaveForm.MaxBytes)]
+    [EndpointSummary("Accepted co-host saves its own segment content with uploaded images on an open-request offer")]
+    public async Task<ActionResult<TourDto>> SaveSegmentWithImages(int id, [FromForm] TourSaveForm form, CancellationToken ct, [FromQuery] int? offerId = null)
+    {
+        var input = form.Read<DesignSegmentInput>();
+        var uploaded = await form.UploadImages(input.OwnedImages?.Select(x => x.Url), storage, Actor, ct);
+        var updated = input with { OwnedImages = input.OwnedImages?.Select(x => x with { Url = uploaded.GetValueOrDefault(x.Url, x.Url) }).ToArray() };
+        return Ok(await open.SaveOfferSegment(Actor, id, offerId, updated, ct));
+    }
 }

@@ -23,7 +23,6 @@ import {
   FileText,
   Sparkles,
   QrCode,
-  DollarSign,
   ArrowRight,
   Info,
 } from "lucide-react";

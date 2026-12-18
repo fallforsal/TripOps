@@ -12,7 +12,6 @@ import {
   Trash,
   MapPin,
   Calendar,
-  DollarSign,
   FileText,
   Star,
   Clock,

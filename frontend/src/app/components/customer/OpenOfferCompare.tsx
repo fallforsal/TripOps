@@ -11,6 +11,7 @@ import {
   Eye,
   FileText,
   Filter,
+  Handshake,
   Loader2,
   MapPin,
   Sparkles,
@@ -238,7 +239,20 @@ export function OpenOfferCompare({
               </span>
             )}
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-base font-bold text-slate-900">{offer.agencyName}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate text-base font-bold text-slate-900">{offer.agencyName}</h2>
+                {(plan.coHosts?.filter((h) => h.status === "accepted").length ?? 0) > 1 && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                    <Handshake className="h-3 w-3" />
+                    Liên minh {plan.coHosts!.filter((h) => h.status === "accepted").length} công ty
+                  </span>
+                )}
+              </div>
+              {(plan.coHosts?.filter((h) => h.role === "partner" && h.status === "accepted").length ?? 0) > 0 && (
+                <p className="mt-0.5 text-xs text-teal-800">
+                  Đồng tổ chức: {plan.coHosts!.filter((h) => h.role === "partner" && h.status === "accepted").map((h) => h.companyName).join(", ")}
+                </p>
+              )}
               <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500">
                 {offer.ratingAverage ? (
                   <span className="inline-flex items-center gap-0.5 font-medium text-slate-700">

@@ -110,7 +110,9 @@ export function AgencyDesignWorkspace({ mode, ...props }: Props) {
   }
 
   const closedStatuses = new Set(["rejected", "revoked", "removed"]);
-  const closedRequest = (r: (typeof partners)[number]) => ["cancelled", "rejected", "closed"].includes(r.status);
+  const closedRequest = (r: (typeof partners)[number]) =>
+    ["cancelled", "rejected", "closed"].includes(r.status) ||
+    (Boolean(r.openOfferMeta) && !["active", "selected"].includes(r.openOfferMeta!.offerStatus));
   const myInvites = (r: (typeof partners)[number]) =>
     r.collaborationInvitations?.filter(i => i.companyId === props.company.id && i.status !== "uninvited") || [];
 
