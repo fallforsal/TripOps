@@ -31,8 +31,13 @@ public sealed partial class TourFlowTests
             new("Người lớn", 12, 120, 1500000m, 0),
             new("Trẻ em", 2, 11, 1000000m, 1),
         };
+        // Đảm bảo nếu plan_json từng lưu code = "0" vẫn không trùng tour_code khi tạo Tour.
+        var existingWithZeroCode = await Read<DesignRequestDto>(await SendOpen(customer), HttpStatusCode.Created);
+        await lead.PostAsync($"{AgencyOpen}/{existingWithZeroCode.Id}/accept", null);
+        await lead.PutAsJsonAsync($"{AgencyOpen}/{existingWithZeroCode.Id}/plan",
+            new OpenPlanInput(Complete() with { Code = "0", PricingTiers = frames, BasePrice = 1500000m }));
         await Read<OpenRequestDto>(await lead.PutAsJsonAsync($"{AgencyOpen}/{req.Id}/plan",
-            new OpenPlanInput(Complete() with { Name = "Liên minh Đà Lạt", PricingTiers = frames, BasePrice = 1500000m }, Version: 1, CreateNewVersion: false)));
+            new OpenPlanInput(Complete() with { Code = "0", Name = "Liên minh Đà Lạt", PricingTiers = frames, BasePrice = 1500000m }, Version: 1, CreateNewVersion: false)));
 
         var invited = await Read<DesignCoHostDto[]>(await lead.PostAsJsonAsync($"{AgencyOpen}/{req.Id}/co-hosts",
             new InviteDesignCoHost("other", Segment: "Chặng lưu trú & ẩm thực", Budget: 1200000m, Notes: "Mời phối hợp chặng 2", Version: 1)));

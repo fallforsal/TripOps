@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowLeft, ArrowLeftRight, BedDouble, Building2, CalendarDays, Check, CheckCircle2, Clock, Handshake, Loader2, MapPin, RefreshCw, Route, Sparkles, Star, Users,
-  UtensilsCrossed, Wallet,
+  ArrowLeft, ArrowLeftRight, Building2, CalendarDays, Check, CheckCircle2, Clock, Handshake, Loader2, MapPin, RefreshCw, Route, Sparkles, Star, Users,
+  Wallet,
 } from "lucide-react";
 import type { CustomTourRequest, Service, Tour } from "@/app/types";
 import { TourDetailPage } from "@/app/components/user/TourDetailPage";
@@ -16,7 +16,6 @@ import { formatVnd } from "@/app/lib/tourReview";
 import { chooseOpenOffer, openRequestOffers, planToTour, timeLeft, type OpenOffer, type OpenRequestOffers } from "@/app/services/openRequests";
 
 const date = (value: string) => new Date(value).toLocaleDateString("vi-VN");
-const MEAL: Record<string, string> = { breakfast: "Sáng", lunch: "Trưa", dinner: "Tối" };
 
 /**
  * Khách xem yêu cầu mở: lộ trình AI của mình, các công ty đã nhận yêu cầu; công ty đã gửi thì có lộ trình riêng
@@ -353,15 +352,6 @@ export function CustomerOpenRequest({ request, services, onBack, onChanged, onCa
               {data?.referencePricePerGuest ? <p className="flex justify-between"><span className="text-slate-600">Giá tổng dự kiến</span><b className="text-[#075985]">{formatVnd(data.referencePricePerGuest)}/khách</b></p> : null}
               {Number(request.budgetPerPerson) > 0 && <p className="flex justify-between"><span className="text-slate-600"><Wallet className="mr-1 inline h-3 w-3" />Ngân sách của bạn</span><b>{formatVnd(Number(request.budgetPerPerson))}/khách</b></p>}
             </div>
-            <ol className="space-y-2">
-              {days.map((d) => (
-                <li key={d.dayNumber} className="text-xs text-slate-600">
-                  <b className="text-slate-800">Ngày {d.dayNumber}: {d.title}</b>
-                  {(d.accommodations ?? []).filter((a) => a.isDefault !== false).map((a, i) => <span key={`h${i}`} className="mt-0.5 flex items-center gap-1"><BedDouble className="h-3 w-3" />{a.hotelName}</span>)}
-                  {(d.meals ?? []).filter((m) => m.isDefault !== false).map((m, i) => <span key={`m${i}`} className="mt-0.5 flex items-center gap-1"><UtensilsCrossed className="h-3 w-3" />{MEAL[m.mealType] ?? m.mealType}: {m.restaurantName}</span>)}
-                </li>
-              ))}
-            </ol>
             <Button variant="outline" size="sm" disabled={busy !== null} className="w-full border-rose-200 text-rose-700 hover:bg-rose-50"
               onClick={async () => {
                 if (!(await confirmAction("Hủy yêu cầu mở này? Các công ty đang báo giá sẽ được thông báo."))) return;

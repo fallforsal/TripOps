@@ -426,7 +426,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
     public async Task<Tour> CreateSharedFromOpenOffer(string agencyId, int requestId, TourConfiguration config, DateTime sharedAt, CancellationToken ct)
     {
         var request = await db.TourDesignRequests.AsNoTracking().SingleAsync(r => r.Id == requestId, ct);
-        config = await CollaborationConfiguration(request, WithTotalPricing(EnsureOwnership(config, agencyId), agencyId), ct);
+        config = await CollaborationConfiguration(request, WithTotalPricing(EnsureOwnership(config with { Code = null }, agencyId), agencyId), ct);
         await Validate(config, false, ct, agencyId, requestId);
         var tour = new Tour { AgencyId = agencyId, Code = $"TC-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
             IsRequest = true, DesignRequestId = requestId, Version = 1,

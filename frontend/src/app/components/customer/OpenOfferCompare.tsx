@@ -20,6 +20,7 @@ import {
   Users,
   UtensilsCrossed,
   Wallet,
+  X,
 } from "lucide-react";
 import type { CustomTourRequest } from "@/app/types";
 import type { TourConfiguration } from "@/app/services/wf02Tours";
@@ -529,14 +530,25 @@ export function OpenOfferCompare({
     );
   };
 
-  const renderLines = (items: string[], emptyLabel = "Không ghi chú") =>
+  const renderLines = (
+    items: string[],
+    emptyLabel = "Không ghi chú",
+    variant: "include" | "exclude" = "include",
+  ) =>
     items.length === 0 ? (
       <span className="text-slate-400">{emptyLabel}</span>
     ) : (
       <ul className="space-y-1">
         {items.map((line, i) => (
-          <li key={i} className="flex items-start gap-1.5">
-            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#075985]" />
+          <li
+            key={i}
+            className={`flex items-start gap-1.5 ${variant === "exclude" ? "text-red-600" : ""}`}
+          >
+            {variant === "exclude" ? (
+              <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
+            ) : (
+              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#075985]" />
+            )}
             <span>{line}</span>
           </li>
         ))}
@@ -708,8 +720,8 @@ export function OpenOfferCompare({
           {(exclusionsA.length > 0 || exclusionsB.length > 0) &&
             renderCompareRow(
               "Không bao gồm",
-              renderLines(exclusionsA),
-              renderLines(exclusionsB),
+              renderLines(exclusionsA, "Không ghi chú", "exclude"),
+              renderLines(exclusionsB, "Không ghi chú", "exclude"),
               exclusionsA.map(normalizeText).join("|") !== exclusionsB.map(normalizeText).join("|"),
             )}
 
@@ -757,11 +769,7 @@ export function OpenOfferCompare({
                     <span className="rounded-lg bg-[#075985] px-2.5 py-0.5 text-xs font-bold text-white">
                       Ngày {row.dayNumber}
                     </span>
-                    {row.different ? (
-                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                        Có khác biệt
-                      </span>
-                    ) : (
+                    {!row.different && (
                       <span className="rounded-full bg-slate-200/70 px-2.5 py-0.5 text-xs font-medium text-slate-600">
                         Giống nhau
                       </span>

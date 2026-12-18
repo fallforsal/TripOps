@@ -323,5 +323,5 @@ export const planToTour = (configuration: TourConfiguration, agencyId: string, a
   const now = new Date().toISOString();
   const tour = fromApiTour({ id: 0, agencyId, code: null, status: "draft", visibility: "hidden", isRequest: true, isAiGenerated: true,
     version, configuration: { ...configuration, code: null }, createdAt: now, updatedAt: now });
-  return agencyName ? { ...tour, companyName: agencyName } : tour;
+  return { ...tour, tourCode: "", ...(agencyName ? { companyName: agencyName } : {}) };
 };
