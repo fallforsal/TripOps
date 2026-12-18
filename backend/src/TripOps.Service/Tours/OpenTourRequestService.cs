@@ -148,7 +148,7 @@ public sealed partial class OpenTourRequestService(TripOpsDbContext db, AccountS
             DepartureProvinceCode = departure?.Code,
             StartDate = input.DepartureDate.Date, EndDate = input.DepartureDate.Date.AddDays(plan.DurationDays - 1),
             NumberOfGuests = input.NumberOfPeople, BudgetPerPerson = input.BudgetPerPerson,
-            HotelRatingRequirement = $"{stars} sao", SpecialRequirements = OpenNote(input.AdditionalInfo, priced),
+            HotelRatingRequirement = $"{stars} sao", SpecialRequirements = OpenNote(input.AdditionalInfo),
             BusinessName = string.IsNullOrWhiteSpace(input.BusinessName) ? null : input.BusinessName.Trim(),
             // Phương án AI lưu như "tour mẫu" của yêu cầu: Agency được chọn mở ra thiết kế tiếp từ đây.
             SourceSnapshotJson = JsonSerializer.Serialize(plan, Json),
@@ -165,15 +165,14 @@ public sealed partial class OpenTourRequestService(TripOpsDbContext db, AccountS
         return DesignRequestService.MapPublic(request, null, null);
     }
 
-    /// <summary>Ghi chú cho Agency: mong muốn của khách + tiêu chuẩn và giá tham khảo hệ thống đã tính.</summary>
-    private static string OpenNote(string? note, CustomerPlanDto p)
+    /// <summary>
+    /// Ghi chú của yêu cầu chỉ là những gì khách tự viết ở ô "Yêu cầu thêm". Tiêu chuẩn (hạng sao) và giá tham khảo
+    /// đã có ở trường riêng và trong phương án AI nên không ghi lại vào đây.
+    /// </summary>
+    private static string? OpenNote(string? note)
     {
-        var b = p.Breakdown;
-        var lines = new List<string>();
-        if (!string.IsNullOrWhiteSpace(note)) lines.Add(note.Trim());
-        lines.Add($"Tiêu chuẩn: khách sạn {p.HotelStars} sao, {CustomerPlanRates.GuestsPerRoom} khách/phòng; {b.MealCount} bữa chính ~{TourReviewService.Vnd(b.MealPerPerson)}/người; {b.Vehicle}.");
-        lines.Add($"Giá tổng dự kiến (hệ thống tính): {TourReviewService.Vnd(b.Total)}/khách.");
-        var text = string.Join("\n", lines);
+        if (string.IsNullOrWhiteSpace(note)) return null;
+        var text = note.Trim();
         return text.Length > 10000 ? text[..10000] : text;
     }
 

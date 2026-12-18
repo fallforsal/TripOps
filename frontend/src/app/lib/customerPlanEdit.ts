@@ -54,6 +54,42 @@ export function swapToSomewhereElse(text: string): { name: string; day?: number 
   return name.length >= 2 ? { name, day: day ? Number(day[1]) : undefined } : null;
 }
 
+type NamedPlan = { timelines: { activities: { name: string }[] }[] };
+
+/**
+ * Điểm khách đã bỏ hoặc đã đổi đi trong phiên chỉnh sửa: có ở một bản trước nhưng không còn ở bản hiện tại.
+ * AI chọn "điểm khác" không được chọn lại những điểm này (khách gõ đích danh thì vẫn đổi được).
+ */
+export function droppedAttractions(history: NamedPlan[]): string[] {
+  const current = history[history.length - 1];
+  if (!current) return [];
+  const key = (name: string) => name.trim().toLocaleLowerCase("vi-VN");
+  const kept = new Set(current.timelines.flatMap((d) => d.activities.map((a) => key(a.name))));
+  const dropped = new Map<string, string>();
+  for (const plan of history.slice(0, -1))
+    for (const name of plan.timelines.flatMap((d) => d.activities.map((a) => a.name)))
+      if (!kept.has(key(name)) && !dropped.has(key(name))) dropped.set(key(name), name.trim());
+  return [...dropped.values()];
+}
+
+const vnd = (value: number) => `${Math.round(value).toLocaleString("vi-VN")}đ`;
+
+/**
+ * Cảnh báo khi giá dự kiến vượt ngân sách khách đưa ra. lowest = phương án vừa tạo đã hạ hết mức (khách sạn 2 sao,
+ * ăn tiết kiệm, bỏ điểm vé đắt) mà vẫn vượt; sau khi khách tự đổi điểm thì chỉ báo vượt.
+ */
+export function budgetWarning(total: number, budget: number, days: number, lowest: boolean): string | null {
+  if (!(budget > 0) || total <= budget) return null;
+  const over = `Lưu ý: giá dự kiến ${vnd(total)}/khách đang vượt ngân sách ${vnd(budget)}/khách (vượt ${vnd(total - budget)}).`;
+  if (!lowest) return `${over} Bạn có thể bỏ bớt điểm có vé, giảm hạng khách sạn, bớt ngày hoặc tăng ngân sách.`;
+  const fitDays = Math.max(1, Math.floor(budget / (total / Math.max(1, days))));
+  const raise = Math.ceil(total / 100000) / 10;
+  return `${over} Đi ${days} ngày thì đây đã là mức thấp nhất (khách sạn 2 sao, bữa ăn tiết kiệm). ` +
+    (fitDays < days
+      ? `Với ngân sách này nên đi khoảng ${fitDays} ngày (nhắn "đi ${fitDays} ngày"), hoặc tăng ngân sách (nhắn "ngân sách ${raise.toLocaleString("vi-VN")} triệu").`
+      : `Bạn có thể tăng ngân sách (nhắn "ngân sách ${raise.toLocaleString("vi-VN")} triệu").`);
+}
+
 export function planEditIntent(text: string, plan: TourConfiguration): PlanEditIntent {
   const t = text.trim();
   if (/(lên|tạo|làm)\s+(lại|lộ trình khác|phương án khác)|lộ trình khác|phương án khác/iu.test(t)) return { kind: "redo" };
