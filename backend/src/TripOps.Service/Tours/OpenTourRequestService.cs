@@ -485,7 +485,11 @@ public sealed partial class OpenTourRequestService(TripOpsDbContext db, AccountS
             .Where(m => !m.IsHost && m.Status != "excluded")
             .ToArray();
         TourConfiguration plan;
-        var normalizedInput = input.Configuration with { MaxGuests = input.Configuration.MaxGuests ?? request.NumberOfGuests };
+        var normalizedInput = input.Configuration with
+        {
+            Code = string.IsNullOrWhiteSpace(input.Configuration.Code) || input.Configuration.Code.Trim() == "0" ? null : input.Configuration.Code.Trim(),
+            MaxGuests = input.Configuration.MaxGuests ?? request.NumberOfGuests,
+        };
         if (versionMembers.Length > 0)
         {
             var baseVersion = input.CreateNewVersion ? sourceVersion : savedVersion;

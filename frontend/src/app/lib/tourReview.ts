@@ -74,7 +74,6 @@ export function reviewPayload<T extends Loose>(configuration: T): T {
       dayNumber,
       title: text(day.title) || `Ngày ${dayNumber}`,
       activities: list(day.activities).filter((a) => text(a.name)),
-      scheduleEvents: list(day.scheduleEvents).filter((e) => text(e.text)),
       meals: list(day.meals).filter((m) => text(m.restaurantName) && MEAL_TYPES.has(text(m.mealType))),
       accommodations: list(day.accommodations)
         .filter((a) => text(a.hotelName))

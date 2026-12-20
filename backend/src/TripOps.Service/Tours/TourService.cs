@@ -415,7 +415,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
         var request = await repository.DesignRequest(actor, requestId, ct) ?? throw new TourException(404, "Yêu cầu thiết kế không tồn tại.");
         Require(request.Status == CustomRequestStatus.InProgress, "Yêu cầu không còn ở trạng thái có thể thiết kế.");
         Require(!await db.Tours.AnyAsync(t => t.DesignRequestId == requestId, ct), "Yêu cầu đã có tour thiết kế. Hãy sửa tour hiện có.");
-        config = await CollaborationConfiguration(request, MergeDesign(config with {Timelines=[],PricingTiers=[],AgencyPricing=[]},config,actor,actor), ct);
+        config = await CollaborationConfiguration(request, MergeDesign(config with {Timelines=[],PricingTiers=[],AgencyPricing=[]},config with { Code = null },actor,actor), ct);
         await Validate(config, false, ct, actor, requestId);
         var tour = new Tour { AgencyId = actor, Code = $"TC-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
             IsRequest = true, DesignRequestId = requestId };
@@ -426,7 +426,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
     public async Task<Tour> CreateSharedFromOpenOffer(string agencyId, int requestId, TourConfiguration config, DateTime sharedAt, CancellationToken ct)
     {
         var request = await db.TourDesignRequests.AsNoTracking().SingleAsync(r => r.Id == requestId, ct);
-        config = await CollaborationConfiguration(request, WithTotalPricing(EnsureOwnership(config, agencyId), agencyId), ct);
+        config = await CollaborationConfiguration(request, WithTotalPricing(EnsureOwnership(config with { Code = null }, agencyId), agencyId), ct);
         await Validate(config, false, ct, agencyId, requestId);
         var tour = new Tour { AgencyId = agencyId, Code = $"TC-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
             IsRequest = true, DesignRequestId = requestId, Version = 1,

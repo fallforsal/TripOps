@@ -180,6 +180,8 @@ function Application() {
   const [selectedUserBooking, setSelectedUserBooking] =
     useState<Booking | null>(null);
   const [bookingTour, setBookingTour] = useState<Tour | null>(null);
+  const bookingTourRef = useRef<Tour | null>(bookingTour);
+  bookingTourRef.current = bookingTour;
   const [bookingCustomData, setBookingCustomData] = useState<{
     customHotelChanges?: CustomHotelChange[];
     customMealChanges?: CustomMealChange[];
@@ -443,13 +445,31 @@ function Application() {
         const params = new URLSearchParams(query);
         const requestId=params.get("requestId"), version=Number(params.get("version"));
         if(requestId && version>0) {
+          const active = bookingTourRef.current;
+          if (
+            active &&
+            String(active.id) === tourId &&
+            String(active.customRequestId ?? "") === requestId &&
+            Number(active.version ?? 1) === version
+          ) {
+            setCurrentPage("booking-form");
+            return;
+          }
           setBookingTour(null);
           const expectedHash=window.location.hash;
           void customerRequestPlans(requestId).then(plans=>{
             if(window.location.hash!==expectedHash)return;
             const selected=plans.find(p=>p.id===tourId && p.version===version);
             if(!selected){toast.error("Phiên bản này chưa được Agency cho phép đặt.");return;}
-            setBookingTour(selected);setCurrentPage("booking-form");
+            setBookingTour((current) =>
+              current &&
+              String(current.id) === tourId &&
+              String(current.customRequestId ?? "") === requestId &&
+              Number(current.version ?? 1) === version
+                ? current
+                : selected,
+            );
+            setCurrentPage("booking-form");
           }).catch(e=>toast.error(e instanceof Error?e.message:"Không tải được phiên bản tour."));
           return;
         }
@@ -457,7 +477,7 @@ function Application() {
           (t) => t.id === tourId || t.tourCode === tourId,
         );
         if (found) {
-          setBookingTour(found);
+          setBookingTour((current) => (current?.id === found.id ? current : found));
           setCurrentPage("booking-form");
         }
       } else if (rawHash === "my-bookings") {
@@ -681,6 +701,7 @@ function Application() {
       return;
     }
     navigateForward(() => {
+      bookingTourRef.current = tour;
       setBookingTour(tour);
       setBookingCustomData(customData ?? null);
       setCurrentPage("booking-form");
