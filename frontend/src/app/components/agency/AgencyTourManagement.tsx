@@ -2830,6 +2830,14 @@ export function TourFormPage(props: TourFormPageProps) {
       : emptyTourDays(numberOfDays, destination),
   );
 
+  // Tự động đồng bộ Số ngày / Số đêm ở Tab 1 theo số ngày thực tế trong Tab 2.
+  useEffect(() => {
+    const daysCount = Math.max(1, itinerary.length);
+    const nightsCount = Math.max(0, daysCount - 1);
+    setNumberOfDays(daysCount);
+    setNumberOfNights(nightsCount);
+  }, [itinerary.length]);
+
   // Tab 3: Bảng giá vé theo độ tuổi
   useEffect(() => {
     setHotels((rows) => rows.map((h) => {
@@ -3236,13 +3244,25 @@ export function TourFormPage(props: TourFormPageProps) {
         const book = XLSX.read(event.target?.result as ArrayBuffer, { type: "array" });
         const sheet = book.Sheets[book.SheetNames[0]];
         if (!sheet) throw new Error("File Excel không có sheet nào.");
-        const { items, errors } = parseAttractionRows(XLSX.utils.sheet_to_json(sheet, { defval: "" }), itinerary.length);
+        const { items, errors } = parseAttractionRows(XLSX.utils.sheet_to_json(sheet, { defval: "" }));
         if (errors.length) throw new Error(`File có ${errors.length} dòng lỗi, vui lòng sửa rồi tải lại: ${errors.join("; ")}.`);
         if (!items.length) throw new Error("File không có dòng điểm tham quan nào.");
+        const maxDay = Math.max(itinerary.length, ...items.map((item) => item.day));
+        const baseItinerary: DailyItinerary[] = [...itinerary];
+        const createdDays = Math.max(0, maxDay - baseItinerary.length);
+        for (let d = baseItinerary.length + 1; d <= maxDay; d++) {
+          baseItinerary.push({
+            ...emptyTourDays(1, destination)[0],
+            id: `day-${Date.now()}-${d}`,
+            day: d,
+            createdByCompanyId: company.id,
+            createdByCompanyName: company.name,
+          });
+        }
         const fold = (value: string) => value.trim().toLowerCase();
         const changed = new Set<string>();
         let added = 0;
-        const updated = itinerary.map((day, index) => {
+        const updated = baseItinerary.map((day, index) => {
           const rows = items.filter((item) => item.day === index + 1)
             .filter((item) => !(day.locations || []).some((loc) => fold(loc.name) === fold(item.name) && loc.time === item.time));
           if (!rows.length) return day;
@@ -3256,7 +3276,13 @@ export function TourFormPage(props: TourFormPageProps) {
         setItinerary(updated);
         // Điểm nhập từ file đã có giờ: xếp lại các ngày bị thay đổi theo giờ.
         setTimelineOrders((previous) => { const next = { ...previous }; changed.forEach((id) => delete next[id]); return next; });
-        toast.success(added ? `Đã thêm ${added} điểm tham quan từ file ${file.name}.` : "Các điểm tham quan trong file đã có sẵn trong lịch trình.");
+        toast.success(
+          createdDays > 0
+            ? `Đã tự động thêm ${createdDays} ngày mới và ${added} điểm tham quan từ file ${file.name}.`
+            : added
+              ? `Đã thêm ${added} điểm tham quan từ file ${file.name}.`
+              : "Các điểm tham quan trong file đã có sẵn trong lịch trình.",
+        );
       } catch (error) {
         setAttractionImportError(error instanceof Error ? error.message : "Không đọc được file Excel.");
       } finally {
@@ -4127,37 +4153,38 @@ export function TourFormPage(props: TourFormPageProps) {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <Label className="text-xs font-semibold text-gray-700">
-                    Số ngày
-                  </Label>
-                  <Input
-                    type="number"
-                    min={1}
-                    value={numberOfDays}
-                    disabled={isGeneralLocked}
-                    onChange={(e) =>
-                      setNumberOfDays(Math.max(1, parseInt(e.target.value, 10) || 1))
-                    }
-                    className="mt-1"
-                  />
+              <div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-xs font-semibold text-gray-700">
+                      Số ngày
+                    </Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={numberOfDays}
+                      disabled
+                      readOnly
+                      className="mt-1 bg-slate-50 text-slate-700 cursor-not-allowed"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs font-semibold text-gray-700">
+                      Số đêm
+                    </Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={numberOfNights}
+                      disabled
+                      readOnly
+                      className="mt-1 bg-slate-50 text-slate-700 cursor-not-allowed"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <Label className="text-xs font-semibold text-gray-700">
-                    Số đêm
-                  </Label>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={numberOfNights}
-                    disabled={isGeneralLocked}
-                    onChange={(e) =>
-                      setNumberOfNights(Math.max(0, parseInt(e.target.value, 10) || 0))
-                    }
-                    className="mt-1"
-                  />
-                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Tự động tính theo số ngày ở Tab 2 (Chỗ ở, Chỗ ăn &amp; Lịch trình chi tiết).
+                </p>
               </div>
 
               <div>

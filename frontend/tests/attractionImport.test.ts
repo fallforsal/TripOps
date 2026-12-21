@@ -30,3 +30,18 @@ test("wrong day, time or missing place is reported with its row number", () => {
   assert.match(errors[1], /^Dòng 3: giờ "25:00" không hợp lệ/);
   assert.equal(errors[2], "Dòng 4: thiếu tên điểm tham quan");
 });
+
+test("omitting dayCount allows higher day numbers for automatic day expansion", () => {
+  const { items, errors } = parseAttractionRows([
+    { "Ngày (*)": 3, "Giờ (HH:mm) (*)": "15:45", "Điểm tham quan (*)": "Điểm A" },
+    { "Ngày (*)": 4, "Giờ (HH:mm) (*)": "06:30", "Điểm tham quan (*)": "Điểm B" },
+    { "Ngày (*)": 0, "Giờ (HH:mm) (*)": "08:00", "Điểm tham quan (*)": "Điểm C" },
+  ]);
+  assert.equal(items.length, 2);
+  assert.deepEqual(items, [
+    { day: 3, time: "15:45", name: "Điểm A" },
+    { day: 4, time: "06:30", name: "Điểm B" },
+  ]);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /^Dòng 4: ngày "0" không hợp lệ/);
+});

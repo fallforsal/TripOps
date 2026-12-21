@@ -32,9 +32,10 @@ function clock(value: unknown, context: string): string {
   return api.slice(0, 5);
 }
 
-export function parseAttractionRows(rows: Record<string, unknown>[], dayCount: number) {
+export function parseAttractionRows(rows: Record<string, unknown>[], dayCount?: number) {
   const items: ImportedAttraction[] = [];
   const errors: string[] = [];
+  const maxDay = typeof dayCount === "number" ? dayCount : 365;
   rows.forEach((row, index) => {
     const line = `Dòng ${index + 2}`;
     const rawDay = cell(row, ["ngày", "ngay", "day"]);
@@ -42,8 +43,9 @@ export function parseAttractionRows(rows: Record<string, unknown>[], dayCount: n
     const name = text(cell(row, ["điểm", "diem", "tham quan", "địa điểm", "location", "place"]));
     if (!text(rawDay) && !text(rawTime) && !name) return;
     const day = Number(text(rawDay).match(/\d+/)?.[0]);
-    if (!Number.isInteger(day) || day < 1 || day > dayCount) {
-      errors.push(`${line}: ngày "${text(rawDay) || "trống"}" không hợp lệ (tour có ${dayCount} ngày)`);
+    if (!Number.isInteger(day) || day < 1 || day > maxDay) {
+      const reason = typeof dayCount === "number" ? ` (tour có ${dayCount} ngày)` : " (phải từ 1 đến 365)";
+      errors.push(`${line}: ngày "${text(rawDay) || "trống"}" không hợp lệ${reason}`);
       return;
     }
     if (!name) { errors.push(`${line}: thiếu tên điểm tham quan`); return; }
