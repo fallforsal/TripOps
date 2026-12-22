@@ -186,6 +186,230 @@ namespace TripOps.Data.Migrations
                     b.ToTable("agency_contract_templates", (string)null);
                 });
 
+            modelBuilder.Entity("TripOps.Data.Entities.AgencyDepositTransaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AgencyId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)")
+                        .HasColumnName("agency_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(12, 2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("BankReferenceCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("bank_reference_code");
+
+                    b.Property<string>("CheckoutUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("checkout_url");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("method");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("note");
+
+                    b.Property<long?>("OrderCode")
+                        .HasColumnType("bigint")
+                        .HasColumnName("order_code");
+
+                    b.Property<int?>("RepaymentId")
+                        .HasColumnType("int")
+                        .HasColumnName("repayment_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderCode")
+                        .IsUnique()
+                        .HasFilter("[order_code] IS NOT NULL");
+
+                    b.HasIndex("RepaymentId");
+
+                    b.HasIndex("AgencyId", "Status");
+
+                    b.ToTable("agency_deposit_transactions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_agency_deposit_transactions_amount", "[amount] > 0");
+
+                            t.HasCheckConstraint("CK_agency_deposit_transactions_kind", "[kind] IN ('topup','seize','refund')");
+
+                            t.HasCheckConstraint("CK_agency_deposit_transactions_status", "[status] IN ('pending','paid','cancelled','expired')");
+                        });
+                });
+
+            modelBuilder.Entity("TripOps.Data.Entities.AgencyRepayment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AgencyId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)")
+                        .HasColumnName("agency_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(12, 2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("BankReferenceCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("bank_reference_code");
+
+                    b.Property<int>("BookingAgencyId")
+                        .HasColumnType("int")
+                        .HasColumnName("booking_agency_id");
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("int")
+                        .HasColumnName("booking_id");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<string>("CheckoutUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("checkout_url");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime>("DueAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("due_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime?>("LinkExpiresAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("link_expires_at");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("note");
+
+                    b.Property<long?>("OrderCode")
+                        .HasColumnType("bigint")
+                        .HasColumnName("order_code");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("paid_at");
+
+                    b.Property<string>("PaidMethod")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("paid_method");
+
+                    b.Property<int>("RemindersSent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("reminders_sent");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<string>("ResolvedBy")
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)")
+                        .HasColumnName("resolved_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderCode")
+                        .IsUnique()
+                        .HasFilter("[order_code] IS NOT NULL");
+
+                    b.HasIndex("AgencyId", "Status");
+
+                    b.HasIndex("BookingAgencyId", "Status");
+
+                    b.ToTable("agency_repayments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_agency_repayments_amount", "[amount] > 0");
+
+                            t.HasCheckConstraint("CK_agency_repayments_kind", "[kind] IN ('customer_cancel','agency_cancel')");
+
+                            t.HasCheckConstraint("CK_agency_repayments_status", "[status] IN ('pending','paid','expired','withdrawn','overdue','defaulted')");
+                        });
+                });
+
             modelBuilder.Entity("TripOps.Data.Entities.AgencySupplier", b =>
                 {
                     b.Property<int>("Id")
@@ -1764,6 +1988,18 @@ namespace TripOps.Data.Migrations
                         .HasColumnType("datetime2")
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<decimal>("DepositBalance")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(12, 2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("deposit_balance");
+
+                    b.Property<decimal>("DepositRequired")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(12, 2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("deposit_required");
 
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)")
@@ -4279,6 +4515,37 @@ namespace TripOps.Data.Migrations
                     b.Navigation("Agency");
                 });
 
+            modelBuilder.Entity("TripOps.Data.Entities.AgencyDepositTransaction", b =>
+                {
+                    b.HasOne("TripOps.Data.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("AgencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TripOps.Data.Entities.AgencyRepayment", null)
+                        .WithMany()
+                        .HasForeignKey("RepaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("TripOps.Data.Entities.AgencyRepayment", b =>
+                {
+                    b.HasOne("TripOps.Data.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("AgencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TripOps.Data.Entities.BookingAgency", "BookingAgency")
+                        .WithMany("Repayments")
+                        .HasForeignKey("BookingAgencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("BookingAgency");
+                });
+
             modelBuilder.Entity("TripOps.Data.Entities.AgencySupplier", b =>
                 {
                     b.HasOne("TripOps.Data.Entities.User", "Agency")
@@ -5198,6 +5465,8 @@ namespace TripOps.Data.Migrations
             modelBuilder.Entity("TripOps.Data.Entities.BookingAgency", b =>
                 {
                     b.Navigation("Advances");
+
+                    b.Navigation("Repayments");
                 });
 
             modelBuilder.Entity("TripOps.Data.Entities.BookingContract", b =>

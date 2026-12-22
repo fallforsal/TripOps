@@ -215,6 +215,7 @@ public sealed partial class BookingService
                 }
                 ApplyPayment(booking, request, now);
                 Repo.NotifyPayment(booking);
+                await NotifyUrgentAdvance(booking, now, ct);
                 break;
             }
             case "PAID":
@@ -257,6 +258,18 @@ public sealed partial class BookingService
     {
         static int Rank(string? o) => o switch { "paid" => 6, "review" => 5, "pending" => 4, "cancelled" => 3, "expired" => 2, "failed" => 1, _ => 0 };
         return Rank(next) > Rank(current) ? next : current!;
+    }
+
+    /// <summary>
+    /// Đơn gấp (còn dưới 15 ngày trước khởi hành, khách không có quyền hủy miễn phí): khách vừa trả tiền thì Agency đủ điều kiện
+    /// ứng trước ngay (không chờ 72 giờ). Báo Admin để chuyển kịp, vì chế độ ứng tự động có thể đang tắt.
+    /// </summary>
+    private async Task NotifyUrgentAdvance(Booking booking, DateTime now, CancellationToken ct)
+    {
+        var days = CancellationPolicy.DaysBeforeDeparture(booking.StartDate, now);
+        if (days <= 0 || days >= CancellationPolicy.CoolingOffMinDays || booking.BookingAgencies.Count == 0) return;
+        await Repo.NotifyAdmins($"Booking {booking.BookingCode} khởi hành {booking.StartDate:dd/MM/yyyy} (còn {days} ngày) vừa được thanh toán: " +
+            "Agency đủ điều kiện ứng trước ngay. Vào Quyết toán cho Agency → Ứng trước khởi hành (đơn Gấp ở đầu danh sách).", ct, booking.Id);
     }
 
     /// <summary>Mã đơn payOS: số nguyên dương, duy nhất (unique transaction_code bảo đảm), nhỏ hơn 2^53.</summary>
@@ -321,6 +334,7 @@ public sealed partial class BookingService
         });
         ApplyPayment(booking, stage, now);
         Repo.NotifyPayment(booking);
+        await NotifyUrgentAdvance(booking, now, ct);
 
         await Repo.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -552,7 +566,7 @@ public sealed partial class BookingService
             items.Add(new(deposit.Id, full ? "full" : DepositStage, deposit.Description, deposit.Amount-deposit.CreditAmount, status == "Paid" ? 0 : depositOutstanding,
                 deposit.DueDate, Utc(depositDeadline), status, Utc(deposit.PaidAt),
                 depositDeadline is { } d && d > departure ? "Hạn thanh toán rơi sau thời điểm khởi hành."
-                : full ? "Tour sát ngày khởi hành: thanh toán toàn bộ một lần, không chia hai đợt." : null));
+                : full ? "Tour sát ngày khởi hành: thanh toán toàn bộ một lần." : null));
             // Tour sát ngày: không có Đợt 2.
             if (full) { AppendSurcharges(booking, items, now); return items; }
         }

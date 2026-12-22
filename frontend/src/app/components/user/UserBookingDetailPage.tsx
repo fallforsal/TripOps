@@ -394,7 +394,8 @@ export function UserBookingDetailPage({
           </div>
         </div>
 
-        {isClosedBooking && <div role="status" className="rounded-2xl border border-rose-300 bg-rose-50 p-5 text-rose-900">
+        {/* Đơn hủy đã có thẻ hủy & hoàn tiền (lý do + số hoàn) thì không hiện thêm khung đỏ trùng ý. */}
+        {isClosedBooking && (isRejectedBooking || !cancellation) && <div role="status" className="rounded-2xl border border-rose-300 bg-rose-50 p-5 text-rose-900">
           <h2 className="font-bold">{isRejectedBooking ? "Agency đã từ chối tiếp nhận đoàn" : "Đơn đặt tour đã được hủy"}</h2>
           <p className="mt-1 whitespace-pre-line text-sm">{isRejectedBooking ? bookingRefusalReason(booking.bookingNotes, booking.cancellationReason) : bookingCancellationReason(booking.bookingNotes, booking.cancellationReason)}</p>
         </div>}
@@ -402,6 +403,7 @@ export function UserBookingDetailPage({
         {/* Đơn đã đóng: phần bên phải bị ẩn, nên hiện trạng thái hoàn tiền ngay dưới thông báo hủy. */}
         {isClosedBooking && cancellation && (
           <CancellationStatusCard
+            customerView
             cancellation={cancellation}
             onSaveRefundAccount={onUpdateRefundAccount ? (input) => onUpdateRefundAccount(booking.id, input) : undefined}
           />
@@ -1653,6 +1655,7 @@ export function UserBookingDetailPage({
 
               {cancellation && (
                 <CancellationStatusCard
+                  customerView
                   cancellation={cancellation}
                   onSaveRefundAccount={onUpdateRefundAccount ? (input) => onUpdateRefundAccount(booking.id, input) : undefined}
                 />

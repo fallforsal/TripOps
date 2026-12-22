@@ -17,7 +17,9 @@ public sealed class TourRepository(TripOpsDbContext db)
     private static IQueryable<Tour> Public(IQueryable<Tour> query) => query.Where(t =>
         t.Status == TourStatus.Completed && t.Visibility == TourVisibility.Public && t.IsRequest != true &&
         t.Agency.Status == UserStatus.Active && t.Agency.Role == UserRole.TravelAgency &&
-        t.Agency.BusinessProfile != null && t.Agency.BusinessProfile.Status == BusinessProfileStatus.Approved);
+        t.Agency.BusinessProfile != null && t.Agency.BusinessProfile.Status == BusinessProfileStatus.Approved &&
+        // Agency chưa nộp đủ ký quỹ: tour không mở bán công khai.
+        t.Agency.BusinessProfile.DepositBalance >= t.Agency.BusinessProfile.DepositRequired);
 
     /// <summary>Danh sách tour đang mở bán công khai (kèm Agency và giá theo độ tuổi) cho chatbot khách vãng lai.</summary>
     public Task<List<Tour>> PublicCatalogue(int take, CancellationToken ct) => Public(db.Tours.AsNoTracking()

@@ -9,6 +9,8 @@ namespace TripOps.Service.Settlements;
 
 // Ứng trước cho Agency (trước ngày khởi hành) để Agency có vốn đặt khách sạn, xe…
 //  - Hết 72 giờ sau lần khách trả tiền đầu tiên (thời gian khách được hủy miễn phí): ứng 20% phần Agency được nhận.
+//    Đơn gấp (lúc khách trả tiền còn dưới 15 ngày trước khởi hành) không có quyền hủy miễn phí nên không chờ 72 giờ:
+//    khách trả xong là ứng được ngay (phí hủy lúc đó đã ≥ 40% nên ứng thẳng 40%).
 //  - Khi phí hủy của đơn đạt 40% (bảng mặc định: còn ≤ 29 ngày): ứng thêm, tổng 40%.
 //  - "Phần Agency được nhận" = phần giá trị tour của Agency − phí sàn. Mức ứng không bao giờ vượt quá phí hủy lúc đó,
 //    nên nếu khách hủy, tiền TripOps đang giữ luôn đủ hoàn cho khách và phí hủy (phần của Agency) đã bao trọn số đã ứng.
@@ -24,7 +26,8 @@ public sealed partial class AgencySettlementService
 
     private sealed record AdvanceCalc(decimal Share, decimal FeePercent, decimal NetShare, decimal Paid, decimal CancellationFee,
         decimal TargetPercent, decimal Target, decimal Advanced, decimal Due, DateTime? NextAt,
-        List<string> Blockers, List<string> AutoBlockers, string? BankName, string? BankBin, string? Account, string? Holder);
+        List<string> Blockers, List<string> AutoBlockers, string? BankName, string? BankBin, string? Account, string? Holder,
+        bool Urgent = false);
 
     /// <summary>
     /// Các đơn đang chờ khởi hành, và đơn đã nhận tiền ứng (để thấy số đã ứng, công nợ). Đơn đã hủy mà chưa ứng đồng nào thì không hiện.
@@ -43,7 +46,8 @@ public sealed partial class AgencySettlementService
                 var debt = debts.GetValueOrDefault(row.AgencyId)?.Outstanding(0) ?? 0;
                 return PlanDto(row, Calculate(row, fee, debt), debt);
             })
-            .OrderByDescending(p => p.Due > 0 && p.Blockers.Count == 0).ThenBy(p => p.StartDate).ThenBy(p => p.BookingAgencyId).ToList();
+            .OrderByDescending(p => p.Urgent).ThenByDescending(p => p.Due > 0 && p.Blockers.Count == 0)
+            .ThenBy(p => p.StartDate).ThenBy(p => p.BookingAgencyId).ToList();
     }
 
     public async Task<AdvancePlanDto> AdvancePlan(int bookingAgencyId, CancellationToken ct)
@@ -266,6 +270,7 @@ public sealed partial class AgencySettlementService
         var row = await db.BookingAgencies
             .Include(a => a.Agency).ThenInclude(u => u.BusinessProfile)
             .Include(a => a.Advances)
+            .Include(a => a.Repayments)
             .Include(a => a.Booking).ThenInclude(b => b.PaymentTransactions)
             .Include(a => a.Booking).ThenInclude(b => b.RefundRequests)
             .Include(a => a.Booking).ThenInclude(b => b.BookingAgencies)
@@ -304,7 +309,7 @@ public sealed partial class AgencySettlementService
                     ? "Tour đã khởi hành: phần còn lại được quyết toán sau khi tour kết thúc."
                     : "Khách chưa đặt cọc.");
         else if (firstPaid is null) blockers.Add("Khách chưa thanh toán.");
-        else if (now < firstPaid.Value + CancellationPolicy.CoolingOff)
+        else if (CancellationPolicy.InCoolingOff(firstPaid, days, now))
         {
             next = firstPaid.Value + CancellationPolicy.CoolingOff;
             blockers.Add($"Chưa hết 72 giờ khách được hủy miễn phí (đến {VietnamText(next.Value)}).");
@@ -326,6 +331,8 @@ public sealed partial class AgencySettlementService
             blockers.Add("Đơn đang có yêu cầu hủy/hoàn tiền chưa xử lý xong.");
         if (row.Advances.Any(a => a.Status == SettlementStatus.Processing))
             blockers.Add("Đang có lệnh ứng chờ payOS báo kết quả.");
+        if (row.Repayments.Any(r => r.Status == RepaymentPending && r.Kind == RepaymentAgencyCancel))
+            blockers.Add("Agency đang xin hủy tour này (chờ Agency hoàn tiền ứng): không ứng thêm.");
         if (agencyDebt > 0)
             blockers.Add($"Agency đang có công nợ {Vnd(agencyDebt)} (tiền ứng của tour đã tự hủy): chưa ứng tiền mới.");
 
@@ -345,8 +352,10 @@ public sealed partial class AgencySettlementService
             now - DateTime.SpecifyKind(changed, DateTimeKind.Utc) < TimeSpan.FromHours(options.BankAccountCooldownHours))
             auto.Add($"Agency vừa đổi tài khoản nhận trong {options.BankAccountCooldownHours} giờ qua: chờ hết thời gian hoặc Admin chuyển.");
         if (!payouts.Options.IsConfigured) auto.Add("Chưa cấu hình kênh chuyển tiền payOS.");
+        // Gấp: khởi hành còn dưới 15 ngày (khách không còn quyền hủy miễn phí) và còn tiền được ứng.
+        var urgent = due > 0 && days > 0 && days < CancellationPolicy.CoolingOffMinDays;
         return new AdvanceCalc(share, feePercent, netShare, paid, cancellationFee, target, targetAmount, advanced, due,
-            next, blockers, auto.Distinct().ToList(), bankName, bin, account, profile?.BankAccountHolder);
+            next, blockers, auto.Distinct().ToList(), bankName, bin, account, profile?.BankAccountHolder, urgent);
     }
 
     private static AdvancePlanDto PlanDto(BookingAgency row, AdvanceCalc calc, decimal debt) => new(
@@ -358,11 +367,13 @@ public sealed partial class AgencySettlementService
         calc.Blockers, calc.AutoBlockers,
         row.Advances.OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).Select(a => new AdvanceDto(a.Id, a.Stage, a.Amount, a.Status.ToString(),
             a.Method, a.Reference, Utc(a.TransferredAt), a.BankReferenceCode, a.Note, DateTime.SpecifyKind(a.CreatedAt, DateTimeKind.Utc))).ToList(),
-        calc.BankName, calc.Account, calc.Holder, debt);
+        calc.BankName, calc.Account, calc.Holder, debt,
+        Urgent: calc.Urgent);
 
     private IQueryable<BookingAgency> AdvanceRows() => db.BookingAgencies.AsNoTrackingWithIdentityResolution()
         .Include(a => a.Agency).ThenInclude(u => u.BusinessProfile)
         .Include(a => a.Advances)
+        .Include(a => a.Repayments)
         .Include(a => a.Booking).ThenInclude(b => b.Tour)
         .Include(a => a.Booking).ThenInclude(b => b.PaymentTransactions)
         .Include(a => a.Booking).ThenInclude(b => b.RefundRequests)
@@ -370,6 +381,22 @@ public sealed partial class AgencySettlementService
         .AsSplitQuery();
 
     // ------------------------------------------------------------ công nợ
+
+    /// <summary>Phí hủy TripOps sẽ giữ lại sau khi hoàn xong cho khách: tính cả khoản hoàn đang chờ chuyển (theo số gợi ý).</summary>
+    public static decimal ExpectedCancellationRetained(Booking booking) => Math.Max(0, BookingBilling.NetPaidAmount(booking)
+        - booking.RefundRequests.Where(r => r.Reason != BookingBilling.PriceReductionReason && r.Status != RefundStatus.Rejected)
+            .Sum(r => r.Status == RefundStatus.Completed
+                ? r.ApprovedRefundAmount ?? 0
+                : Math.Max(0, Money(r.OriginalPaidAmount - (r.RefundFee ?? 0)))));
+
+    /// <summary>Tiền ứng Agency còn giữ của một dòng: đã ứng (thành công) − đã hoàn lại cho TripOps.</summary>
+    public static decimal AdvanceOutstanding(BookingAgency row) => Math.Max(0,
+        row.Advances.Where(a => a.Status == SettlementStatus.Paid).Sum(a => a.Amount)
+        - row.Repayments.Where(r => r.Status == RepaymentPaid).Sum(r => r.Amount));
+
+    /// <summary>Công nợ hiện tại của một Agency (sau khi trừ phần đã khấu trừ ở các khoản quyết toán và ký quỹ đã giữ).</summary>
+    public async Task<decimal> AgencyDebtOf(string agencyId, CancellationToken ct) =>
+        (await Debts([agencyId], ct)).GetValueOrDefault(agencyId)?.Outstanding(0) ?? 0;
 
     /// <summary>Công nợ của Agency: tổng tiền đã ứng vượt phần phí hủy Agency được giữ ở các đơn đã hủy; Deducted = đã trừ ở từng khoản quyết toán.</summary>
     private sealed record AgencyDebt(decimal Total, Dictionary<int, decimal> Deducted)
@@ -386,6 +413,7 @@ public sealed partial class AgencySettlementService
             .Where(a => agencyIds.Contains(a.AgencyId) && a.Booking.Status == BookingStatus.Cancelled
                 && a.Advances.Any(x => x.Status == SettlementStatus.Paid))
             .Include(a => a.Advances)
+            .Include(a => a.Repayments)
             .Include(a => a.Booking).ThenInclude(b => b.PaymentTransactions)
             .Include(a => a.Booking).ThenInclude(b => b.RefundRequests)
             .Include(a => a.Booking).ThenInclude(b => b.BookingAgencies)
@@ -394,14 +422,20 @@ public sealed partial class AgencySettlementService
             .Where(a => agencyIds.Contains(a.AgencyId) && a.DebtDeducted > 0
                 && (a.SettlementStatus == SettlementStatus.Paid || a.SettlementStatus == SettlementStatus.Processing))
             .Select(a => new { a.Id, a.AgencyId, a.DebtDeducted }).ToListAsync(ct);
+        var seized = await db.AgencyDepositTransactions.AsNoTracking()
+            .Where(d => agencyIds.Contains(d.AgencyId) && d.Kind == "seize" && d.Status == "paid")
+            .Select(d => new { d.AgencyId, d.Amount }).ToListAsync(ct);
         foreach (var agencyId in agencyIds)
         {
             var total = cancelled.Where(r => r.AgencyId == agencyId).Sum(r =>
             {
-                var share = CancellationShare(r.Booking, r, CancellationRetained(r.Booking));
+                // Tính cả khoản hoàn cho khách còn đang chờ Admin chuyển (VD Agency hủy: khách được hoàn 100% nên Agency không giữ đồng nào).
+                var share = CancellationShare(r.Booking, r, ExpectedCancellationRetained(r.Booking));
                 var kept = share - Money(share * (r.FeePercent ?? options.DefaultFeePercent) / 100m);
-                return Math.Max(0, r.Advances.Where(x => x.Status == SettlementStatus.Paid).Sum(x => x.Amount) - Math.Max(0, kept));
+                return Math.Max(0, AdvanceOutstanding(r) - Math.Max(0, kept));
             });
+            // Ký quỹ TripOps đã giữ để bù công nợ.
+            total = Math.Max(0, total - seized.Where(s => s.AgencyId == agencyId).Sum(s => s.Amount));
             var mine = deducted.Where(d => d.AgencyId == agencyId).ToDictionary(d => d.Id, d => d.DebtDeducted);
             if (total > 0 || mine.Count > 0) result[agencyId] = new AgencyDebt(total, mine);
         }

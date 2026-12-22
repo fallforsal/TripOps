@@ -98,6 +98,8 @@ export interface AdvancePlanDto {
   accountNumber?: string | null;
   accountHolder?: string | null;
   agencyDebt: number;
+  /** Khởi hành dưới 15 ngày kể từ lúc khách trả tiền: ứng ngay, không chờ 72 giờ. */
+  urgent?: boolean;
 }
 
 export interface SettlementRunResult {
