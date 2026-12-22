@@ -96,7 +96,6 @@
             │   ├── 📄 PromotionsPage.tsx
             │   ├── 📄 PublicTourDetailModal.tsx
             │   ├── 📄 TourList.tsx
-            │   ├── 📄 UserDashboard.tsx
             │   ├── 📄 UserProfile.tsx
             │   └── 📄 WishlistPage.tsx
             │
@@ -148,4 +147,4 @@
                 ├── 📄 toggle.tsx
                 ├── 📄 tooltip.tsx
                 ├── 📄 use-mobile.ts
-                └── 📄 utils.ts
+                └── 📄 utils.ts

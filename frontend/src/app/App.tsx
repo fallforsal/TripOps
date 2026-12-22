@@ -78,7 +78,6 @@ import { RegisterScreen } from "@/app/components/RegisterScreen";
 import { UnifiedHeader } from "@/app/components/UnifiedHeader";
 import { HomePage } from "@/app/components/HomePage";
 import { PublicFooter } from "@/app/components/PublicFooter";
-import { UserDashboard } from "@/app/components/user/UserDashboard";
 import { GuideAppDownloadPage } from "@/app/components/guide/GuideAppDownloadPage";
 import { AdminDashboard } from "@/app/components/admin/AdminDashboard";
 import { ProviderDashboard } from "@/app/components/provider/ProviderDashboard";
