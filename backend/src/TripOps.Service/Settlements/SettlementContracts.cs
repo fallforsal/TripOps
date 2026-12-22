@@ -19,6 +19,17 @@ public sealed class SettlementOptions
     public int WorkerIntervalMinutes { get; init; } = 30;
     /// <summary>Agency vừa đổi tài khoản nhận trong khoảng này (giờ) thì không chuyển tự động, chờ Admin.</summary>
     public int BankAccountCooldownHours { get; init; } = 24;
+    /// <summary>Số ngày Agency phải hoàn tiền ứng khi khách hủy đơn.</summary>
+    public int RepaymentDays { get; init; } = 7;
+    /// <summary>Số giờ Agency phải hoàn tiền ứng khi tự xin hủy tour (hết hạn thì yêu cầu hủy mất hiệu lực).</summary>
+    public int AgencyCancelHours { get; init; } = 48;
+    /// <summary>Còn bấy nhiêu ngày trước khởi hành mà yêu cầu hủy của Agency đã hết hạn, chưa xác nhận tổ chức: coi là bỏ tour.</summary>
+    public int AbandonDays { get; init; } = 3;
+    /// <summary>
+    /// Tự xử lý vi phạm (giữ ký quỹ, khóa Agency, hủy các đơn sắp đi) khi quá hạn hoàn tiền ứng / bỏ tour.
+    /// Mặc định false: hệ thống chỉ báo Admin, Admin bấm xử lý.
+    /// </summary>
+    public bool AutoEnforceEnabled { get; init; }
 
     public static SettlementOptions From(IConfiguration configuration)
     {
@@ -30,6 +41,10 @@ public sealed class SettlementOptions
             AutoPayoutEnabled = section.GetValue("AutoPayoutEnabled", false),
             WorkerIntervalMinutes = Math.Max(1, section.GetValue("WorkerIntervalMinutes", 30)),
             BankAccountCooldownHours = Math.Max(0, section.GetValue("BankAccountCooldownHours", 24)),
+            RepaymentDays = Math.Max(1, section.GetValue("RepaymentDays", 7)),
+            AgencyCancelHours = Math.Max(1, section.GetValue("AgencyCancelHours", 48)),
+            AbandonDays = Math.Max(0, section.GetValue("AbandonDays", 3)),
+            AutoEnforceEnabled = section.GetValue("AutoEnforceEnabled", false),
         };
     }
 }
@@ -113,7 +128,8 @@ public sealed record AdvancePlanDto(
     decimal ShareAmount, decimal FeePercent, decimal NetShare, decimal CustomerPaid, decimal CancellationFeePercent,
     decimal TargetPercent, decimal TargetAmount, decimal Advanced, decimal Due, DateTime? NextAt,
     IReadOnlyList<string> Blockers, IReadOnlyList<string> AutoBlockers, IReadOnlyList<AdvanceDto> Advances,
-    string? BankName, string? AccountNumber, string? AccountHolder, decimal AgencyDebt);
+    string? BankName, string? AccountNumber, string? AccountHolder, decimal AgencyDebt,
+    bool Urgent = false);
 
 /// <summary>Admin đã tự chuyển khoản tiền ứng bằng ngân hàng rồi ghi nhận lại (đúng số còn được ứng).</summary>
 public sealed record AdvanceManualRequest(

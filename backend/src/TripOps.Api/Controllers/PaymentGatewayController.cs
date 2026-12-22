@@ -14,7 +14,8 @@ namespace TripOps.Api.Controllers;
 /// </summary>
 [ApiController, AllowAnonymous, Route("api/v1/payments/payos")]
 [Tags("Payments")]
-public sealed class PaymentGatewayController(BookingService bookings, PayOsGateway payOs, ILogger<PaymentGatewayController> logger) : ControllerBase
+public sealed class PaymentGatewayController(BookingService bookings, PayOsGateway payOs,
+    TripOps.Service.Settlements.AgencyLiabilityService liabilities, ILogger<PaymentGatewayController> logger) : ControllerBase
 {
     /// <summary>
     /// Webhook payOS (cần URL public khi triển khai thật; chạy localhost thì dùng tra cứu trạng thái thay thế).
@@ -33,7 +34,10 @@ public sealed class PaymentGatewayController(BookingService bookings, PayOsGatew
         }
         try
         {
-            return Ok(new PayOsWebhookAckDto(true, await bookings.ApplyPayOsWebhook(data, ct)));
+            var outcome = await bookings.ApplyPayOsWebhook(data, ct);
+            // Không phải đơn booking: có thể là Agency nộp ký quỹ / hoàn tiền ứng.
+            if (outcome == "ignored") outcome = await liabilities.ApplyPayOsWebhook(data, ct);
+            return Ok(new PayOsWebhookAckDto(true, outcome));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -54,6 +58,9 @@ public sealed class PaymentGatewayController(BookingService bookings, PayOsGatew
             bookingId = await bookings.BookingIdForPayOsOrder(code, ct);
         var frontend = payOs.Options.FrontendBaseUrl;
         var baseUrl = string.IsNullOrWhiteSpace(frontend) ? "/" : frontend.TrimEnd('/') + "/";
+        if (bookingId is null && long.TryParse(orderCode, NumberStyles.None, CultureInfo.InvariantCulture, out var agencyCode)
+            && await liabilities.IsAgencyOrder(agencyCode, ct))
+            return Redirect($"{baseUrl}#/agency/finance?tab=liabilities");
         return Redirect(bookingId is int id ? $"{baseUrl}#/my-bookings/{id}/payos" : $"{baseUrl}#/my-bookings");
     }
 }

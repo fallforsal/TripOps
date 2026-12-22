@@ -15,10 +15,13 @@ const dto: BookingDto = {
 };
 
 test("booking selections preserve original names separately from current hotel, meal and attraction", () => {
-  const booking = fromApiBooking({ ...dto,
-    snapshotDays: [{ id: 10, dayNumber: 1, title: "Day one", locations: [
-      { id: 11, name: "Attraction C", originalName: "Attraction A", changeReason: "Road closure" },
-    ], meals: [{ id: 12, mealType: "lunch", name: "Restaurant C", originalName: "Restaurant A", priceDifference: 0 }] }],
+  const booking = fromApiBooking({
+    ...dto,
+    snapshotDays: [{
+      id: 10, dayNumber: 1, title: "Day one", locations: [
+        { id: 11, name: "Attraction C", originalName: "Attraction A", changeReason: "Road closure" },
+      ], meals: [{ id: 12, mealType: "lunch", name: "Restaurant C", originalName: "Restaurant A", priceDifference: 0 }]
+    }],
     snapshotHotels: [{ id: 13, destination: "Da Lat", name: "Hotel C", originalName: "Hotel A", priceDifference: 0 }],
   });
   assert.equal(booking.tour.hotels?.[0].name, "Hotel C");
@@ -70,20 +73,24 @@ test("guide schedule data retains persisted incidents and actual trip duration",
 
 test("guide roles survive reloading and the lead guide is selected independently of row order", () => {
   const roles = ["support_guide", "lead_guide", "stage_guide", "logistics", "Lead"];
-  const booking = fromApiBooking({ ...dto, assignedGuides: roles.map((role, id) => ({
-    id, guideId: `guide-${id}`, guideName: `Guide ${id}`, role, status: "ASSIGNED",
-  })) });
+  const booking = fromApiBooking({
+    ...dto, assignedGuides: roles.map((role, id) => ({
+      id, guideId: `guide-${id}`, guideName: `Guide ${id}`, role, status: "ASSIGNED",
+    }))
+  });
   assert.deepEqual(booking.assignedGuides?.map(g => g.role), ["support_guide", "lead_guide", "stage_guide", "logistics", "lead_guide"]);
   assert.equal(booking.guideId, "guide-1");
 });
 
 test("passenger snapshot prices retain different age prices and a free infant", () => {
-  const booking = fromApiBooking({ ...dto, totalGuests: 3, totalAmount: 5000000,
+  const booking = fromApiBooking({
+    ...dto, totalGuests: 3, totalAmount: 5000000,
     participants: [
       { ...dto.participants[0], id: 1, price: 3000000, tierName: "Adult" },
       { ...dto.participants[0], id: 2, price: 2000000, tierName: "Child" },
       { ...dto.participants[0], id: 3, price: 0, tierName: "Infant" },
-    ] });
+    ]
+  });
   assert.deepEqual(booking.passengers?.map(p => p.price), [3000000, 2000000, 0]);
 });
 
@@ -163,9 +170,11 @@ test("server deadline, overdue and not-issued deposit states are mapped without 
   assert.equal(deposit.warning, "Hạn cọc rơi sau thời điểm khởi hành.");
   assert.equal(booking.paymentTransactions?.[0].status, "needsreview");
   assert.equal(booking.paymentTransactions?.[0].reviewNote, "Trả thiếu");
-  const legacy = fromApiBooking({ ...dto, status: "Confirmed", paymentSchedule: [
-    { id: null, stage: "deposit", description: "Đặt cọc 50%", amount: 5000000, outstanding: 5000000, status: "NotIssued" },
-  ] });
+  const legacy = fromApiBooking({
+    ...dto, status: "Confirmed", paymentSchedule: [
+      { id: null, stage: "deposit", description: "Đặt cọc 50%", amount: 5000000, outstanding: 5000000, status: "NotIssued" },
+    ]
+  });
   assert.equal(legacy.paymentRequests?.[0].status, "not_issued");
 });
 
@@ -173,16 +182,18 @@ test("a tour approved close to departure has one full payment and no balance sta
   const booking = fromApiBooking({
     ...dto, status: "Confirmed",
     paymentSchedule: [
-      { id: 11, stage: "full", description: "Thanh toán toàn bộ (tour sát ngày)", amount: 10000000, outstanding: 10000000, dueDate: "2026-11-26T00:00:00", dueAt: "2026-11-26T07:00:00Z", status: "Pending", warning: "Tour sát ngày khởi hành: thanh toán toàn bộ một lần, không chia hai đợt." },
+      { id: 11, stage: "full", description: "Thanh toán toàn bộ (tour sát ngày)", amount: 10000000, outstanding: 10000000, dueDate: "2026-11-26T00:00:00", dueAt: "2026-11-26T07:00:00Z", status: "Pending", warning: "Tour sát ngày khởi hành: thanh toán toàn bộ một lần." },
     ],
   });
   assert.equal(booking.paymentRequests?.length, 1);
   assert.equal(booking.paymentRequests?.[0].stage, "full");
   assert.equal(booking.paymentRequests?.[0].amount, 10000000);
   assert.equal(booking.depositPaid, false);
-  const paid = fromApiBooking({ ...dto, status: "Paid", paymentSchedule: [
-    { id: 11, stage: "full", description: "Thanh toán toàn bộ (tour sát ngày)", amount: 10000000, outstanding: 0, status: "Paid", paidAt: "2026-11-25T08:00:00Z" },
-  ] });
+  const paid = fromApiBooking({
+    ...dto, status: "Paid", paymentSchedule: [
+      { id: 11, stage: "full", description: "Thanh toán toàn bộ (tour sát ngày)", amount: 10000000, outstanding: 0, status: "Paid", paidAt: "2026-11-25T08:00:00Z" },
+    ]
+  });
   assert.equal(paid.depositPaid, true);
 });
 
@@ -240,79 +251,86 @@ test("balance deadline at 00:00 is shown as the end of the previous day", () => 
 
 
 test("alliance booking retains stage rows, service owners, guide routes and fee beneficiaries", () => {
-  const b=fromApiBooking({...dto,totalGuests:1,participants:[
-    {...dto.participants[0],id:1,participantIndex:1,agencyId:"agency",isPrimary:true,price:1500000},
-    {...dto.participants[0],id:2,participantIndex:1,agencyId:"partner",isPrimary:false,price:600000},
-  ],bookingAgencies:[
-    {id:1,agencyId:"agency",agencyName:"Host",isHost:true,originalAmount:1500000,finalAmount:1500000,netPayout:1500000,settlementStatus:"Unpaid",paidSurchargeAmount:0,unpaidSurchargeAmount:0},
-    {id:2,agencyId:"partner",agencyName:"Partner",isHost:false,originalAmount:600000,finalAmount:650000,netPayout:650000,settlementStatus:"Unpaid",paidSurchargeAmount:0,unpaidSurchargeAmount:50000},
-  ],snapshotHotels:[{id:3,name:"Hotel B",agencyId:"partner"}],
-  snapshotDays:[{id:10,dayNumber:2,title:"Stage B",locations:[{id:11,name:"Visit B",agencyId:"partner"}],meals:[{id:12,mealType:"lunch",name:"Meal B",agencyId:"partner"}]}],
-  attractionCheckins:[{id:1,locationId:11,agencyId:"partner",guideId:"gb",guideName:"Guide B",status:"Pending"}],
-  paymentSchedule:[{id:8,stage:"surcharge",description:"Extra",amount:50000,outstanding:50000,status:"Pending",beneficiaryAgencyId:"partner",beneficiaryAgencyName:"Partner"}],
+  const b = fromApiBooking({
+    ...dto, totalGuests: 1, participants: [
+      { ...dto.participants[0], id: 1, participantIndex: 1, agencyId: "agency", isPrimary: true, price: 1500000 },
+      { ...dto.participants[0], id: 2, participantIndex: 1, agencyId: "partner", isPrimary: false, price: 600000 },
+    ], bookingAgencies: [
+      { id: 1, agencyId: "agency", agencyName: "Host", isHost: true, originalAmount: 1500000, finalAmount: 1500000, netPayout: 1500000, settlementStatus: "Unpaid", paidSurchargeAmount: 0, unpaidSurchargeAmount: 0 },
+      { id: 2, agencyId: "partner", agencyName: "Partner", isHost: false, originalAmount: 600000, finalAmount: 650000, netPayout: 650000, settlementStatus: "Unpaid", paidSurchargeAmount: 0, unpaidSurchargeAmount: 50000 },
+    ], snapshotHotels: [{ id: 3, name: "Hotel B", agencyId: "partner" }],
+    snapshotDays: [{ id: 10, dayNumber: 2, title: "Stage B", locations: [{ id: 11, name: "Visit B", agencyId: "partner" }], meals: [{ id: 12, mealType: "lunch", name: "Meal B", agencyId: "partner" }] }],
+    attractionCheckins: [{ id: 1, locationId: 11, agencyId: "partner", guideId: "gb", guideName: "Guide B", status: "Pending" }],
+    paymentSchedule: [{ id: 8, stage: "surcharge", description: "Extra", amount: 50000, outstanding: 50000, status: "Pending", beneficiaryAgencyId: "partner", beneficiaryAgencyName: "Partner" }],
   });
-  assert.equal(b.passengers?.length,2);assert.deepEqual(b.passengers?.map(p=>p.agencyId),["agency","partner"]);
-  assert.equal(b.isCoHosted,true);assert.equal(b.bookingAgencies?.[1].finalAmount,650000);
-  assert.equal(b.tour.hotels?.[0].createdByCompanyId,"partner");assert.equal(b.tour.itinerary[0].meals?.[0].createdByCompanyId,"partner");
-  assert.equal(b.attractionCheckins?.[0].agencyId,"partner");assert.equal(b.paymentRequests?.[0].beneficiaryAgencyId,"partner");
+  assert.equal(b.passengers?.length, 2); assert.deepEqual(b.passengers?.map(p => p.agencyId), ["agency", "partner"]);
+  assert.equal(b.isCoHosted, true); assert.equal(b.bookingAgencies?.[1].finalAmount, 650000);
+  assert.equal(b.tour.hotels?.[0].createdByCompanyId, "partner"); assert.equal(b.tour.itinerary[0].meals?.[0].createdByCompanyId, "partner");
+  assert.equal(b.attractionCheckins?.[0].agencyId, "partner"); assert.equal(b.paymentRequests?.[0].beneficiaryAgencyId, "partner");
 });
 
 
-test("partner response remains scoped in the UI even when the tour catalogue contains the full tour",()=>{
- const own={id:2,agencyId:"partner",agencyName:"Partner",isHost:false,originalAmount:600000,finalAmount:650000,netPayout:650000,settlementStatus:"Unpaid",paidSurchargeAmount:0,unpaidSurchargeAmount:50000};
- const fullTour=fromApiBooking({...dto,totalAmount:99999999}).tour;
- const b=fromApiBooking({...dto,isPartnerView:true,totalAmount:650000,baseTourAmount:600000,bookingAgencies:[own],snapshotDays:[],snapshotHotels:[],paymentSchedule:[],paymentTransactions:[]},[fullTour]);
- assert.equal(b.tour.price,650000);
- assert.equal(b.isPartnerView,true);assert.equal(b.isCoHosted,true);assert.equal(b.totalPrice,650000);assert.equal(b.bookingAgencies?.length,1);assert.equal(b.coHosts?.[0].role,"partner");
- assert.deepEqual(b.paymentRequests,[]);assert.deepEqual(b.paymentTransactions,[]);assert.equal(b.travelContract,undefined);assert.deepEqual(b.tour.itinerary,[]);
+test("partner response remains scoped in the UI even when the tour catalogue contains the full tour", () => {
+  const own = { id: 2, agencyId: "partner", agencyName: "Partner", isHost: false, originalAmount: 600000, finalAmount: 650000, netPayout: 650000, settlementStatus: "Unpaid", paidSurchargeAmount: 0, unpaidSurchargeAmount: 50000 };
+  const fullTour = fromApiBooking({ ...dto, totalAmount: 99999999 }).tour;
+  const b = fromApiBooking({ ...dto, isPartnerView: true, totalAmount: 650000, baseTourAmount: 600000, bookingAgencies: [own], snapshotDays: [], snapshotHotels: [], paymentSchedule: [], paymentTransactions: [] }, [fullTour]);
+  assert.equal(b.tour.price, 650000);
+  assert.equal(b.isPartnerView, true); assert.equal(b.isCoHosted, true); assert.equal(b.totalPrice, 650000); assert.equal(b.bookingAgencies?.length, 1); assert.equal(b.coHosts?.[0].role, "partner");
+  assert.deepEqual(b.paymentRequests, []); assert.deepEqual(b.paymentTransactions, []); assert.equal(b.travelContract, undefined); assert.deepEqual(b.tour.itinerary, []);
 });
 
 
-test("partner sees the whole itinerary and ownership names while only its own financial allocation is present",()=>{
- const agencies=[{agencyId:"agency",agencyName:"Host Travel"},{agencyId:"partner",agencyName:"Partner Travel"}];
- const b=fromApiBooking({...dto,isPartnerView:true,agencyDirectory:agencies,totalAmount:650000,
-   bookingAgencies:[{id:2,agencyId:"partner",agencyName:"Partner Travel",isHost:false,originalAmount:600000,finalAmount:650000,netPayout:650000,settlementStatus:"Unpaid",paidSurchargeAmount:0,unpaidSurchargeAmount:50000}],
-   snapshotDays:[{id:10,dayNumber:1,title:"Host day",locations:[{id:11,name:"Host visit",agencyId:"agency"}],meals:[{id:12,mealType:"lunch",name:"Host meal",agencyId:"agency"}]},{id:20,dayNumber:2,title:"Partner day",locations:[{id:21,name:"Partner visit",agencyId:"partner"}],meals:[]}],
-   snapshotHotels:[{id:13,name:"Host hotel",agencyId:"agency"},{id:23,name:"Partner hotel",agencyId:"partner"}],paymentSchedule:[],paymentTransactions:[]});
- assert.deepEqual(b.agencyDirectory,agencies);assert.equal(b.tour.itinerary.length,2);assert.equal(b.tour.hotels?.length,2);
- assert.equal(b.tour.itinerary[0].locations[0].createdByCompanyId,"agency");assert.equal(b.tour.itinerary[1].locations[0].createdByCompanyId,"partner");
- assert.equal(b.tour.itinerary[0].meals?.[0].createdByCompanyId,"agency");assert.equal(b.bookingAgencies?.length,1);assert.equal(b.totalPrice,650000);
+test("partner sees the whole itinerary and ownership names while only its own financial allocation is present", () => {
+  const agencies = [{ agencyId: "agency", agencyName: "Host Travel" }, { agencyId: "partner", agencyName: "Partner Travel" }];
+  const b = fromApiBooking({
+    ...dto, isPartnerView: true, agencyDirectory: agencies, totalAmount: 650000,
+    bookingAgencies: [{ id: 2, agencyId: "partner", agencyName: "Partner Travel", isHost: false, originalAmount: 600000, finalAmount: 650000, netPayout: 650000, settlementStatus: "Unpaid", paidSurchargeAmount: 0, unpaidSurchargeAmount: 50000 }],
+    snapshotDays: [{ id: 10, dayNumber: 1, title: "Host day", locations: [{ id: 11, name: "Host visit", agencyId: "agency" }], meals: [{ id: 12, mealType: "lunch", name: "Host meal", agencyId: "agency" }] }, { id: 20, dayNumber: 2, title: "Partner day", locations: [{ id: 21, name: "Partner visit", agencyId: "partner" }], meals: [] }],
+    snapshotHotels: [{ id: 13, name: "Host hotel", agencyId: "agency" }, { id: 23, name: "Partner hotel", agencyId: "partner" }], paymentSchedule: [], paymentTransactions: []
+  });
+  assert.deepEqual(b.agencyDirectory, agencies); assert.equal(b.tour.itinerary.length, 2); assert.equal(b.tour.hotels?.length, 2);
+  assert.equal(b.tour.itinerary[0].locations[0].createdByCompanyId, "agency"); assert.equal(b.tour.itinerary[1].locations[0].createdByCompanyId, "partner");
+  assert.equal(b.tour.itinerary[0].meals?.[0].createdByCompanyId, "agency"); assert.equal(b.bookingAgencies?.length, 1); assert.equal(b.totalPrice, 650000);
 });
 
-const bookedHost={id:1,agencyId:"agency",agencyName:"Host A",isHost:true,originalAmount:10000000,finalAmount:10000000,netPayout:10000000,settlementStatus:"Unpaid",paidSurchargeAmount:0,unpaidSurchargeAmount:0};
-const bookedPartner={...bookedHost,id:2,agencyId:"partner",agencyName:"Partner B",isHost:false};
-test("booking single-agency v1 never inherits alliance metadata from current tour v2",()=>{
-  const currentTour={...fromApiBooking(dto).tour,version:2,isCoHosted:true,coHosts:[
-    {companyId:"agency",companyName:"A",role:"lead" as const,status:"accepted" as const},
-    {companyId:"partner",companyName:"B",role:"partner" as const,status:"accepted" as const}
-  ]};
-  for(const snapshotDays of [undefined,[],[{id:1,dayNumber:1,title:"Booked day",locations:[],meals:[]}]]) {
-    const booking=fromApiBooking({...dto,bookingAgencies:[bookedHost],snapshotDays},[currentTour]);
-    assert.equal(booking.isCoHosted,false);assert.equal(booking.tour.isCoHosted,false);
-    assert.deepEqual(booking.coHosts?.map(h=>h.companyId),["agency"]);
-    assert.deepEqual(booking.tour.coHosts?.map(h=>h.companyId),["agency"]);
-    assert.equal(currentTour.isCoHosted,true);assert.equal(currentTour.coHosts.length,2);
+const bookedHost = { id: 1, agencyId: "agency", agencyName: "Host A", isHost: true, originalAmount: 10000000, finalAmount: 10000000, netPayout: 10000000, settlementStatus: "Unpaid", paidSurchargeAmount: 0, unpaidSurchargeAmount: 0 };
+const bookedPartner = { ...bookedHost, id: 2, agencyId: "partner", agencyName: "Partner B", isHost: false };
+test("booking single-agency v1 never inherits alliance metadata from current tour v2", () => {
+  const currentTour = {
+    ...fromApiBooking(dto).tour, version: 2, isCoHosted: true, coHosts: [
+      { companyId: "agency", companyName: "A", role: "lead" as const, status: "accepted" as const },
+      { companyId: "partner", companyName: "B", role: "partner" as const, status: "accepted" as const }
+    ]
+  };
+  for (const snapshotDays of [undefined, [], [{ id: 1, dayNumber: 1, title: "Booked day", locations: [], meals: [] }]]) {
+    const booking = fromApiBooking({ ...dto, bookingAgencies: [bookedHost], snapshotDays }, [currentTour]);
+    assert.equal(booking.isCoHosted, false); assert.equal(booking.tour.isCoHosted, false);
+    assert.deepEqual(booking.coHosts?.map(h => h.companyId), ["agency"]);
+    assert.deepEqual(booking.tour.coHosts?.map(h => h.companyId), ["agency"]);
+    assert.equal(currentTour.isCoHosted, true); assert.equal(currentTour.coHosts.length, 2);
   }
 });
-test("booking alliance membership remains when current source tour has only its lead",()=>{
-  const currentTour={...fromApiBooking(dto).tour,version:3,isCoHosted:false,coHosts:[]};
-  const booking=fromApiBooking({...dto,bookingAgencies:[bookedHost,bookedPartner]},[currentTour]);
-  assert.equal(booking.isCoHosted,true);assert.equal(booking.tour.isCoHosted,true);
-  assert.deepEqual(booking.tour.coHosts?.map(h=>h.companyId),["agency","partner"]);
+test("booking alliance membership remains when current source tour has only its lead", () => {
+  const currentTour = { ...fromApiBooking(dto).tour, version: 3, isCoHosted: false, coHosts: [] };
+  const booking = fromApiBooking({ ...dto, bookingAgencies: [bookedHost, bookedPartner] }, [currentTour]);
+  assert.equal(booking.isCoHosted, true); assert.equal(booking.tour.isCoHosted, true);
+  assert.deepEqual(booking.tour.coHosts?.map(h => h.companyId), ["agency", "partner"]);
 });
-test("missing booking allocation data never invents agencies from a newer catalogue version",()=>{
-  const currentTour={...fromApiBooking(dto).tour,isCoHosted:true,coHosts:[{companyId:"partner",companyName:"B",role:"partner" as const,status:"pending" as const}]};
-  const booking=fromApiBooking({...dto,bookingAgencies:undefined},[currentTour]);
-  assert.equal(booking.isCoHosted,false);assert.equal(booking.tour.isCoHosted,false);
-  assert.deepEqual(booking.coHosts,[]);assert.deepEqual(booking.tour.coHosts,[]);
+test("missing booking allocation data never invents agencies from a newer catalogue version", () => {
+  const currentTour = { ...fromApiBooking(dto).tour, isCoHosted: true, coHosts: [{ companyId: "partner", companyName: "B", role: "partner" as const, status: "pending" as const }] };
+  const booking = fromApiBooking({ ...dto, bookingAgencies: undefined }, [currentTour]);
+  assert.equal(booking.isCoHosted, false); assert.equal(booking.tour.isCoHosted, false);
+  assert.deepEqual(booking.coHosts, []); assert.deepEqual(booking.tour.coHosts, []);
 });
 
 test("assigned guides and check-in badges preserve avatars across reloads", () => {
   const assigned = { id: 1, guideId: "guide-a", guideName: "Guide A", guideAvatar: "/api/v1/files/avatars/a.jpg", status: "ASSIGNED", agencyId: "agency" };
-  const booking = fromApiBooking({ ...dto, assignedGuides: [assigned], attractionCheckins: [
-    { id: 2, locationId: 11, agencyId: "agency", guideId: "guide-a", guideName: "Guide A", status: "Pending" },
-    { id: 3, locationId: 12, agencyId: "agency", guideId: "guide-b", guideName: "Guide B", guideAvatar: "/api/v1/files/avatars/b.jpg", status: "Pending" },
-  ] });
+  const booking = fromApiBooking({
+    ...dto, assignedGuides: [assigned], attractionCheckins: [
+      { id: 2, locationId: 11, agencyId: "agency", guideId: "guide-a", guideName: "Guide A", status: "Pending" },
+      { id: 3, locationId: 12, agencyId: "agency", guideId: "guide-b", guideName: "Guide B", guideAvatar: "/api/v1/files/avatars/b.jpg", status: "Pending" },
+    ]
+  });
   assert.equal(booking.assignedGuides?.[0].guideAvatar, assigned.guideAvatar);
   assert.equal(booking.attractionCheckins?.[0].guideAvatar, assigned.guideAvatar);
   assert.equal(booking.attractionCheckins?.[1].guideAvatar, "/api/v1/files/avatars/b.jpg");

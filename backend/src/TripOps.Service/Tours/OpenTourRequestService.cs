@@ -366,6 +366,12 @@ public sealed partial class OpenTourRequestService(TripOpsDbContext db, AccountS
         var offer = await db.TourRequestOffers.SingleOrDefaultAsync(o => o.TourDesignRequestId == id && o.AgencyId == actor, ct);
         if (offer is { Status: not "skipped" }) return await ToAgencySingleAsync(request, offer, actor, withPlan: true, ct);
         Require(request.Status == CustomRequestStatus.Open, "Yêu cầu đã đóng.");
+        // Chưa nộp đủ ký quỹ thì không nhận yêu cầu mới.
+        var deposit = await db.BusinessProfiles.AsNoTracking().Where(p => p.UserId == actor)
+            .Select(p => new { p.DepositRequired, p.DepositBalance }).SingleOrDefaultAsync(ct);
+        if (deposit is not null && deposit.DepositBalance < deposit.DepositRequired)
+            throw new TourException(409, $"Bạn cần nộp đủ ký quỹ ({deposit.DepositRequired:N0}đ, hiện có {deposit.DepositBalance:N0}đ) trước khi nhận yêu cầu mới. " +
+                "Vào Thu chi → Ký quỹ & công nợ để nộp.");
         if (offer is null) { offer = new TourRequestOffer { TourDesignRequestId = id, AgencyId = actor }; db.TourRequestOffers.Add(offer); }
         offer.Status = "active"; offer.UpdatedAt = DateTime.UtcNow;
         if (offer.PlanJson is null && request.SourceSnapshotJson is not null

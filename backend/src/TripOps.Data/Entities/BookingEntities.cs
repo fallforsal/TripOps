@@ -275,4 +275,6 @@ public DateTime? UpdatedAt { get; set; } = DateTime.UtcNow;
 public virtual Booking Booking { get; set; } = null!;
 public virtual User Agency { get; set; } = null!;
 public virtual ICollection<AgencyAdvance> Advances { get; set; } = new List<AgencyAdvance>();
+/// <summary>Các khoản Agency phải hoàn lại tiền ứng của dòng này (khách hủy / Agency xin hủy).</summary>
+public virtual ICollection<AgencyRepayment> Repayments { get; set; } = new List<AgencyRepayment>();
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, Building2, CalendarDays, CheckCircle2, ChevronDown, Clock, EyeOff, FileText, Handshake, Loader2, Mail, MapPin, MessageCircle, Phone, Pin, PinOff, Route, Send, Sparkles,
   SquarePen, Users, XCircle,
+  AlertTriangle,
 } from "lucide-react";
 import type { Service, Tour, TourCompany } from "@/app/types";
 import { Button } from "@/app/components/ui/button";
@@ -31,7 +32,7 @@ const STATE: Record<OpenRequestState, { label: string; tone: string }> = {
   accepted: { label: "Đã nhận · chưa gửi khách", tone: "bg-sky-50 text-[#075985] border-sky-200" },
   sent: { label: "Đã gửi lộ trình cho khách", tone: "bg-indigo-50 text-indigo-700 border-indigo-200" },
   selected: { label: "Được khách chọn", tone: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  lost: { label: "Khách chọn công ty khác", tone: "bg-slate-100 text-slate-600 border-slate-200" },
+  lost: { label: "Khách chọn công ty khác", tone: "bg-orange-50 text-orange-800 border-orange-300" },
   expired: { label: "Hết hạn", tone: "bg-slate-100 text-slate-500 border-slate-200" },
   cancelled: { label: "Khách đã hủy", tone: "bg-slate-100 text-slate-500 border-slate-200" },
 };
@@ -500,7 +501,9 @@ function OpenRequestCard({ request: r, now, busy, pinned = false, onTogglePin, o
         ? "border-[#075985]/45 bg-sky-50/20 ring-1 ring-[#075985]/15"
         : r.state === "new"
           ? "border-amber-200 bg-white"
-          : "border-slate-200 bg-white"
+          : r.state === "lost"
+            ? "border-orange-300 bg-orange-50/30"
+            : "border-slate-200 bg-white"
     }`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${state.tone}`}>{state.label}</span>
@@ -537,6 +540,13 @@ function OpenRequestCard({ request: r, now, busy, pinned = false, onTogglePin, o
           </button>
         )}
       </div>
+
+      {r.state === "lost" && (
+        <p className="flex items-start gap-2 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-medium text-orange-900">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-600" />
+          Khách đã chọn công ty khác. Yêu cầu đã đóng với công ty bạn, bản lộ trình của bạn chỉ còn để xem lại.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)] lg:items-center">
         <div className="min-w-0">
@@ -635,7 +645,7 @@ function OpenRequestBar({ request: r, busy, now, onBack, onInspect, onAccept, on
 }) {
   const state = STATE[r.state];
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+    <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white p-4 shadow-2xs ${r.state === "lost" ? "border-orange-300" : "border-slate-200"}`}>
       <div className="space-y-1">
         <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#075985]">
           <ArrowLeft className="h-3.5 w-3.5" /> Quay lại danh sách
@@ -648,7 +658,8 @@ function OpenRequestBar({ request: r, busy, now, onBack, onInspect, onAccept, on
         <p className="text-xs text-slate-500">
           {r.state === "new" ? "Lộ trình khách lên với AI. Nhận yêu cầu để có bản riêng: chỉnh giờ, điểm tham quan, thêm khách sạn, nhà hàng và giá."
             : mine(r.state) ? "Bản lộ trình của công ty bạn, đúng như khách sẽ thấy." : r.state === "selected"
-              ? "Khách đã chọn công ty bạn. Yêu cầu đã chuyển sang tab Đã được khách chọn để hoàn thiện tour." : "Yêu cầu đã đóng."}
+              ? "Khách đã chọn công ty bạn. Yêu cầu đã chuyển sang tab Đã được khách chọn để hoàn thiện tour."
+              : r.state === "lost" ? "Khách đã chọn công ty khác. Yêu cầu đã đóng với công ty bạn." : "Yêu cầu đã đóng."}
           {r.additionalInfo ? ` Ghi chú của khách: ${r.additionalInfo.split("\n")[0]}` : ""}
         </p>
       </div>

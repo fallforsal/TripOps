@@ -195,7 +195,17 @@ export function AdminAdvancePanel({ onChanged }: { onChanged?: () => void }) {
                 return (
                   <tr key={p.bookingAgencyId} className="border-b border-gray-50 align-top">
                     <td className="py-3 pr-3">
-                      <p className="font-semibold text-gray-900">{p.bookingCode}</p>
+                      <p className="flex items-center gap-1.5 font-semibold text-gray-900">
+                        {p.urgent && (
+                          <span
+                            className="rounded-full border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-rose-700"
+                            title="Khởi hành dưới 15 ngày kể từ lúc khách thanh toán: không có thời gian hủy miễn phí, ứng ngay được."
+                          >
+                            Gấp
+                          </span>
+                        )}
+                        {p.bookingCode}
+                      </p>
                       <p className="text-xs text-gray-500">{p.tourName}</p>
                       <p className="text-xs text-gray-700">
                         {p.agencyName}

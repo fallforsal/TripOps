@@ -48,6 +48,7 @@ import { AdminAdvancePanel } from "@/app/components/admin/AdminAdvancePanel";
 import { SettlementStat } from "@/app/components/admin/SettlementStat";
 import { ListPager } from "@/app/components/common/ListPager";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/tabs";
+import { AdminLiabilityPanel } from "@/app/components/admin/AdminLiabilityPanel";
 import { pageSlice } from "@/app/lib/pagination";
 
 type Filter = "all" | SettlementStatus;
@@ -348,7 +349,13 @@ export function AdminSettlementManagement() {
           <TabsTrigger value="settlements" className={TAB}>
             Quyết toán sau tour
           </TabsTrigger>
+          <TabsTrigger value="liabilities" className={TAB}>
+            Ký quỹ &amp; công nợ
+          </TabsTrigger>
         </TabsList>
+        <TabsContent value="liabilities" className="mt-0">
+          <AdminLiabilityPanel />
+        </TabsContent>
         <TabsContent value="advances" className="mt-0">
           <AdminAdvancePanel onChanged={() => void load()} />
         </TabsContent>

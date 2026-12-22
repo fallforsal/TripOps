@@ -141,7 +141,8 @@ public sealed class AccountService(TripOpsDbContext db, CloudinaryStorage storag
         var url = user.BusinessProfile?.BusinessLicenseUrl;
         if (image is not null) url = await storage.Upload(id, image, mime!, ct);
         if (url is null) throw new AccountException(400, "Vui lòng tải ảnh giấy phép.");
-        var profile = user.BusinessProfile ?? new BusinessProfile { UserId = user.Id };
+        var profile = user.BusinessProfile ?? new BusinessProfile { UserId = user.Id,
+            DepositRequired = user.Role == UserRole.TravelAgency ? BusinessProfile.DefaultAgencyDeposit : 0 };
         if (user.BusinessProfile is null) db.BusinessProfiles.Add(profile);
         profile.BusinessName = request.BusinessName.Trim(); profile.TaxCode = request.TaxCode.Trim();
         profile.BusinessAddress = request.BusinessAddress.Trim(); profile.Description = request.Description?.Trim();
@@ -288,7 +289,8 @@ public sealed class AccountService(TripOpsDbContext db, CloudinaryStorage storag
             user.BusinessProfile = new BusinessProfile { UserId = user.Id, BusinessName = request.BusinessName!.Trim(),
                 TaxCode = request.TaxCode!.Trim(), BusinessAddress = request.BusinessAddress!.Trim(),
                 BusinessLicenseUrl = request.BusinessLicenseUrl!.Trim(), Description = request.Description?.Trim(),
-                Status = BusinessProfileStatus.Approved, ApprovedAt = DateTime.UtcNow };
+                Status = BusinessProfileStatus.Approved, ApprovedAt = DateTime.UtcNow,
+                DepositRequired = role == UserRole.TravelAgency ? BusinessProfile.DefaultAgencyDeposit : 0 };
         }
         if (role == UserRole.TourGuide)
         {

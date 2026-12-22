@@ -29,6 +29,10 @@ public sealed partial class AgencySettlementService(TripOpsDbContext db, PayOsPa
 {
     public const string MethodPayOs = "PAYOS";
     public const string MethodManual = "MANUAL";
+    public const string RepaymentPending = "pending";
+    public const string RepaymentPaid = "paid";
+    public const string RepaymentAgencyCancel = "agency_cancel";
+    public const string RepaymentCustomerCancel = "customer_cancel";
     private static readonly CultureInfo Vietnamese = new("vi-VN");
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
 
@@ -94,6 +98,10 @@ public sealed partial class AgencySettlementService(TripOpsDbContext db, PayOsPa
                 .Where(a => rowIds.Contains(a.BookingAgencyId) && a.Status == SettlementStatus.Paid)
                 .Select(a => new { a.BookingAgencyId, a.Amount }).ToListAsync(ct))
             .GroupBy(a => a.BookingAgencyId).ToDictionary(g => g.Key, g => g.Sum(a => a.Amount));
+        var repaid = (await db.AgencyRepayments.AsNoTracking()
+                .Where(r => rowIds.Contains(r.BookingAgencyId) && r.Status == RepaymentPaid)
+                .Select(r => new { r.BookingAgencyId, r.Amount }).ToListAsync(ct))
+            .GroupBy(r => r.BookingAgencyId).ToDictionary(g => g.Key, g => g.Sum(r => r.Amount));
         foreach (var row in booking.BookingAgencies.Where(r => r.SettlementStatus is null or SettlementStatus.Unpaid))
         {
             var share = CancellationShare(booking, row, retained);
@@ -104,7 +112,7 @@ public sealed partial class AgencySettlementService(TripOpsDbContext db, PayOsPa
             var autoAt = now.AddDays(options.AutoPayoutDelayDays);
             row.AutoPayoutAt = autoAt;
             row.UpdatedAt = now;
-            var advance = advanced.GetValueOrDefault(row.Id);
+            var advance = Math.Max(0, advanced.GetValueOrDefault(row.Id) - repaid.GetValueOrDefault(row.Id));
             var net = Math.Max(0, share - Money(share * row.FeePercent.Value / 100m) - advance);
             db.WorkflowNotifications.Add(new WorkflowNotification
             {
@@ -698,7 +706,8 @@ public sealed partial class AgencySettlementService(TripOpsDbContext db, PayOsPa
         var percent = row.FeePercent ?? options.DefaultFeePercent;
         var fee = Money(gross * percent / 100m);
         // Trừ phần đã ứng trước khởi hành, rồi trừ công nợ (nếu có) trong phạm vi số còn lại.
-        var advancePaid = row.Advances.Where(a => a.Status == SettlementStatus.Paid).Sum(a => a.Amount);
+        // Tiền ứng Agency đã hoàn lại cho TripOps (khách hủy) không còn bị trừ.
+        var advancePaid = AdvanceOutstanding(row);
         var remaining = Math.Max(0, gross - fee - advancePaid);
         var debtDeduction = Math.Min(Math.Max(0, outstandingDebt), remaining);
         var net = remaining - debtDeduction;
@@ -727,6 +736,8 @@ public sealed partial class AgencySettlementService(TripOpsDbContext db, PayOsPa
         if (openRefund) payoutBlockers.Add("Booking đang có yêu cầu hủy/hoàn tiền chưa xử lý xong.");
         if (row.Advances.Any(a => a.Status == SettlementStatus.Processing))
             payoutBlockers.Add("Đang có lệnh ứng trước chờ payOS báo kết quả.");
+        if (row.Repayments.FirstOrDefault(r => r.Status is RepaymentPending or "overdue") is { } owed)
+            payoutBlockers.Add($"Agency chưa hoàn {Vnd(owed.Amount)} tiền ứng (hạn {VietnamText(DateTime.SpecifyKind(owed.DueAt, DateTimeKind.Utc))}): quyết toán sau khi Agency hoàn đủ.");
         if (!cancelled && alliance && booking.BookingAgencies.Sum(a => a.FinalAmount) != booking.TotalAmount)
             payoutBlockers.Add("Tổng phân bổ cho các Agency chưa khớp tổng giá booking. Cần đối soát trước khi quyết toán.");
         if (net <= 0) payoutBlockers.Add("Số tiền Agency nhận bằng 0.");
@@ -828,6 +839,7 @@ public sealed partial class AgencySettlementService(TripOpsDbContext db, PayOsPa
     private IQueryable<BookingAgency> Rows() => db.BookingAgencies.AsNoTrackingWithIdentityResolution()
         .Include(a => a.Agency).ThenInclude(u => u.BusinessProfile)
         .Include(a => a.Advances)
+        .Include(a => a.Repayments)
         .Include(a => a.Booking).ThenInclude(b => b.Tour)
         .Include(a => a.Booking).ThenInclude(b => b.PaymentTransactions)
         .Include(a => a.Booking).ThenInclude(b => b.RefundRequests)
@@ -854,6 +866,7 @@ public sealed partial class AgencySettlementService(TripOpsDbContext db, PayOsPa
         var row = await db.BookingAgencies
             .Include(a => a.Agency).ThenInclude(u => u.BusinessProfile)
             .Include(a => a.Advances)
+            .Include(a => a.Repayments)
             .Include(a => a.Booking).ThenInclude(b => b.PaymentTransactions)
             .Include(a => a.Booking).ThenInclude(b => b.RefundRequests)
             .Include(a => a.Booking).ThenInclude(b => b.BookingAgencies)

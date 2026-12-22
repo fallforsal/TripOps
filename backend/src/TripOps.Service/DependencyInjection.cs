@@ -49,6 +49,8 @@ public static class DependencyInjection
         services.AddSingleton(sp => Settlements.SettlementOptions.From(sp.GetRequiredService<IConfiguration>()));
         services.AddScoped<Settlements.AgencySettlementService>();
         services.AddHostedService<Settlements.SettlementWorker>();
+        services.AddScoped<Settlements.AgencyLiabilityService>();
+        services.AddHostedService<Settlements.AgencyLiabilityWorker>();
         // Agency chủ trì xem (chỉ đọc) lịch sử hoàn tiền của khách — UC-068/UC-069.
         services.AddScoped<Refunds.AgencyRefundsService>();
         // Đánh giá tour (sao Agency tính bằng công thức) và khiếu nại khách ↔ Admin.

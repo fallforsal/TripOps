@@ -853,11 +853,16 @@ function Application() {
   const handleAgencyCancelBooking = async (bookingId: string, reason: string): Promise<boolean> => {
     try {
       const updated = applyServerBooking(await agencyCancelBooking(Number(bookingId), reason));
-      toast.success(
-        updated.status === "cancelled"
-          ? "Đã hủy đơn đặt tour."
-          : "Đã hủy đơn. Admin sẽ hoàn tiền cho khách theo chính sách.",
-      );
+      if (updated.status !== "cancelled") {
+        // Agency đang giữ tiền TripOps đã ứng: đơn chỉ được hủy sau khi hoàn đủ (48 giờ).
+        toast.warning(
+          "Đơn chưa bị hủy vì bạn đang giữ tiền TripOps đã ứng trước. Hoàn đủ trong 48 giờ thì đơn mới được hủy; " +
+            "quá hạn thì yêu cầu hủy mất hiệu lực và bạn vẫn phải tổ chức tour.",
+        );
+        window.location.hash = "#/agency/finance?tab=liabilities";
+        return true;
+      }
+      toast.success((updated.paidAmount ?? 0) > 0 ? "Đã hủy đơn. Admin sẽ hoàn tiền cho khách theo chính sách." : "Đã hủy đơn đặt tour.");
       return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Không hủy được đơn.");
