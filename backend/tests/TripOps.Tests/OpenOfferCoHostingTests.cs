@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TripOps.Service.Tours;
 
 namespace TripOps.Tests;
@@ -102,5 +103,54 @@ public sealed partial class TourFlowTests
         Assert.Equal(2400000m, partnerWorkingTour.Configuration.BasePrice);
         Assert.Equal(900000m, partnerWorkingTour.Configuration.AgencyPricing!.Single(p => p.AgencyId == "other").Tiers.Single(t => t.MinAge == 12).PricePerGuest);
         Assert.Contains(partnerWorkingTour.Configuration.Timelines![0].Activities!, a => a.Id == "partner-open-act");
+    }
+
+    [Fact]
+    public async Task Choosing_cohosted_open_offer_with_legacy_zero_code_succeeds_even_when_zero_code_tour_exists()
+    {
+        await using var app = new App(withCloudinary: true);
+        await app.Initialize();
+        using var customer = await app.Login("customer");
+        using var lead = await app.Login("agency");
+        using var partner = await app.Login("other");
+
+        // Tạo sẵn 1 tour có tour_code = "0" giống dữ liệu cũ bị kẹt trong DB.
+        await Read<TourDto>(await lead.PostAsJsonAsync(Root, Complete() with { Code = "0" }), HttpStatusCode.Created);
+
+        var req = await Read<DesignRequestDto>(await SendOpen(customer), HttpStatusCode.Created);
+        await Read<OpenRequestDto>(await lead.PostAsync($"{AgencyOpen}/{req.Id}/accept", null));
+        var frames = new PricingTierInput[]
+        {
+            new("Người lớn", 12, 120, 1500000m, 0),
+            new("Trẻ em", 2, 11, 1000000m, 1),
+        };
+        await Read<OpenRequestDto>(await lead.PutAsJsonAsync($"{AgencyOpen}/{req.Id}/plan",
+            new OpenPlanInput(Complete() with { Code = "0", Name = "Liên minh mã 0", PricingTiers = frames, BasePrice = 1500000m }, Version: 1, CreateNewVersion: false)));
+        await Read<DesignCoHostDto[]>(await lead.PostAsJsonAsync($"{AgencyOpen}/{req.Id}/co-hosts",
+            new InviteDesignCoHost("other", Segment: "Chặng 2", Budget: 900000m, Version: 1)));
+        var incoming = Assert.Single(await Read<OpenPartnerInvitationDto[]>(await partner.GetAsync($"{AgencyOpen}/invitations")));
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await partner.PostAsJsonAsync($"{AgencyOpen}/{req.Id}/co-hosts/decision?offerId={incoming.OfferId}",
+                new DesignCoHostDecision("accept", Version: 1))).StatusCode);
+        var working = await Read<TourDto>(await partner.GetAsync($"{AgencyOpen}/{req.Id}/working-offer?offerId={incoming.OfferId}&version=1"));
+        var partnerTiers = working.Configuration.AgencyPricing!.Single(p => p.AgencyId == "agency").Tiers
+            .Select(t => t with { PricePerGuest = t.MinAge == 12 ? 900000m : 500000m }).ToArray();
+        await Read<TourDto>(await partner.PutAsJsonAsync($"{AgencyOpen}/{req.Id}/segment?offerId={incoming.OfferId}",
+            new DesignSegmentInput(working.Revision, working.Configuration.Timelines!, partnerTiers, Version: 1)));
+        await Read<OpenRequestDto>(await lead.PostAsync($"{AgencyOpen}/{req.Id}/send?version=1", null));
+
+        // Cố tình chèn "code":"0" vào plan_json để giả lập dữ liệu đã lưu từ trước khi sửa.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TripOps.Data.TripOpsDbContext>();
+            var offer = await db.TourRequestOffers.SingleAsync(o => o.TourDesignRequestId == req.Id);
+            offer.PlanJson = offer.PlanJson!.Replace("\"code\":null", "\"code\":\"0\"");
+            await db.SaveChangesAsync();
+        }
+
+        var chosen = await Read<DesignRequestDto>(await customer.PostAsJsonAsync($"{OpenRoot}/{req.Id}/choose", new ChooseOfferInput("agency")));
+        Assert.Equal("designed", chosen.Status);
+        var leadWorking = await Read<TourDto>(await lead.GetAsync($"/api/v1/agency/tour-design-requests/{req.Id}/working-tour?version=1"));
+        Assert.StartsWith("TC-", leadWorking.Code);
     }
 }

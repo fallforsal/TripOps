@@ -26,51 +26,6 @@ public sealed partial class DesignRequestService(TripOpsDbContext db, AccountSer
             }).ToArray() })).ToArray();
     }
 
-    public async Task<DesignRequestDto> Create(string actor, CreateDesignRequestInput input, CancellationToken ct)
-    {
-        await Customer(actor, ct);
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        Require(input.DepartureDate.Date >= DateTime.UtcNow.Date && input.ReturnDate.Date >= input.DepartureDate.Date,
-            "Ngày đi/về không hợp lệ.");
-        Require(!string.IsNullOrWhiteSpace(input.Destination) && !string.IsNullOrWhiteSpace(input.ContactName),
-            "Vui lòng nhập điểm đến và người liên hệ.");
-        var departureProvince = string.IsNullOrWhiteSpace(input.DepartureProvinceCode) ? null : VietnamProvinceCatalog.Find(input.DepartureProvinceCode);
-        Require(string.IsNullOrWhiteSpace(input.DepartureProvinceCode) || departureProvince is not null, "Tỉnh/thành khởi hành không hợp lệ.");
-        var agency = await db.Users.Include(u => u.BusinessProfile).SingleOrDefaultAsync(u => u.Id == input.AgencyId &&
-            u.Role == UserRole.TravelAgency && u.Status == UserStatus.Active && u.BusinessProfile != null &&
-            u.BusinessProfile.Status == BusinessProfileStatus.Approved, ct)
-            ?? throw new TourException(422, "Agency đã chọn không khả dụng.");
-        var request = new TourDesignRequest {
-            CustomerId = actor, AgencyId = agency.Id, ContactName = input.ContactName.Trim(),
-            ContactEmail = input.ContactEmail.Trim(), ContactPhone = input.ContactPhone.Trim(),
-            Destination = input.Destination.Trim(), StartDate = input.DepartureDate.Date,
-            DepartureProvinceCode = departureProvince?.Code,
-            EndDate = input.ReturnDate.Date, NumberOfGuests = input.NumberOfPeople,
-            BudgetPerPerson = input.BudgetPerPerson, HotelRatingRequirement = input.HotelStars,
-            SpecialRequirements = input.AdditionalInfo, BusinessName = input.BusinessName,
-            Status = CustomRequestStatus.Pending
-        };
-        if (input.SourceTourId.HasValue)
-        {
-            var source = await tours.PublicGet(input.SourceTourId.Value, ct);
-            Require(source.Configuration != null, "Tour mẫu không khả dụng.");
-            Require(await db.Tours.AnyAsync(t => t.Id == source.Id && t.AgencyId == agency.Id && t.IsRequest != true, ct), "Hãy gửi tới Agency sở hữu Tour mẫu.");
-            request.SourceTourId = source.Id;
-            request.SourceSnapshotJson = JsonSerializer.Serialize(source.Configuration, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        }
-        if (input.InitialChanges.HasValue)
-        {
-            Require(input.SourceTourId.HasValue && input.InitialChanges.Value.ValueKind == JsonValueKind.Object && input.InitialChanges.Value.GetRawText().Length <= 100000, "Đề xuất tùy chỉnh không hợp lệ.");
-            request.InitialChangesJson = input.InitialChanges.Value.GetRawText();
-        }
-        db.TourDesignRequests.Add(request);
-        db.TourDesignRequestAgencies.Add(new TourDesignRequestAgency {TourDesignRequest=request,AgencyId=agency.Id,IsHost=true,Status="pending"});
-        await db.SaveChangesAsync(ct);
-        db.WorkflowNotifications.Add(new WorkflowNotification { UserId = agency.Id, RequestId = request.Id, Message = "Có yêu cầu thiết kế Tour mới." });
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return Map(request, agency, null);
-    }
     public async Task<IReadOnlyList<DesignRequestDto>> List(string actor, bool agencyView, CancellationToken ct)
     {
         if (agencyView) await tours.Agency(actor, ct); else await Customer(actor, ct);
@@ -143,38 +98,6 @@ public sealed partial class DesignRequestService(TripOpsDbContext db, AccountSer
         return Map(request, agency, null);
     }
     internal static DesignRequestDto MapPublic(TourDesignRequest r, User? agency, Tour? tour) => Map(r, agency, tour);
-    public async Task<DesignRequestDto> Act(string actor, int id, DesignRequestAction action, CancellationToken ct)
-    {
-        await tours.Agency(actor, ct);
-        await using var transaction=await db.Database.BeginTransactionAsync(ct);
-        var request = await db.TourDesignRequests.SingleOrDefaultAsync(r => r.Id == id && r.AgencyId == actor, ct)
-            ?? throw new TourException(404, "Yêu cầu không tồn tại.");
-        Require(request.Status is CustomRequestStatus.Pending or CustomRequestStatus.InProgress, "Yêu cầu không thể thay đổi trạng thái.");
-        Require(action.Action is "review" or "reject", "Thao tác không hợp lệ.");
-        if (action.Action == "reject") {
-            Require(request.Status == CustomRequestStatus.Pending,
-                "Yêu cầu đã tiếp nhận không thể từ chối. Hãy dùng Đóng yêu cầu nếu không thể tiếp tục.");
-            Require(!await db.Tours.AnyAsync(t => t.DesignRequestId == id && t.Status != TourStatus.Deleted, ct),
-                "Yêu cầu đã có tour thiết kế.");
-        }
-        Require(action.Action != "reject" || !string.IsNullOrWhiteSpace(action.Reason), "Vui lòng nhập lý do từ chối.");
-        request.Status = action.Action == "review" ? CustomRequestStatus.InProgress : CustomRequestStatus.Rejected;
-        request.RejectionReason = action.Action == "reject" ? action.Reason!.Trim() : null;
-        request.RespondedAt = DateTime.UtcNow;
-        // A request has one lead: stale host rows never become partner invitations.
-        await db.TourDesignRequestAgencies.Where(a=>a.TourDesignRequestId==id && a.IsHost && a.AgencyId!=actor && a.Status!="cancelled")
-            .ExecuteUpdateAsync(set=>set.SetProperty(a=>a.Status,"cancelled").SetProperty(a=>a.RespondedAt,DateTime.UtcNow),ct);
-        var host=await db.TourDesignRequestAgencies.SingleOrDefaultAsync(a=>a.TourDesignRequestId==id && a.AgencyId==actor,ct);
-        if(host==null){host=new TourDesignRequestAgency{TourDesignRequestId=id,AgencyId=actor,IsHost=true};db.TourDesignRequestAgencies.Add(host);}
-        if(host!=null){host.IsHost=true;host.Status=action.Action=="review"?"accepted":"rejected";host.RespondedAt=DateTime.UtcNow;}
-        db.WorkflowNotifications.Add(new WorkflowNotification { UserId = request.CustomerId!, RequestId = id,
-            Message = action.Action == "reject" ? "Agency đã từ chối yêu cầu thiết kế: " + request.RejectionReason![..Math.Min(900, request.RejectionReason!.Length)] : "Agency đã tiếp nhận yêu cầu thiết kế tour." });
-        request.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
-        var agency = await db.Users.Include(u => u.BusinessProfile).SingleAsync(u => u.Id == actor, ct);
-        await transaction.CommitAsync(ct);
-        return Map(request, agency, null);
-    }
     private static DesignRequestDto Map(TourDesignRequest r, User? agency, Tour? tour)
     {
         var status = r.Status switch {
@@ -187,16 +110,12 @@ public sealed partial class DesignRequestService(TripOpsDbContext db, AccountSer
             CustomRequestStatus.InProgress => "reviewing",
             _ => "pending"
         };
-        var visibleTour = tour?.SharedVersion.HasValue == true;
-        var shareAll = visibleTour && !string.IsNullOrWhiteSpace(tour!.ConfigurationData)
-            && System.Text.Json.JsonDocument.Parse(tour.ConfigurationData).RootElement.TryGetProperty("shareAllVersions", out var sa)
-            && sa.ValueKind == System.Text.Json.JsonValueKind.True;
         return new DesignRequestDto(r.Id, r.CustomerId ?? "", r.AgencyId ?? "",
             agency?.BusinessProfile?.BusinessName ?? agency?.Name ?? (r.AgencyId is null ? "Chưa chọn công ty" : "Agency"),
             r.ContactName, r.ContactEmail, r.ContactPhone, r.Destination,
             r.StartDate, r.EndDate, r.NumberOfGuests ?? 0, r.BudgetPerPerson,
             r.HotelRatingRequirement, r.SpecialRequirements, r.BusinessName, status, TourService.SpecifyUtc(r.CreatedAt ?? DateTime.UnixEpoch),
-            tour?.Id, tour?.Version, null, r.RejectionReason, TourService.SpecifyUtc(r.RespondedAt), tour?.SharedVersion, ShareAllVersions: shareAll,
+            tour?.Id, tour?.Version, null, r.RejectionReason, TourService.SpecifyUtc(r.RespondedAt), tour?.SharedVersion, ShareAllVersions: false,
             DepartureProvinceCode: r.DepartureProvinceCode,
             DepartureProvinceName: VietnamProvinceCatalog.Find(r.DepartureProvinceCode)?.Name,
             OpenUntil: r.Status == CustomRequestStatus.Open ? OpenTourRequestService.ExpiresAt(r) : null);

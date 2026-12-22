@@ -11,7 +11,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var other=await app.Login("other");
-        var(request,plan)=await SharedDesign(customer,lead);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var(request,plan)=await SharedDesign(app,lead);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         Assert.Equal(HttpStatusCode.NotFound,(await other.PostAsJsonAsync(root+"/lifecycle",new DesignLifecycleInput("archive"))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,(await lead.PostAsJsonAsync(root+"/lifecycle",new DesignLifecycleInput("archive"))).StatusCode);
         var agencyRow=Assert.Single(await Read<DesignRequestDto[]>(await lead.GetAsync("/api/v1/agency/tour-design-requests")));
@@ -28,7 +28,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var(request,plan)=await SharedDesign(customer,lead);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var(request,plan)=await SharedDesign(app,lead);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         Assert.Equal(HttpStatusCode.UnprocessableEntity,(await lead.PostAsJsonAsync(root+"/lifecycle",new DesignLifecycleInput("close"," "))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,(await lead.PostAsJsonAsync(root+"/lifecycle",new DesignLifecycleInput("close",new string('x',2001)))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await customer.PostAsJsonAsync(root+"/lifecycle",new DesignLifecycleInput("close","test"))).StatusCode);
@@ -53,7 +53,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");
-        var(request,plan)=await SharedDesign(customer,lead);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var(request,plan)=await SharedDesign(app,lead);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var booking=await Read<BookingDto>(await customer.PostAsJsonAsync("/api/v1/bookings",DesignBooking(plan)),HttpStatusCode.Created);
         foreach(var action in new[]{"close","reopen"})Assert.Equal(HttpStatusCode.UnprocessableEntity,(await lead.PostAsJsonAsync(root+"/lifecycle",new DesignLifecycleInput(action,"test"))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(plan.Revision,Complete(),CreateNewVersion:true))).StatusCode);
@@ -71,7 +71,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var(request,plan)=await SharedDesign(customer,lead);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var(request,plan)=await SharedDesign(app,lead);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         await Read<DesignCoHostDto[]>(await lead.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other",Version:1)));
         Assert.Equal(HttpStatusCode.NoContent,(await partner.PostAsJsonAsync(root+"/co-hosts/decision",new DesignCoHostDecision("accept",Version:1))).StatusCode);
         var work=await Read<TourDto>(await partner.GetAsync(root+"/working-tour?version=1"));

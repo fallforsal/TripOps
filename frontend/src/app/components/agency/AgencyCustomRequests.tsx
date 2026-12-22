@@ -2,7 +2,6 @@ import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
 import { confirmAction, requestText } from "@/app/lib/notificationDialogs";
 import { TourDetailPage } from "@/app/components/user/TourDetailPage";
 import { selectCustomerDesignVersion } from "@/app/lib/designVersionSelection";
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogCancel } from "@/app/components/ui/alert-dialog";
 import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
 import { DesignVersionSelector } from "./DesignVersionSelector";
 import { DesignCollaborationPanel } from "./DesignCollaborationPanel";
@@ -33,7 +32,7 @@ import { Button } from "@/app/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/app/components/ui/dialog";
 import { TourFormPage } from "@/app/components/agency/AgencyTourManagement";
 import { CustomRequestDetailModal } from "@/app/components/common/CustomRequestDetailModal";
-import type { DesignRequestDecision } from "./DesignRequestAgencyActions";
+import { RequestFilterBar } from "@/app/components/agency/RequestFilterBar";
 
 interface Props {
   embedded?: boolean;
@@ -54,7 +53,7 @@ interface Props {
 
 const labels: Record<string, string> = {
   pending: "Chờ xử lý",
-  reviewing: "Đã tiếp nhận",
+  reviewing: "Đang thiết kế",
   designed: "Khách đang xem",
   rejected: "Đã từ chối",
   cancelled: "Đã hủy",
@@ -99,9 +98,7 @@ export function AgencyCustomRequests({
   const [overrides, setOverrides] = useState<Record<string, Tour>>({});
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const [updatingVersion, setUpdatingVersion] = useState<{ requestId: string; version: number | "all" } | null>(null);
-  const [rejecting, setRejecting] = useState<CustomTourRequest | null>(null);
-  const [reason, setReason] = useState("");
+  const [updatingVersion, setUpdatingVersion] = useState<{ requestId: string; version: number } | null>(null);
   const [cloning, setCloning] = useState<CustomTourRequest | null>(null);
   const [sourceId, setSourceId] = useState("");
   const [sourceSearch, setSourceSearch] = useState("");
@@ -143,21 +140,6 @@ export function AgencyCustomRequests({
       lock.current = false;
       setBusy(false);
     }
-  };
-
-  const decide = async (request: CustomTourRequest, decision: DesignRequestDecision) => {
-    if (decision === "rejected") {
-      if (request.status !== "pending") return;
-      setViewing(null);
-      setReason("");
-      setError("");
-      setRejecting(request);
-      return;
-    }
-    await perform(async () => {
-      await onUpdateRequest(request.id, { status: decision });
-      toast.success("Đã tiếp nhận yêu cầu thiết kế.");
-    });
   };
 
   const beginDesign = (request: CustomTourRequest, existing?: Tour | null, version?: number) => {
@@ -221,19 +203,18 @@ export function AgencyCustomRequests({
     setCollaborating(request.id);
   };
 
-  const chooseVersion = async (request: CustomTourRequest, selection: number | "all" | null) =>
+  const chooseVersion = async (request: CustomTourRequest, selection: number | null) =>
     perform(async () => {
       setUpdatingVersion({ requestId: request.id, version: selection ?? 0 });
       try {
-        const shareAll = selection === "all";
-        const targetVersion = shareAll ? currentTour(request)?.version || 1 : selection;
+        const targetVersion = selection;
         const saved =
           targetVersion === null
-            ? await shareDesignTour(request.id, (await getDesignVersion(request.id, currentTour(request)?.version || 1)).revision!, null, false)
+            ? await shareDesignTour(request.id, (await getDesignVersion(request.id, currentTour(request)?.version || 1)).revision!, null)
             : await selectCustomerDesignVersion(
               targetVersion,
               selected => getDesignVersion(request.id, selected),
-              (freshRevision, selected) => shareDesignTour(request.id, freshRevision, selected, shareAll),
+              (freshRevision, selected) => shareDesignTour(request.id, freshRevision, selected),
             );
         setOverrides(previous => ({ ...previous, [request.id]: saved }));
         setRevision(value => value + 1);
@@ -245,9 +226,7 @@ export function AgencyCustomRequests({
         toast.success(
           selection === null
             ? "Đã ẩn tất cả phương án với khách."
-            : shareAll
-              ? "Khách hàng có thể xem và đặt toàn bộ các phiên bản của tour."
-              : `Khách hàng chỉ được xem và đặt phiên bản v${selection}.`,
+            : `Khách hàng chỉ được xem và đặt phiên bản v${selection}.`,
         );
       } finally {
         setUpdatingVersion(null);
@@ -411,8 +390,6 @@ export function AgencyCustomRequests({
         request={viewed}
         matchingTour={currentTour(viewed)}
         userRole="agency"
-        agencyActionBusy={busy}
-        onAgencyDecision={decide}
         onStartDesignTour={beginDesign}
         onViewTour={setPreview}
       />
@@ -420,7 +397,7 @@ export function AgencyCustomRequests({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {!embedded && (
         <header className="flex flex-wrap items-start justify-between gap-4 px-1 pt-1">
           <div>
@@ -429,300 +406,214 @@ export function AgencyCustomRequests({
           </div>
           <p className="pt-2 text-sm text-slate-500">
             <strong className="font-semibold text-slate-800">{requests.filter(r => r.targetCompanyId === company.id).length}</strong> yêu cầu
-            <span className="mx-2 text-slate-300">/</span>
-            <span className="text-amber-800">{requests.filter(r => r.targetCompanyId === company.id && r.status === "pending").length} chờ tiếp nhận</span>
           </p>
         </header>
       )}
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200 border-t-4 border-t-[#075985] bg-white shadow-2xs" aria-label="Danh sách yêu cầu thiết kế tour">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div className="relative min-w-[240px] flex-1 sm:max-w-lg">
-            <Search aria-hidden="true" className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-            <input
-              aria-label="Tìm yêu cầu thiết kế"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 text-sm outline-none transition focus:border-[#075985] focus:bg-white focus:ring-2 focus:ring-sky-100"
-              placeholder="Tìm khách hàng, điểm đến, mã yêu cầu…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-          </div>
-          <p className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+      <RequestFilterBar
+        search={search}
+        onSearchChange={setSearch}
+        activeId={filter}
+        onFilterChange={setFilter}
+        controlsId="agency-design-request-rows"
+        options={["all", "designed", "booked", "closed"].map(status => ({
+          id: status,
+          label: status === "all" ? "Tất cả" : labels[status],
+          count: requests.filter(r => r.targetCompanyId === company.id && matchesTab(r, status)).length,
+        }))}
+        hint={
+          <>
             <Eye className="h-4 w-4 text-[#075985]" />
-            Bản mới giữ riêng tư đến khi bạn cho khách xem
-          </p>
-        </div>
+            <span>Bản mới giữ riêng tư đến khi bạn cho khách xem</span>
+          </>
+        }
+      />
 
-        <div className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50/40 px-4" role="tablist" aria-label="Trạng thái yêu cầu">
-          {["all", "pending", "reviewing", "designed", "booked", "closed"].map(status => (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === status}
-              aria-controls="agency-design-request-rows"
-              key={status}
-              className={`flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-3 text-sm transition-colors ${filter === status ? "border-[#075985] font-semibold text-[#075985]" : "border-transparent text-slate-500 hover:text-slate-900"
-                }`}
-              onClick={() => setFilter(status)}
-            >
-              {status === "all" ? "Tất cả" : labels[status]}
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${filter === status ? "bg-sky-100 text-[#075985]" : "bg-slate-200/70 text-slate-600"
-                  }`}
-              >
-                {requests.filter(r => r.targetCompanyId === company.id && matchesTab(r, status)).length}
-              </span>
-            </button>
-          ))}
-        </div>
+      <div id="agency-design-request-rows" role="tabpanel" className="flex flex-col gap-3">
+        {rows.map(request => {
+          const tour = currentTour(request);
+          const sharedVersion = overrides[request.id]?.sharedVersion ?? request.sharedVersion;
+          const editable = active(request);
+          const budget = Number(request.budgetPerPerson);
+          const partnerCount = request.coHosts?.filter(h => h.role === "partner" && h.status === "accepted").length || 0;
 
-        <div id="agency-design-request-rows" role="tabpanel" className="divide-y divide-slate-100">
-          {rows.map(request => {
-            const tour = currentTour(request);
-            const sharedVersion = overrides[request.id]?.sharedVersion ?? request.sharedVersion;
-            const shareAllVersions = overrides[request.id]?.shareAllVersions ?? request.shareAllVersions;
-            const editable = active(request);
-            const budget = Number(request.budgetPerPerson);
-            const partnerCount = request.coHosts?.filter(h => h.role === "partner" && h.status === "accepted").length || 0;
+          return (
+            <article key={request.id} className="flex flex-col gap-3.5 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs transition">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusPillStyle(request.status, sharedVersion)}`}>
+                  {labels[request.status] || request.status}
+                </span>
+                {(request.hasCollaborations || partnerCount > 0) && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                    <Handshake className="h-3 w-3" />
+                    Liên minh{partnerCount > 0 ? ` (${partnerCount + 1})` : ""}
+                  </span>
+                )}
+                <span className="text-[11px] text-slate-400">#{request.id}</span>
+                <span className="text-[11px] text-slate-400">Gửi {date(request.createdAt)}</span>
+              </div>
 
-            return (
-              <article key={request.id} className="p-5 transition-colors hover:bg-slate-50/60">
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(240px,1.15fr)_minmax(230px,1.1fr)_minmax(290px,1.15fr)]">
-                  {/* Cột 1: Khách hàng & Liên hệ */}
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-600">
-                        #{request.id}
-                      </span>
-                      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusPillStyle(request.status, sharedVersion)}`}>
-                        {request.status === "pending" && <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />}
-                        {labels[request.status] || request.status}
-                      </span>
-                      {(request.hasCollaborations || partnerCount > 0) && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800">
-                          <Handshake className="h-3 w-3" />
-                          Liên minh{partnerCount > 0 ? ` (${partnerCount + 1})` : ""}
-                        </span>
-                      )}
-                      <span className="text-xs text-slate-400">Gửi {date(request.createdAt)}</span>
-                    </div>
-
-                    <div>
-                      <p className="font-semibold text-slate-900" title={request.contactName}>
-                        {request.contactName}
-                      </p>
-                      {request.businessName && (
-                        <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-slate-600" title={request.businessName}>
-                          <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                          {request.businessName}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="space-y-1 text-xs text-slate-500">
-                      <p className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5 text-slate-400" />{request.contactPhone}</p>
-                      <p className="flex items-center gap-1.5 truncate" title={request.contactEmail}>
-                        <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />{request.contactEmail}
-                      </p>
-                    </div>
-
-                    <div>
-                      <ChatWithButton
-                        className="h-9 px-4"
-                        userId={request.userId}
-                        context={{ kind: "design-request", id: Number(request.id), title: `Yêu cầu thiết kế #${request.id}`, subtitle: request.destinations }}
-                      >
-                        Chat với khách
-                      </ChatWithButton>
-                    </div>
-                  </div>
-
-                  {/* Cột 2: Hành trình & Ngân sách */}
-                  <div className="space-y-3">
-                    <div>
-                      <p className="flex items-start gap-1.5 text-base font-semibold text-slate-900">
-                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#075985]" />
-                        <span>{request.destinations}</span>
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-                        <span className="flex items-center gap-1.5">
-                          <CalendarDays className="h-3.5 w-3.5 text-slate-400" />
-                          {date(request.departureDate)} – {date(request.returnDate)}
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                          <Users className="h-3.5 w-3.5 text-slate-400" />
-                          {request.numberOfPeople} khách
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
-                      {budget > 0 ? (
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <div>
-                            <span className="block text-[11px] font-medium text-slate-500">Ngân sách dự kiến</span>
-                            <span className="text-sm font-bold tabular-nums text-slate-900">
-                              {money(budget)} <span className="text-xs font-normal text-slate-500">/ khách</span>
-                            </span>
-                          </div>
-                          <div className="text-right">
-                            <span className="block text-[11px] text-slate-400">Tổng đoàn</span>
-                            <span className="text-xs font-semibold tabular-nums text-slate-700">
-                              {money(budget * Number(request.numberOfPeople))}
-                            </span>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-slate-500">Ngân sách dự kiến</span>
-                          <span className="font-semibold text-slate-700">Thỏa thuận</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {(request.closeReason || request.rejectionReason) && (
-                      <p className="rounded-lg border border-rose-200/70 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                        {request.closeReason || request.rejectionReason}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Cột 3: Phương án & Thao tác */}
-                  <div className="flex flex-col justify-between gap-2.5 self-stretch">
-                    {tour ? (
-                      <DesignVersionSelector
-                        requestId={request.id}
-                        tour={tour}
-                        sharedVersion={sharedVersion}
-                        shareAllVersions={shareAllVersions}
-                        reload={revision}
-                        disabled={busy || !editable}
-                        updatingVersion={updatingVersion?.requestId === request.id ? updatingVersion.version : undefined}
-                        onChange={version => void chooseVersion(request, version)}
-                      />
-                    ) : (
-                      <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/40 p-3.5 text-xs leading-relaxed text-slate-500">
-                        <p className="font-semibold text-slate-700">Chưa có phương án tour</p>
-                        <p className="mt-1">
-                          {request.status === "pending"
-                            ? "Tiếp nhận yêu cầu để bắt đầu thiết kế hành trình cho khách."
-                            : editable
-                              ? "Nhấn Thiết kế tour để soạn mới hoặc chọn Dùng tour có sẵn."
-                              : "Yêu cầu đã đóng."}
-                        </p>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        className="h-9 w-full justify-center gap-1.5 border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                        onClick={() => setViewing(request.id)}
-                      >
-                        <FileText className="h-4 w-4 text-[#075985]" />
-                        Hồ sơ
-                      </Button>
-
-                      {request.status === "pending" ? (
-                        <>
-                          <Button
-                            size="sm"
-                            disabled={busy}
-                            className="h-9 w-full justify-center gap-1.5 bg-[#075985] text-white hover:bg-[#0369a1]"
-                            onClick={() => void decide(request, "reviewing")}
-                          >
-                            <CheckCircle2 className="h-4 w-4" />
-                            Tiếp nhận
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy}
-                            className="h-9 w-full justify-center gap-1.5 border-red-500 bg-white font-semibold text-red-600 hover:bg-red-600 hover:text-white"
-                            onClick={() => void decide(request, "rejected")}
-                          >
-                            <XCircle className="h-4 w-4" />
-                            Từ chối
-                          </Button>
-                        </>
-                      ) : editable ? (
-                        <Button
-                          size="sm"
-                          disabled={busy}
-                          className="h-9 w-full justify-center gap-1.5 bg-[#075985] text-white hover:bg-[#0369a1]"
-                          onClick={() => beginDesign(request, tour, tour?.version)}
-                        >
-                          <Sparkles className="h-4 w-4" />
-                          Thiết kế tour
-                        </Button>
-                      ) : null}
-
-                      {request.bookingId && (
-                        <Button size="sm" variant="outline" className="h-9 w-full justify-center gap-1.5 border-teal-200 bg-teal-50/70 text-teal-800 hover:bg-teal-100" onClick={() => onViewBooking?.(request.bookingId!)}>
-                          Xem booking
-                        </Button>
-                      )}
-
-                      {tour && editable && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          className="h-9 w-full justify-center gap-1.5 border-slate-200 text-slate-700 hover:bg-slate-50"
-                          onClick={() => openWorkspace(request)}
-                        >
-                          <Handshake className="h-4 w-4 text-teal-700" />
-                          Mời đối tác
-                        </Button>
-                      )}
-
-                      {active(request) && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          className="h-9 w-full justify-center gap-1.5 border-red-500 bg-white font-semibold text-red-600 hover:bg-red-600 hover:text-white"
-                          onClick={() => void lifecycle(request, "close")}
-                        >
-                          <XCircle className="h-4 w-4" />
-                          Đóng yêu cầu
-                        </Button>
-                      )}
-
-                      {request.status === "closed" && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          className="h-9 w-full justify-center gap-1.5 border-sky-200 bg-white text-[#075985] hover:bg-sky-50"
-                          onClick={() => void lifecycle(request, "reopen")}
-                        >
-                          <CheckCircle2 className="h-4 w-4" />
-                          Mở lại yêu cầu
-                        </Button>
-                      )}
-                    </div>
-                  </div>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(380px,1fr)] lg:items-center">
+                <div className="min-w-0">
+                  <h3 className="truncate text-base font-bold text-slate-900">
+                    {tour?.name || request.destinations}
+                  </h3>
+                  <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                    <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-slate-400" />{request.destinations}</span>
+                    <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5 text-slate-400" />{date(request.departureDate)} – {date(request.returnDate)}</span>
+                    <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5 text-slate-400" />{request.numberOfPeople} khách</span>
+                    {request.departureProvinceName && <span>Khởi hành từ {request.departureProvinceName}</span>}
+                  </p>
+                  {(request.closeReason || request.rejectionReason) && (
+                    <p className="mt-2 rounded-lg border border-rose-200/70 bg-rose-50 px-3 py-1.5 text-xs text-rose-700">
+                      {request.closeReason || request.rejectionReason}
+                    </p>
+                  )}
                 </div>
-              </article>
-            );
-          })}
 
-          {!rows.length && (
-            <div className="px-5 py-16 text-center">
-              <Search className="mx-auto h-8 w-8 text-slate-300" />
-              <p className="mt-3 text-sm font-semibold text-slate-700">Không tìm thấy yêu cầu</p>
-              <p className="mt-1 text-xs text-slate-500">Thử từ khóa khác hoặc đổi bộ lọc trạng thái.</p>
-            </div>
-          )}
-        </div>
+                <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
+                  <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+                    <span className="block text-slate-500">Ngân sách khách</span>
+                    {budget > 0 ? (
+                      <>
+                        <b className="text-slate-900">{money(budget)}/khách</b>
+                        <span className="block text-slate-500">Tổng ~{money(budget * Number(request.numberOfPeople))}</span>
+                      </>
+                    ) : (
+                      <b className="text-slate-900">Thỏa thuận</b>
+                    )}
+                  </div>
 
-        <p className="border-t border-slate-100 bg-slate-50/50 px-5 py-3 text-xs text-slate-500">
-          Hiển thị {rows.length} yêu cầu · Mới nhất trước
-        </p>
-      </section>
+                  {tour ? (
+                    <DesignVersionSelector
+                      requestId={request.id}
+                      tour={tour}
+                      sharedVersion={sharedVersion}
+                      reload={revision}
+                      disabled={busy || !editable}
+                      updatingVersion={updatingVersion?.requestId === request.id ? updatingVersion.version : undefined}
+                      onChange={version => void chooseVersion(request, version)}
+                    />
+                  ) : (
+                    <div className="flex flex-col justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-3 py-2.5 text-xs text-slate-500">
+                      <span className="font-semibold text-slate-700">Chưa có phương án tour</span>
+                      <span className="mt-0.5">{editable ? "Nhấn Thiết kế tour để bắt đầu." : "Yêu cầu đã đóng."}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-800" title={request.contactName}>
+                    <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    {request.contactName}{request.businessName ? ` · ${request.businessName}` : ""}
+                  </span>
+                  {request.contactPhone && (
+                    <span className="inline-flex items-center gap-1 text-slate-500">
+                      <Phone className="h-3.5 w-3.5 text-slate-400" />{request.contactPhone}
+                    </span>
+                  )}
+                  {request.contactEmail && (
+                    <span className="inline-flex items-center gap-1 text-slate-500" title={request.contactEmail}>
+                      <Mail className="h-3.5 w-3.5 text-slate-400" />{request.contactEmail}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    onClick={() => setViewing(request.id)}
+                  >
+                    <FileText className="h-4 w-4 text-[#075985]" />
+                    Hồ sơ
+                  </Button>
+
+                  <ChatWithButton
+                    userId={request.userId}
+                    context={{ kind: "design-request", id: Number(request.id), title: `Yêu cầu thiết kế #${request.id}`, subtitle: request.destinations }}
+                  >
+                    Chat
+                  </ChatWithButton>
+
+                  {tour && editable && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      className="border-teal-200 text-teal-800 hover:bg-teal-50"
+                      onClick={() => openWorkspace(request)}
+                    >
+                      <Handshake className="h-4 w-4 text-teal-700" />
+                      Mời đối tác
+                    </Button>
+                  )}
+
+                  {request.bookingId && (
+                    <Button size="sm" variant="outline" className="border-teal-200 bg-teal-50/70 text-teal-800 hover:bg-teal-100" onClick={() => onViewBooking?.(request.bookingId!)}>
+                      Xem booking
+                    </Button>
+                  )}
+
+                  {editable && (
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      className="bg-[#075985] text-white hover:bg-[#0369a1]"
+                      onClick={() => beginDesign(request, tour, tour?.version)}
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      Thiết kế tour
+                    </Button>
+                  )}
+
+                  {active(request) && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      className="border-red-300 bg-white text-red-600 hover:border-red-400 hover:bg-red-50 hover:text-red-700"
+                      onClick={() => void lifecycle(request, "close")}
+                    >
+                      <XCircle className="h-4 w-4" />
+                      Đóng yêu cầu
+                    </Button>
+                  )}
+
+                  {request.status === "closed" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      className="border-sky-200 bg-white text-[#075985] hover:bg-sky-50"
+                      onClick={() => void lifecycle(request, "reopen")}
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      Mở lại yêu cầu
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </article>
+          );
+        })}
+
+        {!rows.length && (
+          <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
+            <Search className="mx-auto h-8 w-8 text-slate-300" />
+            <p className="mt-3 text-sm font-semibold text-slate-700">Không tìm thấy yêu cầu</p>
+            <p className="mt-1 text-xs text-slate-500">Thử từ khóa khác hoặc đổi bộ lọc trạng thái.</p>
+          </div>
+        )}
+      </div>
+
+      <p className="text-xs text-slate-500">
+        Hiển thị {rows.length} yêu cầu · Mới nhất trước
+      </p>
 
       <CustomRequestDetailModal
         isOpen={Boolean(viewed)}
@@ -730,8 +621,6 @@ export function AgencyCustomRequests({
         request={viewed}
         matchingTour={viewed ? currentTour(viewed) : null}
         userRole="agency"
-        agencyActionBusy={busy}
-        onAgencyDecision={decide}
         onStartDesignTour={beginDesign}
         onViewTour={setPreview}
       />
@@ -763,50 +652,6 @@ export function AgencyCustomRequests({
           </div>
         </DialogContent>
       </Dialog>
-
-      <AlertDialog open={Boolean(rejecting)} onOpenChange={open => { if (!busy && !open) setRejecting(null); }}>
-        <AlertDialogContent tone="error" className="bg-white sm:max-w-lg">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Từ chối yêu cầu thiết kế #{rejecting?.id}</AlertDialogTitle>
-            <AlertDialogDescription>Cho khách biết vì sao Agency chưa thể tổ chức chuyến đi này.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <label className="space-y-2 text-sm">
-            Lý do từ chối <span className="text-rose-600">*</span>
-            <textarea
-              aria-label="Lý do từ chối"
-              maxLength={2000}
-              rows={4}
-              className="mt-2 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-[#075985] focus:ring-2 focus:ring-sky-100"
-              value={reason}
-              onChange={e => setReason(e.target.value)}
-            />
-          </label>
-          {error && <NotificationMessage tone="error" message={error} />}
-          <div className="flex justify-end gap-2">
-            <AlertDialogCancel asChild>
-              <Button data-slot="alert-dialog-cancel" variant="outline" className="border-red-500 font-semibold text-red-600 hover:bg-red-50 hover:text-red-700" disabled={busy} onClick={() => setRejecting(null)}>
-                Hủy
-              </Button>
-            </AlertDialogCancel>
-            <Button
-              data-slot="alert-dialog-action"
-              className="bg-red-600 font-semibold text-white hover:bg-red-700"
-              disabled={busy || !reason.trim()}
-              onClick={() =>
-                void perform(async () => {
-                  if (!rejecting) return;
-                  await onUpdateRequest(rejecting.id, { status: "rejected", rejectionReason: reason.trim() });
-                  setRejecting(null);
-                  toast.success("Đã từ chối và gửi lý do cho khách.");
-                })
-              }
-            >
-              {busy && <Loader2 className="animate-spin" />}
-              Xác nhận từ chối
-            </Button>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
 
       <Dialog open={Boolean(cloning)} onOpenChange={open => { if (!busy && !open) setCloning(null); }}>
         <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto bg-white p-0 sm:max-w-2xl">

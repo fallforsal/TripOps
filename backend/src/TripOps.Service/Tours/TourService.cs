@@ -415,7 +415,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
         var request = await repository.DesignRequest(actor, requestId, ct) ?? throw new TourException(404, "Yêu cầu thiết kế không tồn tại.");
         Require(request.Status == CustomRequestStatus.InProgress, "Yêu cầu không còn ở trạng thái có thể thiết kế.");
         Require(!await db.Tours.AnyAsync(t => t.DesignRequestId == requestId, ct), "Yêu cầu đã có tour thiết kế. Hãy sửa tour hiện có.");
-        config = await CollaborationConfiguration(request, MergeDesign(config with {Timelines=[],PricingTiers=[],AgencyPricing=[]},config,actor,actor), ct);
+        config = await CollaborationConfiguration(request, MergeDesign(config with {Timelines=[],PricingTiers=[],AgencyPricing=[]},config with { Code = null },actor,actor), ct);
         await Validate(config, false, ct, actor, requestId);
         var tour = new Tour { AgencyId = actor, Code = $"TC-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
             IsRequest = true, DesignRequestId = requestId };
@@ -448,8 +448,7 @@ public sealed partial class TourService(TourRepository repository, AccountServic
         if(request.Status is not (CustomRequestStatus.InProgress or CustomRequestStatus.Closed or CustomRequestStatus.Booked))return [];
         var tour=await db.Tours.AsNoTracking().SingleOrDefaultAsync(t=>t.DesignRequestId==requestId && t.SharedVersion.HasValue && t.Status!=TourStatus.Deleted,ct);
         if(tour==null)return [];
-        var shareAll = Configuration(tour).ShareAllVersions;
-        var versions=await db.TourVersions.AsNoTracking().Where(v=>v.TourId==tour.Id && (shareAll || v.VersionNumber==tour.SharedVersion)).OrderByDescending(v=>v.VersionNumber==tour.SharedVersion).ThenByDescending(v=>v.VersionNumber).ToListAsync(ct);
+        var versions=await db.TourVersions.AsNoTracking().Where(v=>v.TourId==tour.Id && v.VersionNumber==tour.SharedVersion).ToListAsync(ct);
         var result=new List<TourDto>();var agency=await AgencyContact(tour.AgencyId,ct);
         foreach(var v in versions) {
             var members=await CoHosts(requestId,ct,v.VersionNumber);

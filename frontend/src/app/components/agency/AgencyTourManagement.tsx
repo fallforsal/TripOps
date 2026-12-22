@@ -1289,7 +1289,7 @@ export function TourFormPage(props: TourFormPageProps) {
   // Tab 1: General Info
   // Tour thường: để trống thì máy chủ tự tạo mã theo điểm đến + thời lượng (VD: DL4N3D).
   const [tourCode, setTourCode] = useState(
-    tour?.tourCode ??
+    (tour?.tourCode && tour.tourCode !== "0" ? tour.tourCode : "") ||
     (isCustom ? `TC-${Date.now().toString().slice(-4)}` : ""),
   );
   const [name, setName] = useState(
@@ -2830,6 +2830,14 @@ export function TourFormPage(props: TourFormPageProps) {
       : emptyTourDays(numberOfDays, destination),
   );
 
+  // Tự động đồng bộ Số ngày / Số đêm ở Tab 1 theo số ngày thực tế trong Tab 2.
+  useEffect(() => {
+    const daysCount = Math.max(1, itinerary.length);
+    const nightsCount = Math.max(0, daysCount - 1);
+    setNumberOfDays(daysCount);
+    setNumberOfNights(nightsCount);
+  }, [itinerary.length]);
+
   // Tab 3: Bảng giá vé theo độ tuổi
   useEffect(() => {
     setHotels((rows) => rows.map((h) => {
@@ -3100,7 +3108,6 @@ export function TourFormPage(props: TourFormPageProps) {
   const dayTimelineEntries = (day: DailyItinerary) => [
     ...(day.locations || []).map((loc, index) => ({ key: `location:${loc.id || index}`, minutes: parseTimeToMinutes(loc.time) })),
     ...(day.meals || []).map((meal, index) => ({ key: `meal:${meal.id || index}`, minutes: parseTimeToMinutes(meal.time) })),
-    ...(day.scheduleEvents || []).map((event, index) => ({ key: `schedule:${event.id || index}`, minutes: parseTimeToMinutes(event.time) })),
   ];
 
   const preserveDayOrder = (day: DailyItinerary, addedKey?: string) => {
@@ -3149,7 +3156,6 @@ export function TourFormPage(props: TourFormPageProps) {
     const entries = orderTimeline([
       ...day.locations.map((loc, index) => ({ key: `location:${loc.id || index}`, minutes: parseTimeToMinutes(loc.time) })),
       ...(day.meals || []).map((meal, index) => ({ key: `meal:${meal.id || index}`, minutes: parseTimeToMinutes(meal.time) })),
-      ...(day.scheduleEvents || []).map((event, index) => ({ key: `schedule:${event.id || index}`, minutes: parseTimeToMinutes(event.time) })),
     ], timelineOrders[day.id]);
     const from = entries.findIndex(entry => entry.key === `location:${day.locations[fromIdx]?.id || fromIdx}`);
     const to = entries.findIndex(entry => entry.key === `location:${day.locations[toIdx]?.id || toIdx}`);
@@ -3238,13 +3244,25 @@ export function TourFormPage(props: TourFormPageProps) {
         const book = XLSX.read(event.target?.result as ArrayBuffer, { type: "array" });
         const sheet = book.Sheets[book.SheetNames[0]];
         if (!sheet) throw new Error("File Excel không có sheet nào.");
-        const { items, errors } = parseAttractionRows(XLSX.utils.sheet_to_json(sheet, { defval: "" }), itinerary.length);
+        const { items, errors } = parseAttractionRows(XLSX.utils.sheet_to_json(sheet, { defval: "" }));
         if (errors.length) throw new Error(`File có ${errors.length} dòng lỗi, vui lòng sửa rồi tải lại: ${errors.join("; ")}.`);
         if (!items.length) throw new Error("File không có dòng điểm tham quan nào.");
+        const maxDay = Math.max(itinerary.length, ...items.map((item) => item.day));
+        const baseItinerary: DailyItinerary[] = [...itinerary];
+        const createdDays = Math.max(0, maxDay - baseItinerary.length);
+        for (let d = baseItinerary.length + 1; d <= maxDay; d++) {
+          baseItinerary.push({
+            ...emptyTourDays(1, destination)[0],
+            id: `day-${Date.now()}-${d}`,
+            day: d,
+            createdByCompanyId: company.id,
+            createdByCompanyName: company.name,
+          });
+        }
         const fold = (value: string) => value.trim().toLowerCase();
         const changed = new Set<string>();
         let added = 0;
-        const updated = itinerary.map((day, index) => {
+        const updated = baseItinerary.map((day, index) => {
           const rows = items.filter((item) => item.day === index + 1)
             .filter((item) => !(day.locations || []).some((loc) => fold(loc.name) === fold(item.name) && loc.time === item.time));
           if (!rows.length) return day;
@@ -3258,7 +3276,13 @@ export function TourFormPage(props: TourFormPageProps) {
         setItinerary(updated);
         // Điểm nhập từ file đã có giờ: xếp lại các ngày bị thay đổi theo giờ.
         setTimelineOrders((previous) => { const next = { ...previous }; changed.forEach((id) => delete next[id]); return next; });
-        toast.success(added ? `Đã thêm ${added} điểm tham quan từ file ${file.name}.` : "Các điểm tham quan trong file đã có sẵn trong lịch trình.");
+        toast.success(
+          createdDays > 0
+            ? `Đã tự động thêm ${createdDays} ngày mới và ${added} điểm tham quan từ file ${file.name}.`
+            : added
+              ? `Đã thêm ${added} điểm tham quan từ file ${file.name}.`
+              : "Các điểm tham quan trong file đã có sẵn trong lịch trình.",
+        );
       } catch (error) {
         setAttractionImportError(error instanceof Error ? error.message : "Không đọc được file Excel.");
       } finally {
@@ -3326,21 +3350,6 @@ export function TourFormPage(props: TourFormPageProps) {
     }
   };
 
-  const addScheduleEventToDay = (dayIdx: number) => {
-    const updated = [...itinerary];
-    const day = updated[dayIdx];
-    const event = {
-      id: `schedule-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      time: "08:00",
-      text: "Mốc lịch trình mới",
-      createdByCompanyId: company.id,
-      createdByCompanyName: company.name,
-    };
-    preserveDayOrder(day, `schedule:${event.id}`);
-    updated[dayIdx] = { ...day, scheduleEvents: [...(day.scheduleEvents || []), event] };
-    setItinerary(updated);
-  };
-
   const handleSubmit = async (
     mode: "save" | "draft" | "complete_hidden" | "complete_public" = "save",
     createNewVersion = false,
@@ -3400,9 +3409,10 @@ export function TourFormPage(props: TourFormPageProps) {
       { day: d.day, name: m.serviceName || "", option: m },
       ...(m.alternativeMeals || []).map((a) => ({ day: d.day, name: a.restaurantName, option: a })),
     ])).find((entry) => !entry.name.trim() || !validSource(entry.option));
+    const safeExistingTourCode = tour?.tourCode && tour.tourCode !== "0" ? tour.tourCode : "";
     const finalTourCode =
-      tourCode.trim() ||
-      tour?.tourCode ||
+      (tourCode.trim() && tourCode.trim() !== "0" ? tourCode.trim() : "") ||
+      safeExistingTourCode ||
       (isCustom ? `TC-${Date.now().toString().slice(-4)}` : "");
     const chosenThumbnail = images[thumbnailIndex] || images[0] || "";
 
@@ -4143,37 +4153,38 @@ export function TourFormPage(props: TourFormPageProps) {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <Label className="text-xs font-semibold text-gray-700">
-                    Số ngày
-                  </Label>
-                  <Input
-                    type="number"
-                    min={1}
-                    value={numberOfDays}
-                    disabled={isGeneralLocked}
-                    onChange={(e) =>
-                      setNumberOfDays(Math.max(1, parseInt(e.target.value, 10) || 1))
-                    }
-                    className="mt-1"
-                  />
+              <div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-xs font-semibold text-gray-700">
+                      Số ngày
+                    </Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={numberOfDays}
+                      disabled
+                      readOnly
+                      className="mt-1 bg-slate-50 text-slate-700 cursor-not-allowed"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs font-semibold text-gray-700">
+                      Số đêm
+                    </Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={numberOfNights}
+                      disabled
+                      readOnly
+                      className="mt-1 bg-slate-50 text-slate-700 cursor-not-allowed"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <Label className="text-xs font-semibold text-gray-700">
-                    Số đêm
-                  </Label>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={numberOfNights}
-                    disabled={isGeneralLocked}
-                    onChange={(e) =>
-                      setNumberOfNights(Math.max(0, parseInt(e.target.value, 10) || 0))
-                    }
-                    className="mt-1"
-                  />
-                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Tự động tính theo số ngày ở Tab 2 (Chỗ ở, Chỗ ăn &amp; Lịch trình chi tiết).
+                </p>
               </div>
 
               <div>
@@ -5602,14 +5613,6 @@ export function TourFormPage(props: TourFormPageProps) {
                                     key: string;
                                     arrayOrder: number;
                                     minutes: number;
-                                  }
-                                  | {
-                                    kind: "schedule";
-                                    event: NonNullable<typeof day.scheduleEvents>[0];
-                                    eIdx: number;
-                                    key: string;
-                                    arrayOrder: number;
-                                    minutes: number;
                                   };
 
                                 const items: UnifiedItem[] = [
@@ -5629,14 +5632,6 @@ export function TourFormPage(props: TourFormPageProps) {
                                     arrayOrder: mIdx,
                                     minutes: parseTimeToMinutes(meal.time),
                                   })),
-                                  ...(day.scheduleEvents || []).map((event, eIdx) => ({
-                                    kind: "schedule" as const,
-                                    key: `schedule:${event.id || eIdx}`,
-                                    event,
-                                    eIdx,
-                                    arrayOrder: eIdx,
-                                    minutes: parseTimeToMinutes(event.time),
-                                  })),
                                 ];
 
                                 const ordered = orderTimeline(items, timelineOrders[day.id]);
@@ -5653,70 +5648,6 @@ export function TourFormPage(props: TourFormPageProps) {
                                 }
 
                                 return items.map((tItem, itemIdx) => {
-                                  if (tItem.kind === "schedule") {
-                                    const { event, eIdx } = tItem;
-                                    const isLocked = isDayLocked || Boolean(isCoHostedTour && event.createdByCompanyId && event.createdByCompanyId !== company.id);
-                                    return (
-                                      <div key={tItem.key} className="relative flex items-center gap-2.5">
-                                        <div className="w-[72px] flex-shrink-0">
-                                          <TourTimeInput
-                                            value={event.time}
-                                            disabled={isLocked}
-                                            onValueChange={value => {
-                                              const updated = [...itinerary];
-                                              updated[dIdx].scheduleEvents![eIdx] = { ...event, time: value };
-                                              setItinerary(updated);
-                                            }}
-                                            onValueCommit={value => {
-                                              const updated = [...itinerary];
-                                              updated[dIdx].scheduleEvents![eIdx] = { ...event, time: value };
-                                              setItinerary(updated);
-                                              handleSortDayByTime(dIdx);
-                                            }}
-                                            placeholder="--:--"
-                                            className="w-full h-8 text-xs font-bold text-center border-[#CBD5E1] rounded-xl px-1 bg-white text-gray-800"
-                                            title="Giờ của mốc lịch trình"
-                                          />
-                                        </div>
-                                        <div className="relative z-10 w-7 h-7 rounded-full bg-white border-2 border-slate-300 text-slate-500 flex items-center justify-center flex-shrink-0">
-                                          <Clock className="w-3.5 h-3.5" />
-                                        </div>
-                                        <div className="flex-1 flex items-center gap-2 p-2.5 rounded-2xl border border-[#CBD5E1] bg-slate-50">
-                                          <Input
-                                            value={event.text}
-                                            maxLength={500}
-                                            disabled={isLocked}
-                                            onChange={e => {
-                                              const updated = [...itinerary];
-                                              updated[dIdx].scheduleEvents![eIdx] = { ...event, text: e.target.value };
-                                              setItinerary(updated);
-                                            }}
-                                            className="flex-1 min-w-0 text-xs border-none shadow-none bg-transparent p-0 h-auto"
-                                            placeholder="Ví dụ: Tập trung tại điểm đón và lên xe"
-                                          />
-                                          <button type="button" disabled={isLocked || itemIdx === 0}
-                                            onClick={() => moveTimelineItem(dIdx, itemIdx, itemIdx - 1, items)}
-                                            className="p-1 text-gray-400 hover:text-[#F97316] disabled:opacity-20" title="Đổi thứ tự lên trên">
-                                            <ArrowUp className="w-3.5 h-3.5" />
-                                          </button>
-                                          <button type="button" disabled={isLocked || itemIdx === items.length - 1}
-                                            onClick={() => moveTimelineItem(dIdx, itemIdx, itemIdx + 1, items)}
-                                            className="p-1 text-gray-400 hover:text-[#F97316] disabled:opacity-20" title="Đổi thứ tự xuống dưới">
-                                            <ArrowDown className="w-3.5 h-3.5" />
-                                          </button>
-                                          <button type="button" disabled={isLocked}
-                                            onClick={() => {
-                                              const updated = [...itinerary];
-                                              updated[dIdx].scheduleEvents = (day.scheduleEvents || []).filter((_, index) => index !== eIdx);
-                                              setItinerary(updated);
-                                            }}
-                                            className="p-1 text-gray-400 hover:text-red-600 disabled:opacity-20" title="Xóa mốc lịch trình">
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                          </button>
-                                        </div>
-                                      </div>
-                                    );
-                                  }
                                   if (tItem.kind === "location") {
                                     const { loc, lIdx } = tItem;
                                     const isBeingDragged =

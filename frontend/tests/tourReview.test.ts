@@ -19,7 +19,6 @@ test("review payload keeps an unfinished tour checkable instead of failing serve
       activities: [{ name: "" }, { name: "Hồ Xuân Hương" }],
       meals: [{ mealType: "lunch", restaurantName: "" }, { mealType: "dinner", restaurantName: "Quán A" }, { mealType: "snack", restaurantName: "B" }],
       accommodations: [{ hotelName: "", destinationName: "" }, { hotelName: "Ladalat", destinationName: "", starRating: 9, nightsCount: -1 }],
-      scheduleEvents: [{ text: "", time: "08:00" }],
     }],
   });
   assert.equal(payload.name, "Tour chưa đặt tên");
@@ -36,7 +35,6 @@ test("review payload keeps an unfinished tour checkable instead of failing serve
   assert.equal(day.accommodations[0].destinationName, "Đà Lạt");
   assert.equal(day.accommodations[0].starRating, 5);
   assert.equal(day.accommodations[0].nightsCount, 0);
-  assert.deepEqual(day.scheduleEvents, []);
 });
 
 test("only entered or excluded extra costs are sent; blank ones stay missing", () => {

@@ -110,8 +110,7 @@ public sealed class TourReviewService(TripOpsDbContext db, AgencySettlementServi
         foreach (var day in days.Where(d => d.DayNumber >= 1 && d.DayNumber <= lastDay))
         {
             var activities = (day.Activities ?? []).Count(a => !string.IsNullOrWhiteSpace(a.Name));
-            var events = (day.ScheduleEvents ?? []).Count(e => !string.IsNullOrWhiteSpace(e.Text));
-            if (activities + events == 0)
+            if (activities == 0)
                 Add("day_empty", day.DayNumber == lastDay ? "error" : "warning", "itinerary", day.DayNumber,
                     day.DayNumber == lastDay && lastDay > 1
                         ? $"Ngày {day.DayNumber} (ngày cuối) chưa có hoạt động nào, lịch trình chưa có điểm kết thúc."

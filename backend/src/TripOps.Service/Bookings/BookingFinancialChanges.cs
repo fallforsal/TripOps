@@ -23,7 +23,7 @@ public sealed partial class BookingQuotationService
             .OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id).ToListAsync(ct);
         return rows.Where(x=>isCustomer?x.Status=="Approved":isAdmin||actor==b.Tour!.AgencyId||x.AgencyId==actor).Select(x=>new FinancialChangeDto(
             x.Id,x.AgencyId,b.BookingAgencies.Single(a=>a.AgencyId==x.AgencyId).Agency?.BusinessProfile?.BusinessName??x.AgencyId,
-            x.Amount,x.Reason,x.Status,x.CreatedAt,x.ReviewedAt,x.ReviewNote,x.RefundRequestId,
+            x.Amount,x.Reason,x.Status,DateTime.SpecifyKind(x.CreatedAt,DateTimeKind.Utc),x.ReviewedAt is { } reviewedAt ? DateTime.SpecifyKind(reviewedAt,DateTimeKind.Utc) : null,x.ReviewNote,x.RefundRequestId,
             x.RefundRequest?.OriginalPaidAmount??0,x.RefundRequest?.Status.ToString(),!string.IsNullOrWhiteSpace(x.RefundRequest?.RefundAccountNumber))).ToArray();
     }
     public async Task RequestFinancialChange(string actor,int id,FinancialChangeInput input,CancellationToken ct)

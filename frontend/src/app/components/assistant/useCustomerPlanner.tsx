@@ -38,7 +38,7 @@ export function useCustomerPlanner<T extends PlannerTurn>({ enabled, turns, setT
   setTurns: Dispatch<SetStateAction<T[]>>;
   nextId: () => number;
 }) {
-  /** Chỉ đưa đường dẫn: trang "Thiết kế tour" có sẵn 2 cách (gửi yêu cầu cho công ty, hoặc thiết kế với AI). */
+  /** Chỉ đưa đường dẫn tới trang "Thiết kế tour" (lên lộ trình với AI và gửi công ty báo giá). */
   const offer = (question: string, echo: boolean) =>
     setTurns((old) => [...old,
       ...(echo ? [{ id: nextId(), role: "user", content: question, local: true } as T] : []),

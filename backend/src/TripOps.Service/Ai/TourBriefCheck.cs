@@ -55,7 +55,6 @@ public static partial class TourBriefCheck
         {
             parts.Add(day.Title); parts.Add(day.Description);
             foreach (var a in day.Activities ?? []) { parts.Add(a.Name); parts.Add(a.Description); }
-            foreach (var e in day.ScheduleEvents ?? []) parts.Add(e.Text);
         }
         return " " + GuestAssistantKnowledge.Fold(string.Join(" | ", parts.Where(p => !string.IsNullOrWhiteSpace(p)))) + " ";
     }

@@ -62,7 +62,7 @@ import { ServiceBlogDetailModal } from "@/app/components/service/ServiceBlogDeta
 import { getProvinceName } from "@/app/data/vietnamProvinces";
 import { mealAddress } from "@/app/lib/tourServiceAddress";
 import { contractSampleUrl } from "@/app/services/contractTemplate";
-import { descriptionWithoutSchedule, isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
+import { descriptionWithoutSchedule, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
 
 export interface TourDetailCustomData {
   customHotelChanges?: CustomHotelChange[];
@@ -252,7 +252,7 @@ function ProgramTab({ tour, services }: { tour: Tour; services: Service[] }) {
                               | { kind: "schedule"; text: string; minutes: number; time: string };
 
                             const items: UnifiedItem[] = [
-                              ...(day.locations || []).filter((loc) => !isOperationalLocation(loc.name)).map((loc) => ({
+                              ...(day.locations || []).map((loc) => ({
                                 kind: "location" as const,
                                 loc,
                                 time: loc.time || "08:30",
@@ -1581,7 +1581,6 @@ function CustomTab({
                   const activities: CustActivity[] = [];
                   locations.forEach((loc) => {
                     const origLoc = day.locations?.find((l) => l.id === loc.locationId);
-                    if (origLoc && isOperationalLocation(origLoc.name)) return;
                     const time = (loc as any).time || origLoc?.time || "08:30";
                     activities.push({
                       kind: "location",

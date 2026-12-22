@@ -27,7 +27,7 @@ import {
   parseRoomingPreference,
   roomCodeStyle,
 } from "@/app/lib/roomingPreference";
-import { descriptionWithoutSchedule, isOperationalLocation, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
+import { descriptionWithoutSchedule, scheduleStepsForDay } from "@/app/lib/itinerarySchedule";
 import { formatDepartureDate } from "@/app/lib/departureDate";
 import {
   Tour,
@@ -1756,7 +1756,6 @@ export function BookingFormPage({
 
                         const activities: TimelineAct[] = [];
                         (day.locations || []).forEach((loc, lIdx) => {
-                          if (isOperationalLocation(loc.name)) return;
                           const matched =
                             dayLocChanges.find(
                               (lc) =>

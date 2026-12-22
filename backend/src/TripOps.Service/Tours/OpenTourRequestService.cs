@@ -674,6 +674,7 @@ public sealed partial class OpenTourRequestService(TripOpsDbContext db, AccountS
             _ => "new",
         };
         var selected = state == "selected";
+        var revealContact = state is "accepted" or "sent" or "selected";
         var store = offer is { PlanJson: not null }
             ? ReadPlanStore(offer.PlanJson, offer.UpdatedAt, offer.SentAt is not null, offer.PricePerGuest)
             : null;
@@ -687,11 +688,12 @@ public sealed partial class OpenTourRequestService(TripOpsDbContext db, AccountS
             (plan?.Timelines ?? []).OrderBy(d => d.DayNumber).Select(d => d.Title ?? $"Ngày {d.DayNumber}").ToArray(),
             r.SpecialRequirements, r.HotelRatingRequirement,
             r.DepartureProvinceCode is null ? null : VietnamProvinceCatalog.Find(r.DepartureProvinceCode)?.Name,
-            r.CustomerId ?? "", selected ? r.ContactName : r.Customer?.Name ?? r.ContactName, r.BusinessName,
+            r.CustomerId ?? "", revealContact ? r.ContactName : r.Customer?.Name ?? r.ContactName, r.BusinessName,
             TourService.SpecifyUtc(r.CreatedAt ?? DateTime.UnixEpoch), ExpiresAt(r), state,
             offer?.PricePerGuest, offer?.Note, TourService.SpecifyUtc(offer?.SentAt), withPlan ? plan : null,
             store?.CurrentVersion, store?.SharedVersion, myVersions,
-            coHosts, (offerMembers?.Length ?? 0) > 0, offer?.Revision ?? 1);
+            coHosts, (offerMembers?.Length ?? 0) > 0, offer?.Revision ?? 1,
+            revealContact ? r.ContactPhone : null, revealContact ? r.ContactEmail : null);
     }
 
     private static TourConfiguration? PlanOf(TourDesignRequest r) =>

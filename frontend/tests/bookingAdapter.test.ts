@@ -141,6 +141,7 @@ test("deadlines from the server are shown in Vietnam time with date and time", (
   // Duyệt 14:30 02/11 (giờ VN) => hạn backend trả về 07:30Z 03/11 => hiển thị 14:30 03/11/2026.
   assert.equal(formatVietnamDateTime("2026-11-03T07:30:00Z"), "14:30 03/11/2026");
   assert.equal(formatVietnamDateTime("2026-11-02T17:05:00Z"), "00:05 03/11/2026");
+  assert.equal(formatVietnamDateTime("2026-12-20T16:18:00"), "23:18 20/12/2026");
   assert.equal(formatVietnamDateTime(null), "");
   assert.equal(formatVietnamDateTime("not-a-date"), "");
 });

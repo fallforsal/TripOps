@@ -80,23 +80,18 @@ function daySignature(day?: DayItem): string {
     .sort((a, b) => a.orderIndex - b.orderIndex)
     .map((a) => `${a.estimatedTime?.slice(0, 5) ?? ""}:${normalizeText(a.name)}`)
     .join("|");
-  const events = (day.scheduleEvents ?? [])
-    .map((e) => `${e.time?.slice(0, 5) ?? ""}:${normalizeText(e.text)}`)
-    .join("|");
   return [
     normalizeText(day.title),
     normalizeText(day.description),
     hotel ? `${normalizeText(hotel.hotelName)}:${hotel.starRating}:${normalizeText(hotel.roomType)}` : "",
     meals,
     acts,
-    events,
   ].join("##");
 }
 
 function countStats(plan: TourConfiguration) {
   const days = [...(plan.timelines ?? [])].sort((a, b) => a.dayNumber - b.dayNumber);
   const activities = days.reduce((sum, d) => sum + (d.activities?.length ?? 0), 0);
-  const events = days.reduce((sum, d) => sum + (d.scheduleEvents?.length ?? 0), 0);
   const meals = days.reduce((sum, d) => sum + dayMeals(d).length, 0);
   const hotels = days
     .map((d) => dayHotel(d))
@@ -104,7 +99,7 @@ function countStats(plan: TourConfiguration) {
   const uniqueHotels = Array.from(
     new Map(hotels.map((h) => [`${normalizeText(h.hotelName)}-${h.starRating}`, h])).values(),
   );
-  return { days, activities, events, meals, uniqueHotels };
+  return { days, activities, meals, uniqueHotels };
 }
 
 interface OpenOfferCompareProps {
@@ -401,7 +396,6 @@ export function OpenOfferCompare({
     const meals = dayMeals(day);
     const alts = dayAltCount(day);
     const activities = [...(day.activities ?? [])].sort((a, b) => a.orderIndex - b.orderIndex);
-    const events = day.scheduleEvents ?? [];
 
     return (
       <div className="space-y-3 rounded-xl border border-slate-200/80 bg-white p-3.5">
@@ -504,26 +498,7 @@ export function OpenOfferCompare({
           </div>
         )}
 
-        {/* Mốc giờ chi tiết nếu agency nhập riêng */}
-        {events.length > 0 && (
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
-              Mốc thời gian điều phối ({events.length})
-            </p>
-            <ul className="space-y-1">
-              {events.map((ev, idx) => (
-                <li key={ev.id ?? `${ev.time}-${idx}`} className="flex items-start gap-2 text-xs text-slate-700">
-                  <span className="mt-0.5 shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
-                    {ev.time?.slice(0, 5) || "--:--"}
-                  </span>
-                  <span>{ev.text}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {activities.length === 0 && events.length === 0 && !hotel && meals.length === 0 && (
+        {activities.length === 0 && !hotel && meals.length === 0 && (
           <p className="text-xs italic text-slate-400">Chưa có chi tiết hoạt động cho ngày này.</p>
         )}
       </div>
@@ -659,12 +634,10 @@ export function OpenOfferCompare({
             <p>
               <b>{statsA.activities}</b> điểm tham quan · <b>{statsA.meals}</b> bữa ăn ·{" "}
               <b>{statsA.uniqueHotels.length}</b> khách sạn
-              {statsA.events > 0 ? ` · ${statsA.events} mốc điều phối` : ""}
             </p>,
             <p>
               <b>{statsB.activities}</b> điểm tham quan · <b>{statsB.meals}</b> bữa ăn ·{" "}
               <b>{statsB.uniqueHotels.length}</b> khách sạn
-              {statsB.events > 0 ? ` · ${statsB.events} mốc điều phối` : ""}
             </p>,
             statsA.activities !== statsB.activities ||
               statsA.meals !== statsB.meals ||

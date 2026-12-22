@@ -79,8 +79,7 @@ const fold = (value: string) =>
 
 type DraftText = {
   name?: string | null; highlights?: string | null;
-  timelines?: { title?: string | null; description?: string | null; activities?: { name?: string | null; description?: string | null }[] | null;
-    scheduleEvents?: { text?: string | null }[] | null }[] | null;
+  timelines?: { title?: string | null; description?: string | null; activities?: { name?: string | null; description?: string | null }[] | null }[] | null;
 };
 
 // Mô tả gõ tự do: "phải đi X và Y, tránh Z" (cùng quy tắc với máy chủ).
@@ -94,7 +93,6 @@ export function briefViolations(style: string | null | undefined, draft: DraftTe
   for (const day of draft.timelines ?? []) {
     parts.push(day.title, day.description);
     for (const a of day.activities ?? []) parts.push(a.name, a.description);
-    for (const e of day.scheduleEvents ?? []) parts.push(e.text);
   }
   const text = ` ${fold(parts.filter(Boolean).join(" | "))} `;
   const has = (item: string) => {
