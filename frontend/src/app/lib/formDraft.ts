@@ -4,7 +4,7 @@
  */
 const PREFIX = "tripops:draft:";
 
-export const FORM_DRAFT_KEYS = { aiDesign: "ai-design", customTour: "custom-tour" } as const;
+export const FORM_DRAFT_KEYS = { aiDesign: "ai-design" } as const;
 
 function storage(): Storage | null {
   try { return typeof window === "undefined" ? null : window.sessionStorage; } catch { return null; }

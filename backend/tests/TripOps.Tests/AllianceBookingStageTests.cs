@@ -15,7 +15,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");using var admin=await app.Login("admin");
-        var request=await DesignRequest(customer);await Receive(lead,request.Id);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var request=await DesignRequest(app);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var configuration=Complete();
         configuration.Timelines![0]=configuration.Timelines[0] with {
             Accommodations=configuration.Timelines[0].Accommodations!.Select(h=>h.IsDefault?h with {ServiceId=102}:h).ToArray(),
@@ -160,7 +160,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var request=await DesignRequest(customer);await Receive(lead,request.Id);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var request=await DesignRequest(app);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var configuration=Complete();
         configuration.Timelines![0]=configuration.Timelines[0] with {
             Accommodations=configuration.Timelines[0].Accommodations!.Select(h=>h.IsDefault?h with {ServiceId=102}:h).ToArray(),
@@ -210,7 +210,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var request=await DesignRequest(customer);await Receive(lead,request.Id);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var request=await DesignRequest(app);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var configuration=Complete();
         configuration.Timelines![0]=configuration.Timelines[0] with {
             Accommodations=configuration.Timelines[0].Accommodations!.Select(h=>h.IsDefault?h with {ServiceId=102}:h).ToArray(),

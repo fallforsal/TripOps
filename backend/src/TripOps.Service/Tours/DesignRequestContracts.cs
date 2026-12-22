@@ -2,21 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace TripOps.Service.Tours;
 
-public sealed record CreateDesignRequestInput(
-    [Required, StringLength(36)] string AgencyId,
-    [Required, StringLength(150)] string ContactName,
-    [Required, EmailAddress, StringLength(191)] string ContactEmail,
-    [Required, StringLength(30)] string ContactPhone,
-    [Required, StringLength(255)] string Destination,
-    DateTime DepartureDate, DateTime ReturnDate,
-    [Range(1, 1000)] int NumberOfPeople,
-    [Range(typeof(decimal), "0", "9999999999")] decimal? BudgetPerPerson = null,
-    [StringLength(50)] string? HotelStars = null,
-    [StringLength(10000)] string? AdditionalInfo = null,
-    [StringLength(255)] string? BusinessName = null,
-    int? SourceTourId = null, System.Text.Json.JsonElement? InitialChanges = null,
-    [StringLength(30)] string? DepartureProvinceCode = null);
-
 public sealed record AgencyChoiceDto(string Id, string Name, string Address, string Phone, string Email,
     string? LogoUrl = null, string? Description = null, AgencyEvidenceDto? Evidence = null);
 
@@ -41,7 +26,5 @@ public sealed record DesignCoHostDecision([Required, AllowedValues("accept", "re
 public sealed record DesignSegmentInput(int Revision, [Required] TimelineInput[] Timelines, [Required] PricingTierInput[] PricingTiers, int? Version = null,
     OwnedTextItem[]? OwnedHighlights = null, OwnedTextItem[]? OwnedInclusions = null, OwnedTextItem[]? OwnedExclusions = null,
     OwnedTextItem[]? OwnedCancellationPolicy = null, OwnedImageItem[]? OwnedImages = null);
-
-public sealed record DesignRequestAction([Required, AllowedValues("review", "reject")] string Action, [StringLength(2000)] string? Reason = null);
 
 public sealed record DesignLifecycleInput([Required, AllowedValues("archive", "unarchive", "close", "reopen")] string Action, [StringLength(2000)] string? Reason = null);

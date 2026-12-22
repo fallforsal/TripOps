@@ -11,7 +11,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var(request,v1)=await SharedDesign(customer,lead);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var(request,v1)=await SharedDesign(app,lead);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var v2=await Read<TourDto>(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(v1.Revision,v1.Configuration,CreateNewVersion:true,Version:1)));
         Assert.Equal(2,v2.Version);
         await Read<DesignCoHostDto[]>(await lead.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other",Version:2)));

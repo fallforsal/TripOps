@@ -5,8 +5,8 @@ import { getAllAgencyGuides } from "@/app/services/agencyGuides";
 import { http } from "@/app/lib/http";
 import { completeAgencyTour } from "@/app/services/wf02Tours";
 import { TOURS_CHANGED_EVENT } from "@/app/services/aiTourDraft";
-import { requestAgencies, customerDesignRequests, agencyDesignRequests, submitDesignRequest,
-  cancelDesignRequest, actOnDesignRequest, saveDesignTour, customerRequestPlans } from "@/app/services/customTourRequests";
+import { requestAgencies, customerDesignRequests, agencyDesignRequests,
+  cancelDesignRequest, saveDesignTour, customerRequestPlans } from "@/app/services/customTourRequests";
 import { toast } from "@/app/lib/notifications";
 import { fetchServicePosts, createServicePost, updateServicePost, deleteServicePost,
   approveServicePost, rejectServicePost, toggleServicePost, setServiceAvailability } from "@/app/services/servicePosts";
@@ -103,7 +103,6 @@ import {
   BookingFormPage,
   BookingSubmitData,
 } from "@/app/components/user/BookingFormPage";
-import { CustomTourRequestPage } from "@/app/components/user/CustomTourRequestPage";
 import { UserBookingDetailPage } from "@/app/components/user/UserBookingDetailPage";
 import { AITourRecommenderModal } from "@/app/components/ai/AITourRecommenderModal";
 import { CustomerHeader } from "@/app/components/customer/CustomerHeader";
@@ -115,7 +114,6 @@ import {
 import { useHistoryScroll } from "@/app/components/customer/useHistoryScroll";
 import { MyRequestsPage } from "@/app/components/customer/MyRequestsPage";
 import { AiTourDesignPage, readAiDesignPrefill, type AiDesignPrefill } from "@/app/components/customer/AiTourDesignPage";
-import { DesignTourTabs } from "@/app/components/customer/DesignTourTabs";
 import { MyComplaintsPage } from "@/app/components/customer/MyComplaintsPage";
 import {
   User,
@@ -191,7 +189,6 @@ function Application() {
   const [providerGroupRequests, setProviderGroupRequests] = useState<
     ProviderGroupReservationRequest[]
   >([]);
-  const [sourceDesignTour, setSourceDesignTour] = useState<Tour | undefined>();
   const [customTourRequests, setCustomTourRequests] = useState<
     CustomTourRequest[]
   >([]);
@@ -507,13 +504,11 @@ function Application() {
               });
           }
         }
-      } else if (rawHash === "custom-tour") {
-        setCurrentPage("custom-tour");
-      } else if (rawHash === "my-requests") {
-        setCurrentPage("my-requests");
-      } else if (rawHash === "ai-design") {
+      } else if (rawHash === "custom-tour" || rawHash === "ai-design") {
         setAiDesignPrefill(readAiDesignPrefill(query));
         setCurrentPage("ai-design");
+      } else if (rawHash === "my-requests") {
+        setCurrentPage("my-requests");
       } else if (rawHash === "my-complaints") {
         setCurrentPage("my-complaints");
       } else if (rawHash === "messages") {
@@ -595,8 +590,7 @@ function Application() {
     autoCheckPayment(match[1]);
   }, [currentUser?.role, bookings]);
 
-  const handleNavigate = (page: string, criteria?: TourSearchCriteria, designSource?: Tour) => {
-    if (page === "custom-tour") setSourceDesignTour(designSource);
+  const handleNavigate = (page: string, criteria?: TourSearchCriteria) => {
     navigateForward(() => {
       setCurrentPage(page);
       setSelectedTour(null);
@@ -1258,19 +1252,12 @@ function Application() {
   };
 
   // Custom tour requests
-  const handleSubmitCustomTourRequest = async (data: Omit<CustomTourRequest, "id" | "createdAt" | "status">) => {
-    await submitDesignRequest(data);
-    await refreshCustomRequests();
-  };
-
   const handleCancelCustomTourRequest = async (id: string) => {
     await cancelDesignRequest(id);
     await refreshCustomRequests();
   };
 
-  const handleUpdateCustomTourRequest = async (id: string, update: Partial<CustomTourRequest>) => {
-    if (update.status === "reviewing" || update.status === "rejected")
-      await actOnDesignRequest(id, update.status === "reviewing" ? "review" : "reject", update.rejectionReason);
+  const handleUpdateCustomTourRequest = async (_id: string, _update: Partial<CustomTourRequest>) => {
     await Promise.all([refreshCustomRequests(), refreshTours()]);
   };
 
@@ -1631,22 +1618,6 @@ function Application() {
         }
       >
         {currentPage === "custom-tour" || currentPage === "ai-design" ? (
-          <>
-          <DesignTourTabs active={currentPage === "ai-design" ? "ai" : "request"}
-            onChange={(tab) => { window.location.hash = tab === "ai" ? "#/ai-design" : "#/custom-tour"; }}
-            onBack={() => goBack(() => handleNavigate("home"))} />
-          {currentPage === "custom-tour" ? (
-          <CustomTourRequestPage
-            sourceTour={sourceDesignTour}
-            companies={companies}
-            currentUser={currentUser}
-            onBack={() => goBack(() => handleNavigate("home"))}
-            onSubmit={handleSubmitCustomTourRequest}
-            onShowLogin={() => setShowLogin(true)}
-            onViewMyRequests={() => handleNavigate("my-requests")}
-            hideBack
-          />
-          ) : (
           <AiTourDesignPage
             key={JSON.stringify(aiDesignPrefill)}
             currentUser={currentUser}
@@ -1654,10 +1625,7 @@ function Application() {
             onBack={() => goBack(() => handleNavigate("home"))}
             onShowLogin={() => setShowLogin(true)}
             onSent={(id) => { window.location.hash = `#/my-requests?requestId=${id}`; }}
-            hideBack
           />
-          )}
-          </>
         ) : currentPage === "booking-form" && bookingTour ? (
           <ErrorBoundary fallbackTitle="Không thể tải form đặt tour">
             <BookingFormPage

@@ -11,7 +11,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var request=await DesignRequest(customer);await Receive(lead,request.Id);
+        var request=await DesignRequest(app);
         var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         PricingTierInput[] frames=[new("Người lớn",11,null,2200000,0),new("Trẻ em",2,10,1540000,1),new("Em bé",0,1,0,2)];
         await Read<TourDto>(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(null,Complete() with {PricingTiers=frames},true)));
@@ -55,9 +55,7 @@ public sealed partial class TourFlowTests
     public async Task Co_host_invitation_is_membership_only_and_has_explicit_host()
     {
         await using var app=new App();await app.Initialize();using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var request=await DesignRequest(customer);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
-        Assert.Equal(HttpStatusCode.UnprocessableEntity,(await lead.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other"))).StatusCode);
-        await Receive(lead,request.Id);
+        var request=await DesignRequest(app);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         Assert.Equal(HttpStatusCode.Forbidden,(await customer.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,(await partner.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("agency"))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,(await lead.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other"))).StatusCode);
@@ -79,7 +77,7 @@ public sealed partial class TourFlowTests
     public async Task Co_host_owns_children_and_price_table_shared_day_is_editable_and_booking_freezes_each_share()
     {
         await using var app=new App();await app.Initialize();using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var request=await DesignRequest(customer);await Receive(lead,request.Id);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var request=await DesignRequest(app);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var first=await Read<TourDto>(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(null,Complete() with {DurationDays=3,DurationNights=2,Timelines=[..Complete().Timelines!,new(3,"Final day")]},true)));await Share(lead,request.Id,first);
         await Read<DesignCoHostDto[]>(await lead.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other","Formal invitation")));
         Assert.Equal(HttpStatusCode.NoContent,(await partner.PostAsJsonAsync(root+"/co-hosts/decision",new DesignCoHostDecision("accept"))).StatusCode);

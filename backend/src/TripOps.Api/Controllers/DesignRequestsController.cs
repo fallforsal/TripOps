@@ -16,14 +16,6 @@ public sealed class CustomerDesignRequestsController(DesignRequestService reques
     [EndpointSummary("List approved Agencies available for a custom tour request")]
     [ProducesResponseType<IReadOnlyList<AgencyChoiceDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Agencies(CancellationToken ct, string? provinceCode = null) => Ok(await requests.Agencies(ct, provinceCode));
-    [HttpPost]
-    [EndpointSummary("Customer submits a custom tour design request to one Agency")]
-    [ProducesResponseType<DesignRequestDto>(StatusCodes.Status201Created)]
-    public async Task<IActionResult> Create(CreateDesignRequestInput input, CancellationToken ct)
-    {
-        var request = await requests.Create(Actor, input, ct);
-        return StatusCode(StatusCodes.Status201Created, request);
-    }
     [HttpGet]
     [EndpointSummary("List the signed-in customer's design requests")]
     [ProducesResponseType<IReadOnlyList<DesignRequestDto>>(StatusCodes.Status200OK)]
@@ -61,10 +53,6 @@ public sealed class AgencyDesignRequestsController(DesignRequestService requests
     [HttpPost("{id:int}/lifecycle")]
     [ProducesResponseType(204)]
     public async Task<IActionResult> Lifecycle(int id,DesignLifecycleInput input,CancellationToken ct) {await requests.Lifecycle(Actor,id,input,ct);return NoContent();}
-    [HttpPost("{id:int}/action")]
-    [EndpointSummary("Receive an Agency-owned design request or reject it with a reason")]
-    [ProducesResponseType<DesignRequestDto>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Act(int id, DesignRequestAction input, CancellationToken ct) => Ok(await requests.Act(Actor, id, input, ct));
     [HttpPost("{id:int}/tours")]
     [EndpointSummary("Create one private tour draft from an Agency-owned customer request")]
     [ProducesResponseType<TourDto>(StatusCodes.Status201Created)]

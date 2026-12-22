@@ -52,7 +52,7 @@ public sealed partial class TourFlowTests
         Assert.False(await CanChat(app, "agency", "customer"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agency.PutAsJsonAsync($"{AgencyOpen}/{request.Id}/plan", new OpenPlanInput(Complete()))).StatusCode);
         var accepted = await Read<OpenRequestDto>(await agency.PostAsync($"{AgencyOpen}/{request.Id}/accept", null));
-        Assert.Equal("accepted", accepted.State);
+        Assert.Equal(("accepted", "0900000000", "customer@example.test"), (accepted.State, accepted.ContactPhone, accepted.ContactEmail));
         Assert.True(await CanChat(app, "agency", "customer"));
         // Bản lộ trình của Agency lấy lộ trình AI của khách làm gốc.
         Assert.Equal("Da Lat tour", (await Read<TourConfiguration>(await agency.GetAsync($"{AgencyOpen}/{request.Id}/plan"))).Name);

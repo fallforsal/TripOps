@@ -126,7 +126,6 @@ export function MyRequestsPage({
   const groups = [
     { id: "all", label: "Tất cả" },
     { id: "open", label: "Đang nhận báo giá" },
-    { id: "pending", label: "Chờ tiếp nhận" },
     { id: "reviewing", label: "Đang thiết kế" },
     { id: "designed", label: "Đang xem phương án" },
     { id: "booked", label: "Đã đặt tour" },
@@ -194,7 +193,7 @@ export function MyRequestsPage({
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [selectedId, reload, selected?.sharedVersion, selected?.shareAllVersions]);
+  }, [selectedId, reload, selected?.sharedVersion]);
 
   if (selected?.status === "open") {
     return (

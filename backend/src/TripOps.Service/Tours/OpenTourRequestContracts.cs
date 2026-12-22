@@ -20,7 +20,7 @@ public sealed record CreateOpenRequestInput(
 public sealed record OpenPlanVersionDto(int Version, decimal? PricePerGuest, DateTime UpdatedAt, bool IsShared = false, int PartnerCount = 0);
 
 /// <summary>
-/// Yêu cầu mở nhìn từ phía Agency. Không có email/số điện thoại của khách cho tới khi khách chọn Agency này.
+/// Yêu cầu mở nhìn từ phía Agency. Không có email/số điện thoại của khách cho tới khi Agency nhận yêu cầu.
 /// State: new (chưa nhận), accepted (đã nhận, đang chỉnh lộ trình), sent (đã gửi lộ trình + giá cho khách), selected,
 /// lost (khách chọn công ty khác), expired, cancelled. MyQuotedAt = lúc gửi cho khách.
 /// </summary>
@@ -29,7 +29,8 @@ public sealed record OpenRequestDto(int Id, string Destination, DateTime Departu
     string? HotelStars, string? DepartureProvinceName, string CustomerId, string CustomerName, string? BusinessName,
     DateTime CreatedAt, DateTime ExpiresAt, string State, decimal? MyPricePerGuest, string? MyNote, DateTime? MyQuotedAt,
     TourConfiguration? Plan = null, int? MyCurrentVersion = null, int? MySharedVersion = null, IReadOnlyList<OpenPlanVersionDto>? MyVersions = null,
-    DesignCoHostDto[]? CoHosts = null, bool HasCollaborations = false, int Revision = 1);
+    DesignCoHostDto[]? CoHosts = null, bool HasCollaborations = false, int Revision = 1,
+    string? ContactPhone = null, string? ContactEmail = null);
 
 /// <summary>Bản lộ trình Agency lưu (cấu hình tour như trang tạo tour, giá ở tab Bảng giá).</summary>
 public sealed record OpenPlanInput([Required] TourConfiguration Configuration, int? Version = null, bool CreateNewVersion = false, int? Revision = null);

@@ -122,7 +122,7 @@ public sealed partial class TourService
         var version = await db.TourVersions.SingleOrDefaultAsync(v => v.TourId == tour.Id && v.VersionNumber == target, ct)
             ?? throw new TourException(404,"Không tìm thấy phiên bản tour.");
         // Existing data may have a working copy from the old draft model. Saving reconciles it first.
-        var configuration = (target == tour.Version ? Configuration(tour) : JsonSerializer.Deserialize<TourSnapshot>(version.SnapshotData,Json)!.Configuration) with { ShareAllVersions = input.ShareAll };
+        var configuration = (target == tour.Version ? Configuration(tour) : JsonSerializer.Deserialize<TourSnapshot>(version.SnapshotData,Json)!.Configuration) with { ShareAllVersions = false };
         await ValidateVersionMembers(requestId,target,ct);
         await Validate(configuration, true, ct, actor, requestId);
         if (tour.HasDraftChanges && target == tour.Version) {
@@ -130,14 +130,14 @@ public sealed partial class TourService
             tour.HasDraftChanges=false;
         }
         var currentShareAll = Configuration(tour).ShareAllVersions;
-        if (tour.SharedVersion != target || version.SharedAt is null || currentShareAll != input.ShareAll) {
+        if (tour.SharedVersion != target || version.SharedAt is null || currentShareAll) {
             version.SharedAt ??= DateTime.UtcNow; version.SharedBy = actor;
             tour.SharedVersion = target; tour.Revision++;
-            Apply(tour, Configuration(tour) with { ShareAllVersions = input.ShareAll });
+            Apply(tour, Configuration(tour) with { ShareAllVersions = false });
             db.WorkflowNotifications.Add(new WorkflowNotification {
                 UserId = request.CustomerId!,
                 RequestId = requestId,
-                Message = input.ShareAll ? "Agency đã chia sẻ toàn bộ các phiên bản phương án tour." : $"Agency đã chia sẻ phương án tour phiên bản {target}."
+                Message = $"Agency đã chia sẻ phương án tour phiên bản {target}."
             });
             await db.SaveChangesAsync(ct);
         }
@@ -161,12 +161,11 @@ public sealed partial class TourService
     public async Task<Tour> BookingSnapshot(Tour identity, CancellationToken ct, int? selectedVersion = null)
     {
         if (identity.IsRequest != true) return identity;
-        var shareAll = Configuration(identity).ShareAllVersions;
-        if (!shareAll && selectedVersion.HasValue && selectedVersion != identity.SharedVersion)
+        if (selectedVersion.HasValue && selectedVersion != identity.SharedVersion)
             throw new TourException(409, "Phiên bản này hiện chưa được chia sẻ cho khách.");
-        var number = shareAll ? (selectedVersion ?? identity.SharedVersion) : identity.SharedVersion;
+        var number = identity.SharedVersion;
         await ValidateVersionMembers(identity.DesignRequestId!.Value,number??0,ct);
-        var version = await db.TourVersions.AsNoTracking().SingleOrDefaultAsync(v => v.TourId == identity.Id && v.VersionNumber == number && (shareAll || v.VersionNumber==identity.SharedVersion), ct)
+        var version = await db.TourVersions.AsNoTracking().SingleOrDefaultAsync(v => v.TourId == identity.Id && v.VersionNumber == number, ct)
             ?? throw new TourException(409, "Phương án chưa được chia sẻ.");
         return MaterializeSnapshot(identity, version);
     }

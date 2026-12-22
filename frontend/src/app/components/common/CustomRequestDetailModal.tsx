@@ -1,6 +1,7 @@
 import { confirmAction } from "@/app/lib/notificationDialogs";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { CustomTourRequest, Tour } from "@/app/types";
+import { agencyOpenRequest, planToRequestItinerary, type RequestItineraryDay } from "@/app/services/openRequests";
 import {
   Dialog,
   DialogContent,
@@ -37,7 +38,6 @@ import {
 import { toast } from "@/app/lib/notifications";
 import { customerNote } from "@/app/lib/requestNote";
 import { ChosenAgencyCard } from "@/app/components/customer/ChosenAgencyCard";
-import { DesignRequestAgencyActions, type DesignRequestDecision } from "@/app/components/agency/DesignRequestAgencyActions";
 
 export interface CustomRequestDetailModalProps {
   isOpen: boolean;
@@ -50,8 +50,6 @@ export interface CustomRequestDetailModalProps {
   onViewTour?: (tour: Tour) => void;
   onCancelRequest?: (requestId: string) => Promise<void> | void;
   onBookTour?: (tour: Tour) => Promise<void> | void;
-  agencyActionBusy?: boolean;
-  onAgencyDecision?: (request: CustomTourRequest, decision: DesignRequestDecision) => Promise<void>;
   /** Lộ trình dự kiến (yêu cầu mở): mỗi ngày kèm các hoạt động, không ghi giờ. */
   itinerary?: { day: number; title: string; items: string[] }[];
 }
@@ -156,13 +154,26 @@ export function CustomRequestDetailModal({
   onViewTour,
   onCancelRequest,
   onBookTour,
-  agencyActionBusy = false,
-  onAgencyDecision,
   itinerary,
 }: CustomRequestDetailModalProps) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [fetchedItinerary, setFetchedItinerary] = useState<{ requestId: string; days: RequestItineraryDay[] } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || userRole !== "agency" || itinerary || !request?.id || !/^\d+$/.test(request.id)) return;
+    let alive = true;
+    const controller = new AbortController();
+    void agencyOpenRequest(Number(request.id), controller.signal)
+      .then((detail) => {
+        if (!alive || !detail.plan) return;
+        setFetchedItinerary({ requestId: request.id, days: planToRequestItinerary(detail.plan) });
+      })
+      .catch(() => undefined);
+    return () => { alive = false; controller.abort(); };
+  }, [isOpen, userRole, itinerary, request?.id]);
 
   if (!request) return null;
+  const displayItinerary = itinerary ?? (fetchedItinerary?.requestId === request.id ? fetchedItinerary.days : undefined);
   const Title = embedded ? "h2" : DialogTitle;
   const Description = embedded ? "p" : DialogDescription;
 
@@ -284,12 +295,16 @@ export function CustomRequestDetailModal({
               <div className="sm:col-span-2">
                 <span className="text-slate-400 block font-medium">Email người liên hệ:</span>
                 <div className="flex items-center gap-2 mt-0.5">
-                  <a
-                    href={`mailto:${request.contactEmail}`}
-                    className="text-xs font-semibold text-[#075985] hover:underline"
-                  >
-                    {request.contactEmail}
-                  </a>
+                  {request.contactEmail ? (
+                    <a
+                      href={`mailto:${request.contactEmail}`}
+                      className="text-xs font-semibold text-[#075985] hover:underline"
+                    >
+                      {request.contactEmail}
+                    </a>
+                  ) : (
+                    <span className="text-xs font-bold text-[#075985]">—</span>
+                  )}
                   {request.contactEmail && (
                     <button
                       type="button"
@@ -392,12 +407,12 @@ export function CustomRequestDetailModal({
               </div>
             </div>
 
-            {/* Ghi chú & Yêu cầu riêng */}
-            {itinerary && itinerary.length > 0 && (
+            {/* Lộ trình dự kiến do AI gợi ý lúc khách gửi yêu cầu */}
+            {displayItinerary && displayItinerary.length > 0 && (
               <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-3">
-                <span className="text-xs font-semibold text-slate-700 block">Lộ trình dự kiến:</span>
+                <span className="text-xs font-semibold text-slate-700 block">Lộ trình dự kiến (AI tạo cho khách):</span>
                 <ol className="space-y-3">
-                  {itinerary.map((d) => (
+                  {displayItinerary.map((d) => (
                     <li key={d.day} className="text-xs text-slate-600">
                       <b className="text-slate-900">Ngày {d.day}: {d.title}</b>
                       {d.items.length > 0 && (
@@ -443,18 +458,9 @@ export function CustomRequestDetailModal({
 
           <div className="flex flex-wrap items-center justify-end gap-2">
             {/* Agency Actions */}
-            {userRole === "agency" && onAgencyDecision && (
-              <DesignRequestAgencyActions
-                request={request}
-                hasTour={Boolean(matchingTour)}
-                busy={agencyActionBusy}
-                onDecide={onAgencyDecision}
-              />
-            )}
             {userRole === "agency" && onStartDesignTour && request.status !== "pending" && ["reviewing","designed"].includes(request.status) && (
               <Button
                 type="button"
-                disabled={agencyActionBusy}
                 onClick={() => {
                   onClose();
                   onStartDesignTour(request, matchingTour || null);

@@ -81,6 +81,8 @@ export interface OpenRequest {
   departureProvinceName: string | null;
   customerId: string;
   customerName: string;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
   businessName: string | null;
   createdAt: string;
   expiresAt: string;
@@ -287,9 +289,10 @@ export const openRequestToCustomRequest = (r: OpenRequest, company: { id: string
   userId: r.customerId,
   businessName: r.businessName ?? undefined,
   contactName: r.customerName,
-  contactEmail: "",
-  contactPhone: "",
+  contactEmail: r.contactEmail ?? "",
+  contactPhone: r.contactPhone ?? "",
   destinations: r.destination,
+  departureProvinceName: r.departureProvinceName ?? undefined,
   departureDate: r.departureDate.slice(0, 10),
   returnDate: (r.returnDate || r.departureDate).slice(0, 10),
   numberOfPeople: String(r.numberOfPeople),
@@ -298,7 +301,7 @@ export const openRequestToCustomRequest = (r: OpenRequest, company: { id: string
   additionalInfo: r.additionalInfo ?? undefined,
   targetCompanyId: company.id,
   targetCompanyName: company.name,
-  status: r.state === "accepted" || r.state === "sent" ? "reviewing" : r.state === "selected" ? "designed" : "closed",
+  status: r.state === "new" ? "open" : r.state === "accepted" || r.state === "sent" ? "reviewing" : r.state === "selected" ? "designed" : "closed",
   createdAt: r.createdAt,
   openUntil: r.expiresAt,
   designedTourId: "open-offer",
@@ -318,10 +321,24 @@ export const openRequestToCustomRequest = (r: OpenRequest, company: { id: string
 
 export { timeLeft, unseenOpenCount } from "@/app/lib/openRequestTime";
 
+export type RequestItineraryDay = { day: number; title: string; items: string[] };
+
+/** Chuyển lộ trình AI (TourConfiguration) thành danh sách từng ngày cho CustomRequestDetailModal. */
+export const planToRequestItinerary = (plan?: TourConfiguration | null): RequestItineraryDay[] =>
+  [...(plan?.timelines ?? [])]
+    .sort((a, b) => a.dayNumber - b.dayNumber)
+    .map((d) => ({
+      day: d.dayNumber,
+      title: d.title,
+      items: [...(d.activities ?? [])]
+        .sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0))
+        .map((a) => a.name),
+    }));
+
 /** Lộ trình (cấu hình tour) → Tour để mở trong trang sửa tour hoặc xem như trang tour. */
 export const planToTour = (configuration: TourConfiguration, agencyId: string, agencyName?: string, version = 1): Tour => {
   const now = new Date().toISOString();
   const tour = fromApiTour({ id: 0, agencyId, code: null, status: "draft", visibility: "hidden", isRequest: true, isAiGenerated: true,
     version, configuration: { ...configuration, code: null }, createdAt: now, updatedAt: now });
-  return agencyName ? { ...tour, companyName: agencyName } : tour;
+  return { ...tour, tourCode: "", ...(agencyName ? { companyName: agencyName } : {}) };
 };

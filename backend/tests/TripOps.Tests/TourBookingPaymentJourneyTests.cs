@@ -25,7 +25,8 @@ public sealed partial class BookingFlowTests
         var gateway = new FakePayOs();
         using var app = PayOsApp(gateway, clock);
         await app.Initialize();
-        int hotelId, mealId;
+        int hotelId, mealId, requestId;
+        var departure = clock.Fixed!.Value.Date.AddDays(daysUntilDeparture);
         using (var scope = app.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TripOpsDbContext>();
@@ -40,19 +41,25 @@ public sealed partial class BookingFlowTests
                 Name = "Journey Hotel", Category = ServiceCategory.Hotel, Status = ServiceStatus.Approved, Price = 500000 };
             var meal = new TripOps.Data.Entities.Service { ProviderId = provider.Id,
                 Name = "Journey Restaurant", Category = ServiceCategory.Fnb, Status = ServiceStatus.Approved, Price = 150000 };
-            db.Users.Add(provider); db.Services.AddRange(hotel, meal);
+            var designReq = new TourDesignRequest
+            {
+                CustomerId = "customer1", AgencyId = "agency1", ContactName = "Demo Customer",
+                ContactEmail = "customer1@example.test", ContactPhone = "0900000000", Destination = "Da Lat",
+                StartDate = departure, EndDate = departure.AddDays(1), NumberOfGuests = 2,
+                Status = CustomRequestStatus.InProgress
+            };
+            db.Users.Add(provider); db.Services.AddRange(hotel, meal); db.TourDesignRequests.Add(designReq);
+            db.TourDesignRequestAgencies.Add(new TourDesignRequestAgency
+            {
+                TourDesignRequest = designReq, AgencyId = "agency1", IsHost = true, Status = "accepted", RespondedAt = DateTime.UtcNow
+            });
             await db.SaveChangesAsync();
-            hotelId = hotel.Id; mealId = meal.Id;
+            hotelId = hotel.Id; mealId = meal.Id; requestId = designReq.Id;
         }
 
         using var customer = await app.Client("customer1@example.test");
         using var agency = await app.Client("agency1@example.test");
         using var providerClient = await app.Client("journey-provider@example.test");
-        var departure = clock.Fixed!.Value.Date.AddDays(daysUntilDeparture);
-        var request = await Read<DesignRequestDto>(await customer.PostAsJsonAsync("/api/v1/tour-design-requests",
-            new CreateDesignRequestInput("agency1", "Demo Customer", "customer1@example.test", "0900000000",
-                "Da Lat", departure, departure.AddDays(1), 2)));
-        await agency.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{request.Id}/action", new DesignRequestAction("review"));
         var config = new TourConfiguration("Journey Da Lat 2N1D", Destination: "Da Lat",
             DurationDays: 2, DurationNights: 1, BasePrice: 3000000, MinGuests: 2, MaxGuests: 20,
             CancellationPolicy: "Demo cancellation terms", Images: ["https://example.test/journey.jpg"],
@@ -62,13 +69,13 @@ public sealed partial class BookingFlowTests
                 Accommodations: [new("Journey Hotel", "Da Lat", ServiceId: hotelId)]), new(2, "Departure")],
             ProvinceCodes: ["LAM_DONG"]);
         var draft = await Read<TourDto>(await agency.PostAsJsonAsync(
-            $"/api/v1/agency/tour-design-requests/{request.Id}/tours", config));
+            $"/api/v1/agency/tour-design-requests/{requestId}/tours", config));
         var plan = await Read<TourDto>(await agency.PostAsJsonAsync(
             $"/api/v1/agency/tours/{draft.Id}/complete", new TourCommand(draft.Revision)));
-        plan = await Read<TourDto>(await agency.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{request.Id}/share",new TourCommand(plan.Revision)));
+        plan = await Read<TourDto>(await agency.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{requestId}/share",new TourCommand(plan.Revision)));
         Assert.Equal("hidden", plan.Visibility);
         Assert.Equal(plan.Id, Assert.Single(await Read<TourDto[]>(await customer.GetAsync(
-            $"/api/v1/tour-design-requests/{request.Id}/plans"))).Id);
+            $"/api/v1/tour-design-requests/{requestId}/plans"))).Id);
 
         var booking = await Read<BookingDto>(await customer.PostAsJsonAsync("/api/v1/bookings",
             new CreateBookingRequest(plan.Id, departure, "Demo Customer", "0900000000", "customer1@example.test", null,

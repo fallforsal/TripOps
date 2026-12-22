@@ -47,8 +47,7 @@ public sealed partial class TourFlowTests
     /// <summary>Yêu cầu thiết kế đã được Agency "agency" tiếp nhận và đã lưu phiên bản tour đầu tiên.</summary>
     private static async Task<int> DesignWithVersion(App app, bool saveTour = true)
     {
-        var request = await SentRequest(app);
-        await DUse(app, s => s.Act("agency", request.Id, new DesignRequestAction("review"), default));
+        var request = await DesignRequest(app);
         if (saveTour) await TUse(app, s => s.SaveForRequest("agency", request.Id, new SaveDesignTourInput(null, Complete()), default));
         return request.Id;
     }
@@ -311,7 +310,7 @@ public sealed partial class TourFlowTests
     public async Task F50_UTCID06_request_not_yet_accepted_is_rejected()
     {
         await using var app = await TourApp();
-        var request = await SentRequest(app);
+        var request = await DesignRequest(app, status: TripOps.Data.Enums.CustomRequestStatus.Closed);
         Assert.Equal((422, "Yêu cầu chưa tiếp nhận hoặc đã đóng. Hãy mở lại yêu cầu nếu cần tiếp tục."), await TRejects(() => Invite(app, request.Id)));
     }
 

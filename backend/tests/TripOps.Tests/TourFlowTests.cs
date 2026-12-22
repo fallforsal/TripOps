@@ -175,7 +175,7 @@ public sealed partial class TourFlowTests
     public async Task Private_tour_images_save_in_selected_version_and_customer_thumbnail_matches_shared_version()
     {
         await using var app=new App(withCloudinary:true);await app.Initialize();using var customer=await app.Login("customer");using var agency=await app.Login("agency");
-        var request=await DesignRequest(customer);await Receive(agency,request.Id);var url=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var request=await DesignRequest(app);var url=$"/api/v1/agency/tour-design-requests/{request.Id}";
         TourDto first;
         using(var form=TourForm(new SaveDesignTourInput(null,Complete("Shared v1") with {Images=["upload:0"]}),TourPng))first=await Read<TourDto>(await agency.PutAsync(url+"/tour-with-images",form));
         var shared=await Share(agency,request.Id,first);
@@ -709,15 +709,12 @@ public sealed partial class TourFlowTests
             await ProvincePersistenceScenario(app);
             await SupplierArchiveScenario(app);
             using (var customer = await app.Login("customer"))
-            using (var agency = await app.Login("agency"))
             {
                 var design = await Read<DesignRequestDto>(await customer.PostAsJsonAsync(
-                    "/api/v1/tour-design-requests", new CreateDesignRequestInput(
-                        "agency", "SQL customer", "sql-customer@example.test", "0900000000", "Da Lat",
-                        DateTime.UtcNow.Date.AddDays(10), DateTime.UtcNow.Date.AddDays(11), 4,
+                    "/api/v1/tour-design-requests/open", new CreateOpenRequestInput(
+                        "SQL customer", "sql-customer@example.test", "0900000000",
+                        DateTime.UtcNow.Date.AddDays(20), 4, Complete() with { BasePrice = 1m }, BudgetPerPerson: 2000000m,
                         BusinessName: "SQL business")), HttpStatusCode.Created);
-                Assert.Equal(design.Id, Assert.Single(await Read<DesignRequestDto[]>(
-                    await agency.GetAsync("/api/v1/agency/tour-design-requests"))).Id);
                 Assert.Equal(design.Id, Assert.Single(await Read<DesignRequestDto[]>(
                     await customer.GetAsync("/api/v1/tour-design-requests"))).Id);
             }

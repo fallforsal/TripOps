@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { CheckCircle2, Clock, Eye, Handshake, PenSquare, XCircle } from "lucide-react";
 import { AgencyCustomRequests } from "./AgencyCustomRequests";
 import { AgencyDesignCoHosting } from "./DesignCollaborationPanel";
-import { AgencyOpenRequests, useOpenRequestBadge } from "./AgencyOpenRequests";
+import { AgencyOpenRequests, useOpenRequestCounts } from "./AgencyOpenRequests";
 
 type Props = ComponentProps<typeof AgencyCustomRequests> & {
   mode: "customers" | "partners";
@@ -11,11 +11,24 @@ type Props = ComponentProps<typeof AgencyCustomRequests> & {
 export function AgencyDesignWorkspace({ mode, ...props }: Props) {
   const [focused, setFocused] = useState(false);
   const [focusDirectRequestId, setFocusDirectRequestId] = useState<string | null>(null);
-  // "Yêu cầu gửi trực tiếp" (khách chọn sẵn công ty) | "Yêu cầu mở" (mọi công ty báo giá, khách chọn).
-  const [tab, setTab] = useState<"direct" | "open">(() => window.location.hash.includes("tab=open") ? "open" : "direct");
-  const openBadge = useOpenRequestBadge(mode === "customers");
+  // "Yêu cầu chờ" | "Đã nhận yêu cầu" | "Đã được khách chọn"
+  const [tab, setTab] = useState<"open" | "accepted" | "direct">(() => {
+    const h = window.location.hash;
+    if (h.includes("tab=accepted")) return "accepted";
+    if (h.includes("tab=direct") || (!h.includes("tab=open") && h.includes("requestId="))) return "direct";
+    return "open";
+  });
+  const initialCounts = useOpenRequestCounts(mode === "customers");
+  const [liveCounts, setLiveCounts] = useState<{ pending: number; accepted: number } | null>(null);
+  const openBadge = liveCounts?.pending ?? initialCounts.pending;
+  const acceptedBadge = liveCounts?.accepted ?? initialCounts.accepted;
   useEffect(() => {
-    const onHash = () => { if (window.location.hash.includes("tab=open")) setTab("open"); };
+    const onHash = () => {
+      const h = window.location.hash;
+      if (h.includes("tab=open")) setTab("open");
+      else if (h.includes("tab=accepted")) setTab("accepted");
+      else if (h.includes("tab=direct") || h.includes("requestId=")) setTab("direct");
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -24,13 +37,11 @@ export function AgencyDesignWorkspace({ mode, ...props }: Props) {
   const partners = props.requests.filter(request => request.targetCompanyId !== props.company.id);
 
   if (mode === "customers") {
-    const pendingCustomers = customers.filter(r => r.status === "pending").length;
     const designingCustomers = customers.filter(r => r.status === "reviewing").length;
     const sharedCustomers = customers.filter(r => r.status === "designed").length;
     const bookedCustomers = customers.filter(r => r.status === "booked").length;
 
     const stats = [
-      { label: "Chờ tiếp nhận", value: pendingCustomers, icon: Clock, tone: "text-amber-700 bg-amber-50 border-amber-200/70" },
       { label: "Đang thiết kế", value: designingCustomers, icon: PenSquare, tone: "text-[#075985] bg-sky-50 border-sky-200/70" },
       { label: "Khách đang xem", value: sharedCustomers, icon: Eye, tone: "text-emerald-700 bg-emerald-50 border-emerald-200/70" },
       { label: "Đã đặt tour", value: bookedCustomers, icon: CheckCircle2, tone: "text-teal-700 bg-teal-50 border-teal-200/70" },
@@ -49,11 +60,11 @@ export function AgencyDesignWorkspace({ mode, ...props }: Props) {
                 Thiết kế tour theo yêu cầu
               </h1>
               <p className="max-w-2xl text-sm text-slate-500">
-                Tiếp nhận yêu cầu đoàn riêng từ khách hàng, thiết kế từng phiên bản, kiểm soát quyền xem và mời Agency đối tác khi cần.
+                Quản lý các yêu cầu đã được khách chọn từ Yêu cầu mở, thiết kế từng phiên bản, kiểm soát quyền xem và mời Agency đối tác khi cần.
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:w-auto">
+            <div className="grid grid-cols-3 gap-2.5 lg:w-auto">
               {stats.map(stat => {
                 const Icon = stat.icon;
                 return (
@@ -71,22 +82,29 @@ export function AgencyDesignWorkspace({ mode, ...props }: Props) {
         )}
 
         {!focused && (
-          <div className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs sm:w-fit" role="tablist" aria-label="Loại yêu cầu">
-            {([["direct", "Yêu cầu gửi trực tiếp", pendingCustomers], ["open", "Yêu cầu mở", openBadge]] as const).map(([id, label, badge]) => (
+          <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs sm:w-fit" role="tablist" aria-label="Loại yêu cầu">
+            {([
+              ["open", "Yêu cầu chờ", openBadge, "bg-rose-600 text-white"],
+              ["accepted", "Đã nhận yêu cầu", acceptedBadge, "bg-sky-100 text-[#075985]"],
+              ["direct", "Đã được khách chọn", 0, "bg-rose-600 text-white"],
+            ] as const).map(([id, label, badge, badgeTone]) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
                 className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${tab === id ? "bg-[#075985] text-white" : "text-slate-600 hover:bg-slate-50"}`}>
                 {label}
-                {badge > 0 && <span className={`min-w-5 rounded-full px-1.5 text-[11px] font-bold leading-5 ${tab === id ? "bg-white text-[#075985]" : "bg-rose-600 text-white"}`}>{badge > 99 ? "99+" : badge}</span>}
+                {badge > 0 && <span className={`min-w-5 rounded-full px-1.5 text-[11px] font-bold leading-5 ${tab === id ? "bg-white text-[#075985]" : badgeTone}`}>{badge > 99 ? "99+" : badge}</span>}
               </button>
             ))}
           </div>
         )}
 
-        {tab === "open" ? (
+        {tab === "open" || tab === "accepted" ? (
           <AgencyOpenRequests
             company={props.company}
             services={props.services ?? []}
+            scope={tab === "open" ? "pending" : "accepted"}
             onDetailChange={setFocused}
+            onCountsChange={setLiveCounts}
+            onAccepted={() => setTab("accepted")}
             onChosen={() => void props.onUpdateRequest("", {})}
             onEditChosen={(requestId) => {
               void props.onUpdateRequest("", {});
