@@ -25,11 +25,13 @@ public sealed partial class BookingQuotationService
     private static string ShownStatus(Booking b,BookingFinancialChange x)=>x.Status==AwaitingCustomer
         &&(ConsentDeadline(x)<=DateTime.UtcNow||b.Status is not (BookingStatus.Confirmed or BookingStatus.Deposited or BookingStatus.Paid))?"Expired":x.Status;
 
+    private static string TangGiam(decimal amount)=>$"{(amount>0?"tăng":"giảm")} {TripOps.Data.WorkflowNotice.Vnd(Math.Abs(amount))}";
+
     private void AskCustomer(Booking b,BookingFinancialChange change)
     {
         change.Status=AwaitingCustomer;
         Db.WorkflowNotifications.Add(new WorkflowNotification{UserId=b.CustomerId!,BookingId=b.Id,
-            Message=$"Agency đề nghị phụ thu {change.Amount:N0}đ: {change.Reason}. Vui lòng mở booking để đồng ý hoặc từ chối trong 48 giờ. Chưa đồng ý thì chưa tính tiền."});
+            Message=$"Công ty lữ hành đề nghị phụ thu {TripOps.Data.WorkflowNotice.Vnd(change.Amount)}: {change.Reason}. Vui lòng mở đơn để đồng ý hoặc từ chối trong 48 giờ. Chưa đồng ý thì chưa tính tiền."});
     }
 
     public async Task RespondSurcharge(string customer,int id,int changeId,SurchargeDecision input,CancellationToken ct)
@@ -53,7 +55,7 @@ public sealed partial class BookingQuotationService
         change.ReviewNote=string.IsNullOrWhiteSpace(input.Note)?null:input.Note.Trim();
         foreach(var agency in new[]{host,change.AgencyId}.Distinct())
             Db.WorkflowNotifications.Add(new WorkflowNotification{UserId=agency,BookingId=id,
-                Message=$"Khách đã {(input.Decision=="approve"?"đồng ý":"từ chối")} phụ thu {change.Amount:N0}đ: {change.Reason}. {change.ReviewNote}".Trim()});
+                Message=$"Khách đã {(input.Decision=="approve"?"đồng ý":"từ chối")} phụ thu {TripOps.Data.WorkflowNotice.Vnd(change.Amount)}: {change.Reason}. {change.ReviewNote}".Trim()});
         await Db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
 
@@ -67,7 +69,7 @@ public sealed partial class BookingQuotationService
         if(change.Status!=AwaitingCustomer)throw new BookingException(409,"Khoản phụ thu không còn chờ khách trả lời; hãy tải lại trang.");
         change.Status="Withdrawn";change.ReviewedBy=actor;change.ReviewedAt=DateTime.UtcNow;
         Db.WorkflowNotifications.Add(new WorkflowNotification{UserId=b.CustomerId!,BookingId=id,
-            Message=$"Agency đã rút lại đề nghị phụ thu {change.Amount:N0}đ: {change.Reason}. Bạn không phải trả khoản này."});
+            Message=$"Công ty lữ hành đã rút lại đề nghị phụ thu {TripOps.Data.WorkflowNotice.Vnd(change.Amount)}: {change.Reason}. Bạn không phải trả khoản này."});
         await Db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
 
@@ -104,8 +106,9 @@ public sealed partial class BookingQuotationService
         Require(input.Reason.Trim().Length is >=3 and <=240,"Cần nhập lý do điều chỉnh.");
         Db.BookingFinancialChanges.Add(new BookingFinancialChange{BookingId=id,AgencyId=beneficiary,RequestedBy=actor,
             RequestKey=input.RequestId,Amount=input.Amount,Reason=input.Reason.Trim()});
+        var proposer=await Db.Users.Where(u=>u.Id==beneficiary).Select(u=>u.BusinessProfile!.BusinessName??u.Name).SingleAsync(ct);
         Db.WorkflowNotifications.Add(new WorkflowNotification{UserId=b.Tour.AgencyId,BookingId=id,
-            Message=$"Có đề nghị điều chỉnh {input.Amount:N0}đ cho chặng {beneficiary}: {input.Reason.Trim()}. Cần Agency chủ trì phê duyệt."});
+            Message=$"Có đề nghị {TangGiam(input.Amount)} cho phần của {proposer} trong đơn {b.BookingCode}: {input.Reason.Trim()}. Bạn cần duyệt để áp dụng."});
         await Db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
     public async Task ReviewFinancialChange(string actor,int id,int changeId,FinancialChangeDecision input,CancellationToken ct)
@@ -142,7 +145,7 @@ public sealed partial class BookingQuotationService
                 var excess=Math.Max(0,BookingBilling.NetPaidAmount(b)-total-reserved);
                 if(excess>0) {
                     var refund=new RefundRequest{BookingId=id,RequestedBy=b.CustomerId!,Reason=BookingBilling.PriceReductionReason,
-                        ReasonDetail=$"Hoàn do giảm giá chặng {change.AgencyId}: {change.Reason}",OriginalPaidAmount=excess,RefundFee=0,Status=RefundStatus.Pending};
+                        ReasonDetail=$"Hoàn tiền do giảm giá: {change.Reason}",OriginalPaidAmount=excess,RefundFee=0,Status=RefundStatus.Pending};
                     b.RefundRequests.Add(refund);change.RefundRequest=refund;
                 }
             }
@@ -151,13 +154,13 @@ public sealed partial class BookingQuotationService
             if(approved) b.Status=paid>=total?BookingStatus.Paid:BookingStatus.Confirmed;
             MarkAmended(b);
             Db.WorkflowNotifications.Add(new WorkflowNotification{UserId=b.CustomerId!,BookingId=id,
-                Message=$"Chủ trì đã duyệt điều chỉnh {change.Amount:N0}đ. {change.Reason}"});
+                Message=$"Giá đơn {b.BookingCode} đã {TangGiam(change.Amount)}. Lý do: {change.Reason}"});
         }
         if(!asksCustomer)change.Status=input.Decision=="approve"?"Approved":"Rejected";
         change.ReviewedBy=actor;
         change.ReviewNote=input.Note?.Trim();change.ReviewedAt=DateTime.UtcNow;
         Db.WorkflowNotifications.Add(new WorkflowNotification{UserId=change.AgencyId,BookingId=id,
-            Message=$"Đề nghị {change.Amount:N0}đ đã {(asksCustomer?"được chủ trì duyệt, đang chờ khách đồng ý":change.Status=="Approved"?"được duyệt":"bị từ chối")}. {change.ReviewNote}"});
+            Message=$"Đề nghị {TangGiam(change.Amount)} cho đơn {b.BookingCode} đã {(asksCustomer?"được công ty chủ trì duyệt, đang chờ khách đồng ý":change.Status=="Approved"?"được duyệt":"bị từ chối")}. {change.ReviewNote}"});
         await Db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
 }

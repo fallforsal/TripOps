@@ -22,7 +22,7 @@ public static class NotificationPushContent
             text.Contains("báo cáo sự cố"))
             return new("Báo cáo sự cố tour", "Có báo cáo sự cố mới. Mở TripOps để xem chi tiết.");
 
-        if (text.StartsWith("bạn được phân công booking"))
+        if (text.StartsWith("bạn được phân công"))
             return new("Phân công tour mới", Shorten(message));
 
         if (text.Contains("hủy phân công"))
@@ -34,7 +34,7 @@ public static class NotificationPushContent
         if (text.Contains("tạm khóa tài khoản") || text.Contains("kích hoạt lại tài khoản"))
             return new("Cập nhật tài khoản", "Có thay đổi trạng thái tài khoản hướng dẫn viên. Mở TripOps để xem.");
 
-        if (text.Contains("đã bị hủy") || text.Contains("đã hủy booking"))
+        if (text.Contains("đã bị hủy") || text.Contains("đã hủy booking") || text.Contains("đã hủy đơn"))
             return new("Tour đã bị hủy", Shorten(message));
 
         if (text.Contains("đã bắt đầu tour"))
@@ -46,8 +46,8 @@ public static class NotificationPushContent
         if (text.Contains("dịch vụ") || text.Contains("slot"))
             return new("Cập nhật dịch vụ", Shorten(message));
 
-        if (text.Contains("booking") || text.Contains("đặt tour"))
-            return new("Cập nhật booking", Shorten(message));
+        if (text.Contains("booking") || text.Contains("đặt tour") || text.Contains("đơn "))
+            return new("Cập nhật đơn đặt tour", Shorten(message));
 
         return new("Thông báo TripOps", Shorten(message));
     }

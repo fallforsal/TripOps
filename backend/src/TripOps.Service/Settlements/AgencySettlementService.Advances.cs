@@ -259,7 +259,7 @@ public sealed partial class AgencySettlementService
     {
         UserId = row.AgencyId,
         BookingId = row.BookingId,
-        Message = $"TripOps đã ứng trước {Vnd(advance.Amount)} cho booking {row.Booking.BookingCode}" +
+        Message = $"TripOps đã ứng trước {Vnd(advance.Amount)} cho đơn {row.Booking.BookingCode}" +
                   (advance.AccountNumber is { } account ? $" vào tài khoản {Mask(account)}." : ".") +
                   " Số này được trừ khi quyết toán sau khi tour kết thúc."
     });

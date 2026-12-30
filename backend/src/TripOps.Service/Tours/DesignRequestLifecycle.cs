@@ -30,7 +30,7 @@ public sealed partial class DesignRequestService
             }
             request.UpdatedAt=DateTime.UtcNow;
             var tour=await db.Tours.SingleOrDefaultAsync(t=>t.DesignRequestId==id,ct);if(tour!=null)tour.Revision++;
-            db.WorkflowNotifications.Add(new WorkflowNotification{UserId=request.CustomerId!,RequestId=id,Message=input.Action=="close"?"Agency đã đóng yêu cầu: "+request.CloseReason:"Agency đã mở lại yêu cầu thiết kế tour."});
+            db.WorkflowNotifications.Add(new WorkflowNotification{UserId=request.CustomerId!,RequestId=id,Message=input.Action=="close"?"Công ty lữ hành đã đóng yêu cầu: "+request.CloseReason:"Công ty lữ hành đã mở lại yêu cầu thiết kế tour."});
         }
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }

@@ -229,7 +229,7 @@ public sealed partial class TourFlowTests
         var sent = await Open(app, s => s.Send("agency", id, default));
         Assert.Equal(("sent", 2100000m), (sent.State, sent.MyPricePerGuest));
         await app.Inspect(async db => Assert.Contains(await db.WorkflowNotifications.Where(n => n.UserId == "customer").Select(n => n.Message).ToListAsync(),
-            m => m.Contains("đã gửi lộ trình (v1)")));
+            m => m.Contains("đã gửi lộ trình cho yêu cầu") && m.Contains("(bản 1)")));
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public sealed partial class TourFlowTests
         await PriceOffer(app, id, 1950000m);
         Assert.Equal(1950000m, (await Open(app, s => s.Send("agency", id, default))).MyPricePerGuest);
         await app.Inspect(async db => Assert.Contains(await db.WorkflowNotifications.Where(n => n.UserId == "customer").Select(n => n.Message).ToListAsync(),
-            m => m.Contains("đã gửi lại lộ trình (v1)")));
+            m => m.Contains("đã gửi lại lộ trình cho yêu cầu") && m.Contains("(bản 1)")));
     }
 
     // ============================================================ F-47 OpenTourRequestService.Choose

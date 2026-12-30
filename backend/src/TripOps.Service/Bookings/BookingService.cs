@@ -464,8 +464,8 @@ public sealed partial class BookingService(BookingRepository repository, Account
         }
 
         repository.Notify(booking.CustomerId!, request.Decision == "approve"
-            ? $"Booking {booking.BookingCode} đã được Agency xác nhận. Vui lòng kiểm tra và xác nhận đặt tour."
-            : $"Booking {booking.BookingCode} bị từ chối. Lý do: {request.Reason?.Trim() ?? "Không được cung cấp"}",
+            ? $"Đơn {booking.BookingCode} đã được công ty lữ hành xác nhận. Vui lòng kiểm tra và xác nhận đặt tour."
+            : $"Đơn {booking.BookingCode} bị từ chối. Lý do: {request.Reason?.Trim() ?? "Không được cung cấp"}",
             booking.Id, agencyId);
         await repository.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -498,7 +498,7 @@ public sealed partial class BookingService(BookingRepository repository, Account
         booking.SpecialRequests = $"{booking.SpecialRequests} [Khách hủy: {request.Reason}]".Trim();
 
         repository.NotifyAgencies(booking,
-            $"Khách đã hủy booking {booking.BookingCode}. Lý do: {request.Reason.Trim()}", customerId);
+            $"Khách đã hủy đơn {booking.BookingCode}. Lý do: {request.Reason.Trim()}", customerId);
         await repository.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return await Get(customerId,id,ct);
@@ -551,7 +551,7 @@ public sealed partial class BookingService(BookingRepository repository, Account
         foreach(var p in booking.Participants.Where(p=>p.AgencyId==agencyId && p.Status!="INACTIVE" && p.AssignedGuideId==null))p.AssignedGuideId=request.GuideId;
         if (assignmentChanged)
             repository.Notify(request.GuideId,
-                $"Bạn được phân công booking {booking.BookingCode} - {booking.Tour?.Name ?? "Tour"}. Ngày khởi hành: {booking.StartDate:dd/MM/yyyy}.",
+                $"Bạn được phân công dẫn đơn {booking.BookingCode} - {booking.Tour?.Name ?? "Tour"}. Ngày khởi hành: {booking.StartDate:dd/MM/yyyy}.",
                 id, agencyId);
         await repository.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -698,7 +698,7 @@ public sealed partial class BookingService(BookingRepository repository, Account
         repository.AddIncident(incident);
         foreach (var agency in new[] { assignment.AgencyId, booking.Tour!.AgencyId }.Distinct())
             repository.Notify(agency,
-                $"Sự cố [{normalizedType}] trong booking {booking.BookingCode}: {request.Title.Trim()}. Vui lòng xem Incident Reports.",
+                $"Báo cáo sự cố ({IncidentTypeRules.Label(normalizedType)}) ở đơn {booking.BookingCode}: {request.Title.Trim()}. Vui lòng mở đơn để xem chi tiết.",
                 bookingId, guideId);
         await repository.SaveChangesAsync(ct);
 

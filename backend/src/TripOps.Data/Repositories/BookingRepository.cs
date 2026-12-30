@@ -230,10 +230,13 @@ public sealed class BookingRepository(TripOpsDbContext db)
             await db.TourVersions.AnyAsync(v=>v.TourId==tour.Id && v.VersionNumber==expectedVersion,ct) &&
             !await db.Bookings.AnyAsync(b => b.DesignRequestId == request.Id && b.Status != BookingStatus.Cancelled && b.Status != BookingStatus.Rejected, ct);
     }
-    public void NotifyPayment(Booking booking)
+    /// <summary>Báo khách và Agency khi tiền về. what: khoản vừa trả ("tiền cọc", "tiền phụ thu"...), để trống nếu không rõ.</summary>
+    public void NotifyPayment(Booking booking, decimal amount, string? what, bool bookServices)
     {
-        db.WorkflowNotifications.Add(new WorkflowNotification { UserId = booking.CustomerId!, BookingId = booking.Id, Message = "Backend đã xác nhận thanh toán cho Booking." });
-        db.WorkflowNotifications.Add(new WorkflowNotification { UserId = booking.Tour!.AgencyId, BookingId = booking.Id, Message = "Booking đã nhận thanh toán; tiếp tục đặt dịch vụ chính thức." });
+        var paid = $"{WorkflowNotice.Vnd(amount)} {what}".TrimEnd();
+        db.WorkflowNotifications.Add(new WorkflowNotification { UserId = booking.CustomerId!, BookingId = booking.Id, Message = $"Đã nhận {paid} cho đơn {booking.BookingCode}. Cảm ơn bạn!" });
+        db.WorkflowNotifications.Add(new WorkflowNotification { UserId = booking.Tour!.AgencyId, BookingId = booking.Id, 
+            Message = $"Khách đã trả {paid} cho đơn {booking.BookingCode}." + (bookServices ? " Bạn có thể đặt dịch vụ chính thức với nhà cung cấp." : "") });
     }
     public void Add(Booking booking) => db.Bookings.Add(booking);
     public Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BeginCreate(CancellationToken ct) =>

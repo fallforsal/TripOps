@@ -1436,7 +1436,7 @@ export function AgencyBookingDetailPage({
         setPassengersList(fromApiBooking(updated, [booking.tour]).passengers || []);
         onBookingChanged?.(updated);
         window.dispatchEvent(new Event("booking-suppliers-changed"));
-        toast.success("Đã thêm khách. Yêu cầu bổ sung đã gửi đến Provider của các dịch vụ trên sàn đang chọn.");
+        toast.success("Đã thêm khách. Yêu cầu bổ sung đã gửi đến nhà cung cấp của các dịch vụ trên sàn đang chọn.");
       } else if (editingPassengerId) {
         const edited = passengersList.find(p => p.id === editingPassengerId);
         const next = passengersList.map(p => p.participantIndex === edited?.participantIndex ? {

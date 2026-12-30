@@ -1,3 +1,5 @@
+import { serverErrorText } from "./serverErrorText.ts";
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -35,7 +37,7 @@ export async function http<T>(
         : "";
       throw new ApiError(
         response.status,
-        errors || data?.title || `Yêu cầu thất bại (${response.status})`,
+        serverErrorText(errors || data?.title || `Chưa thực hiện được (mã ${response.status}). Vui lòng thử lại.`),
       );
     }
     return data as T;

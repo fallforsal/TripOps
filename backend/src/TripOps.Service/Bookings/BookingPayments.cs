@@ -214,7 +214,7 @@ public sealed partial class BookingService
                     break;
                 }
                 ApplyPayment(booking, request, now);
-                Repo.NotifyPayment(booking);
+                Repo.NotifyPayment(booking, payment.Amount, request is null ? null : PaidFor(booking, request), request?.Stage == DepositStage);
                 await NotifyUrgentAdvance(booking, now, ct);
                 break;
             }
@@ -268,7 +268,7 @@ public sealed partial class BookingService
     {
         var days = CancellationPolicy.DaysBeforeDeparture(booking.StartDate, now);
         if (days <= 0 || days >= CancellationPolicy.CoolingOffMinDays || booking.BookingAgencies.Count == 0) return;
-        await Repo.NotifyAdmins($"Booking {booking.BookingCode} khởi hành {booking.StartDate:dd/MM/yyyy} (còn {days} ngày) vừa được thanh toán: " +
+        await Repo.NotifyAdmins($"Đơn {booking.BookingCode} khởi hành {booking.StartDate:dd/MM/yyyy} (còn {days} ngày) vừa được thanh toán: " +
             "Agency đủ điều kiện ứng trước ngay. Vào Quyết toán cho Agency → Ứng trước khởi hành (đơn Gấp ở đầu danh sách).", ct, booking.Id);
     }
 
@@ -333,7 +333,7 @@ public sealed partial class BookingService
             PaymentRequest = stage
         });
         ApplyPayment(booking, stage, now);
-        Repo.NotifyPayment(booking);
+        Repo.NotifyPayment(booking, outstanding, PaidFor(booking, stage), stage.Stage == DepositStage);
         await NotifyUrgentAdvance(booking, now, ct);
 
         await Repo.SaveChangesAsync(ct);
@@ -397,6 +397,10 @@ public sealed partial class BookingService
 
     private static string StageName(Booking booking, PaymentRequest request) =>
         IsSurcharge(request) ? "khoản phụ thu" : request.Stage == BalanceStage ? "đợt 2 (phần còn lại)" : IsFullPayment(booking, request) ? "khoản thanh toán toàn bộ" : "đợt cọc";
+
+    /// <summary>Tên khoản vừa trả trong thông báo gửi khách và Agency.</summary>
+    private static string PaidFor(Booking booking, PaymentRequest request) =>
+        IsSurcharge(request) ? "tiền phụ thu" : request.Stage == BalanceStage ? "tiền đợt 2" : IsFullPayment(booking, request) ? "(thanh toán toàn bộ)" : "tiền cọc";
 
     private static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpper(text[0], Vietnamese) + text[1..];
 

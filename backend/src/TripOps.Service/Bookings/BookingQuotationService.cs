@@ -144,7 +144,7 @@ public sealed partial class BookingQuotationService(TripOpsDbContext db, TripOps
                 s.Name, quantity, unit, price, price, Money(price * quantity), Supplier: snapshot));
             if (service is not null)
             {
-                db.WorkflowNotifications.Add(new WorkflowNotification { UserId = service.ProviderId, BookingId = bookingId, Message = "Có yêu cầu xác nhận giá và khả năng cung cấp dịch vụ." });
+                db.WorkflowNotifications.Add(new WorkflowNotification { UserId = service.ProviderId, BookingId = bookingId, Message = $"Đơn {booking.BookingCode} cần {s.Name} xác nhận giá và khả năng phục vụ trong 48 giờ." });
                 db.BookingSupplierRequests.Add(new BookingSupplierRequest { BookingId = bookingId,
                     ServiceId = service.Id, ProviderId = service.ProviderId, SlotKey = s.Key,
                     ReplyDeadline = DateTime.UtcNow.AddHours(48), ServiceName = s.Name, ServiceDateFrom = s.From, ServiceDateTo = s.To,
@@ -259,11 +259,11 @@ public sealed partial class BookingQuotationService(TripOpsDbContext db, TripOps
             s.Status == ServiceStatus.Approved && !s.IsPaused &&
             s.Provider.Status == UserStatus.Active && s.Provider.BusinessProfile != null &&
             s.Provider.BusinessProfile.Status == BusinessProfileStatus.Approved, ct) == selectedServiceIds.Length,
-            "Dịch vụ Provider đã ngừng hoạt động; hãy chọn phương án khác.");
+            "Dịch vụ của nhà cung cấp đã ngừng hoạt động; hãy chọn phương án khác.");
         var rejectedServiceIds = await db.BookingSupplierRequests.Where(r => r.BookingId == bookingId &&
             r.Status == "Rejected").Select(r => r.ServiceId).Distinct().ToArrayAsync(ct);
         Require(!selectedServiceIds.Select(id=>(int?)id).Intersect(rejectedServiceIds).Any(),
-            "Provider đã từ chối booking; Agency cần chọn dịch vụ khác.");
+            "Nhà cung cấp đã từ chối; Agency cần chọn dịch vụ khác.");
         if (previouslyApproved)
         {
             foreach (var payment in await db.PaymentRequests.Where(p => p.BookingId == bookingId &&
@@ -490,7 +490,9 @@ public sealed partial class BookingQuotationService(TripOpsDbContext db, TripOps
         request.QuotedCost = input.Decision != "reject" && input.QuotedCost.HasValue ? Money(input.QuotedCost.Value) : null;
         request.Note = input.Note?.Trim(); request.RespondedAt = DateTime.UtcNow;
         var agencies=await db.BookingAgencies.Where(a=>a.BookingId==request.BookingId).Select(a=>a.AgencyId).ToListAsync(ct);
-        foreach(var agencyId in agencies) db.WorkflowNotifications.Add(new WorkflowNotification { UserId = agencyId, BookingId = request.BookingId, Message = $"Provider phản hồi: {request.ServiceName} — {request.Status}" });
+        var reply = request.Status switch { "Confirmed" => "đã xác nhận", "CounterOffered" => "đã báo giá khác", "Partial" => "chỉ đáp ứng được một phần", _ => "đã từ chối" };
+        var bookingCode = await db.Bookings.Where(b => b.Id == request.BookingId).Select(b => b.BookingCode).SingleAsync(ct);
+        foreach(var agencyId in agencies) db.WorkflowNotifications.Add(new WorkflowNotification { UserId = agencyId, BookingId = request.BookingId, Message = $"{request.ServiceName} {reply} cho đơn {bookingCode}." });
         await Revise(request.BookingId, $"Provider {request.ServiceName} {request.Status.ToLowerInvariant()}", request, ct);
         await transaction.CommitAsync(ct);
         return await RequestViews(db.BookingSupplierRequests.AsNoTracking().Where(r => r.Id == request.Id)).SingleAsync(ct);

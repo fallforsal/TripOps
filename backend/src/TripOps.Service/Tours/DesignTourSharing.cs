@@ -137,7 +137,7 @@ public sealed partial class TourService
             db.WorkflowNotifications.Add(new WorkflowNotification {
                 UserId = request.CustomerId!,
                 RequestId = requestId,
-                Message = $"Agency đã chia sẻ phương án tour phiên bản {target}."
+                Message = $"Công ty lữ hành đã gửi bạn phương án tour (bản {target})."
             });
             await db.SaveChangesAsync(ct);
         }

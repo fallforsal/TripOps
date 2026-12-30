@@ -37,7 +37,7 @@ public sealed partial class BookingQuotationService
             Db.BookingPriceAdjustments.Add(new BookingPriceAdjustment {BookingId=b.Id,AgencyId=p.AgencyId,AdjustedBy=actor,Amount=p.Price,PreviousTotalPrice=old,NewTotalPrice=b.TotalAmount,Reason=reason});
         }
     }
-    private async Task RefreshStageRoster(Booking b,string[] affected,string reason,CancellationToken ct,int[]? addedIndices=null,string[]? addingAgencies=null) {
+    private async Task RefreshStageRoster(Booking b,string[] affected,string reason,string notice,CancellationToken ct,int[]? addedIndices=null,string[]? addingAgencies=null) {
         BookingAlliance.SetPrimary(b);MarkAmended(b);
         var requests=await Db.BookingSupplierRequests.Where(r=>r.BookingId==b.Id && r.Status!="Superseded").ToListAsync(ct);
         var additions=new List<BookingSupplierRequest>();
@@ -51,7 +51,7 @@ public sealed partial class BookingQuotationService
                 if(indices.Length==0)continue;
                 var extra=NewSupplement(b,r,r.ServiceId,r.ProviderId,r.ServiceName,indices,r.Unit,r.Quantity>0?r.EstimatedCost/r.Quantity:0);
                 additions.Add(extra);Db.BookingSupplierRequests.Add(extra);
-                if(r.ProviderId!=null) Db.WorkflowNotifications.Add(new WorkflowNotification {UserId=r.ProviderId,BookingId=b.Id,Message=$"Booking {b.BookingCode}: đề nghị bổ sung {indices.Length} khách cho {r.ServiceName}. Chỉ xác nhận/báo giá phần bổ sung; giữ nguyên dịch vụ đã xác nhận cho khách cũ."});
+                if(r.ProviderId!=null) Db.WorkflowNotifications.Add(new WorkflowNotification {UserId=r.ProviderId,BookingId=b.Id,Message=$"Đơn {b.BookingCode}: đề nghị bổ sung {indices.Length} khách cho {r.ServiceName}. Bạn chỉ cần xác nhận hoặc báo giá phần bổ sung; dịch vụ đã xác nhận cho khách cũ giữ nguyên."});
             } else {
                 var before=RosterIndices(r);
                 var active=RequestPassengers(b,r).Select(p=>p.ParticipantIndex).Distinct().ToArray();
@@ -59,7 +59,7 @@ public sealed partial class BookingQuotationService
                 r.ParticipantIndicesJson=JsonSerializer.Serialize(active,Json);
                 if(active.Length==0)r.Status="Cancelled";
                 else {var price=r.Quantity>0?r.EstimatedCost/r.Quantity:0;r.Quantity=RequestQuantity(b,r.SlotKey,r.Unit,active.Length);r.EstimatedCost=Money(price*r.Quantity);}
-                if(r.ProviderId!=null) Db.WorkflowNotifications.Add(new WorkflowNotification {UserId=r.ProviderId,BookingId=b.Id,Message=$"Booking {b.BookingCode}: danh sách phục vụ {r.ServiceName} đã giảm/cập nhật, còn {active.Length} khách. {reason}"});
+                if(r.ProviderId!=null) Db.WorkflowNotifications.Add(new WorkflowNotification {UserId=r.ProviderId,BookingId=b.Id,Message=$"Đơn {b.BookingCode}: số khách dùng {r.ServiceName} đã thay đổi, còn {active.Length} khách. {notice}"});
             }
         }
         await Db.SaveChangesAsync(ct); // Obtain supplementary IDs inside the enclosing transaction.
@@ -75,7 +75,7 @@ public sealed partial class BookingQuotationService
         latest.Status="Superseded";
         Db.BookingQuotations.Add(new BookingQuotation {BookingId=b.Id,Version=latest.Version+1,TourId=latest.TourId,TourVersion=latest.TourVersion,
             EstimatedSale=b.TotalAmount,NumberOfGuests=BookingAlliance.GuestCount(b),PlanSnapshotJson=PlanSnapshot(b),LinesJson=JsonSerializer.Serialize(lines,Json),TotalCost=lines.Sum(l=>l.Total),Reason=reason});
-        NotifyAgencies(b,reason,affected);Db.WorkflowNotifications.Add(new WorkflowNotification {UserId=b.CustomerId!,BookingId=b.Id,Message=reason});
+        NotifyAgencies(b,notice,affected);Db.WorkflowNotifications.Add(new WorkflowNotification {UserId=b.CustomerId!,BookingId=b.Id,Message=notice});
     }
     public async Task AddParticipant(string actor,int id,AgencyParticipantInput input,CancellationToken ct) {
         await using var tx=await Repository.BeginPaymentChange(id,ct);
@@ -106,7 +106,8 @@ public sealed partial class BookingQuotationService
                 Price=b.BookingAgencies.Count>1?Money(tier!.PricePerGuest):input.TicketPrice,Status="ACTIVE"};
             b.Participants.Add(row);await ChargeStage(b,actor,row,"Bổ sung "+row.FullName+": "+input.Reason.Trim(),input.RequestId,ct);
         }
-        await RefreshStageRoster(b,selected,"Bổ sung "+input.FullName.Trim()+": "+input.Reason.Trim(),ct,[next]);
+        await RefreshStageRoster(b,selected,"Bổ sung "+input.FullName.Trim()+": "+input.Reason.Trim(),
+            $"Đã thêm khách {input.FullName.Trim()} vào đơn {b.BookingCode}. Lý do: {input.Reason.Trim()}",ct,[next]);
         await Db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
     public async Task ChangeParticipantStages(string actor,int id,int index,ParticipantStagesInput input,CancellationToken ct) {
@@ -139,7 +140,8 @@ public sealed partial class BookingQuotationService
             row.Status=active?"ACTIVE":"INACTIVE";row.StatusNote=input.Reason.Trim();row.UpdatedAt=DateTime.UtcNow;
         }
         Require(b.TotalAmount>=0,"Tổng giá booking không được âm.");
-        await RefreshStageRoster(b,changed,"Cập nhật chặng tham gia của "+person.FullName+": "+input.Reason.Trim(),ct,joining.Length>0?[index]:null,joining);
+        await RefreshStageRoster(b,changed,"Cập nhật chặng tham gia của "+person.FullName+": "+input.Reason.Trim(),
+            $"Đã đổi phần hành trình của {person.FullName} trong đơn {b.BookingCode}. Lý do: {input.Reason.Trim()}",ct,joining.Length>0?[index]:null,joining);
         await Db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
 }

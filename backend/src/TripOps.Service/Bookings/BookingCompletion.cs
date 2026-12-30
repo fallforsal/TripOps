@@ -17,7 +17,7 @@ public sealed partial class BookingService
         booking.UpdatedAt = UtcNow;
         await CancellationSettlements.MarkTourCompleted(booking, ct);
         foreach (var guide in booking.AssignedGuides.Select(g => g.GuideId).Distinct())
-            Repo.Notify(guide, $"Hành trình booking {booking.BookingCode} đã hoàn thành.", booking.Id, null);
+            Repo.Notify(guide, $"Hành trình đơn {booking.BookingCode} đã hoàn thành.", booking.Id, null);
         return true;
     }
 }
