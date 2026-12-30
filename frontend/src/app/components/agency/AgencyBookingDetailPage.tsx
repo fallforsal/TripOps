@@ -3196,7 +3196,7 @@ export function AgencyBookingDetailPage({
                       <span className="font-extrabold text-[#075985] text-base whitespace-nowrap">{formatVND(booking.totalPrice)}</span>
                     </div>
                     <div className="flex flex-wrap justify-end gap-1">
-                      {hasBeenApproved ? <Button size="sm" variant="ghost" disabled={!canAddSurcharge} onClick={() => setSurchargeOpen(true)} className="h-7 gap-1 px-2 text-xs text-sky-800"><Plus className="h-3.5 w-3.5" /> Thêm phụ thu</Button> : <>
+                      {hasBeenApproved ? <Button size="sm" variant="ghost" disabled={!canAddSurcharge} onClick={() => setSurchargeOpen(true)} className="h-7 gap-1 px-2 text-xs text-sky-800"><Plus className="h-3.5 w-3.5" /> Điều chỉnh phụ thu</Button> : <>
                         <Button size="sm" variant="ghost" disabled={!canChangePrice || !onUpdateBookingPrice}
                           onClick={() => { setNewPriceInput(""); setPriceNoteInput(""); setPriceModalOpen(true); }}
                           className="h-7 px-2 text-xs text-sky-800 gap-1" title={canChangePrice ? "Điều chỉnh giá trước khi duyệt" : "Giá tour đã khóa sau khi duyệt"}>
