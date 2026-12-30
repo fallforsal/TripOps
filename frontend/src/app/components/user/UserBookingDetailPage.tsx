@@ -58,7 +58,7 @@ import { CancelTourModal } from "./CancelTourModal";
 import { CancellationStatusCard } from "@/app/components/common/CancellationStatusCard";
 import { ContractCard } from "@/app/components/common/ContractCard";
 import { TourReviewDialog } from "@/app/components/reviews/TourReviewDialog";
-import type { ContractDto, RefundAccountInput, SignSessionStartDto } from "@/app/services/wf05Bookings";
+import type { BookingDto, ContractDto, RefundAccountInput, SignSessionStartDto } from "@/app/services/wf05Bookings";
 import { formatVietnamDateTime, formatVietnamDeadline, type PaymentOutcome } from "@/app/services/payos";
 
 interface UserBookingDetailPageProps {
@@ -82,6 +82,8 @@ interface UserBookingDetailPageProps {
   onStartWebSign?: (bookingId: string) => Promise<SignSessionStartDto | null>;
   /** Hỏi lại trạng thái hợp đồng khi đang chờ ký trên điện thoại. */
   onRefreshContract?: (bookingId: string) => Promise<ContractDto | null>;
+  /** Khách vừa đồng ý/từ chối phụ thu: máy chủ trả booking mới để cập nhật tổng tiền và nút thanh toán. */
+  onBookingChanged?: (booking: BookingDto) => void;
 }
 
 const statusMap: Record<string, { label: string; color: string }> = {
@@ -157,6 +159,7 @@ export function UserBookingDetailPage({
   onUpdateRefundAccount,
   onStartWebSign,
   onRefreshContract,
+  onBookingChanged,
 }: UserBookingDetailPageProps) {
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [contractModalOpen, setContractModalOpen] = useState(false);
@@ -1366,7 +1369,7 @@ export function UserBookingDetailPage({
             </div>
 
             {!isClosedBooking && <>
-              <BookingFinancialChangesPanel customer bookingId={booking.id} expectedTotal={booking.totalPrice} refreshKey={booking.totalPrice} />
+              <BookingFinancialChangesPanel customer onChanged={onBookingChanged} bookingId={booking.id} expectedTotal={booking.totalPrice} refreshKey={booking.totalPrice} />
               {/* FINANCE & PAYMENT STATUS CARD */}
               <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">

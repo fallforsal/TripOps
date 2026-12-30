@@ -80,7 +80,7 @@ public sealed partial class TourFlowTests
         var surcharge=new BookingSurchargeInput(50000,"Phụ thu chặng B",removed.TotalAmount,Guid.NewGuid(),"other");
         Assert.Equal(HttpStatusCode.Forbidden,(await partner.PostAsJsonAsync(baseUrl+"/surcharges",surcharge)).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,(await lead.PostAsJsonAsync(baseUrl+"/surcharges",surcharge with {BeneficiaryAgencyId="pending"})).StatusCode);
-        var charged=await Read<BookingDto>(await lead.PostAsJsonAsync(baseUrl+"/surcharges",surcharge));
+        var charged=await SurchargeConsent.Charge(lead,customer,created.Id,surcharge);
         var audit=await Read<BookingDto>(await admin.GetAsync($"/api/v1/admin/bookings/{created.Id}/allocations"));
         Assert.Equal(1550000,audit.BookingAgencies!.Single(a=>a.AgencyId=="other").FinalAmount);
         Assert.Equal(2250000,audit.BookingAgencies!.Single(a=>a.AgencyId=="agency").FinalAmount);

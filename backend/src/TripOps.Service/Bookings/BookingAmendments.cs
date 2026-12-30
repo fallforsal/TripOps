@@ -46,13 +46,17 @@ public sealed partial class BookingQuotationService
     {
         var b = await Repository.Find(id, ct) ?? throw new BookingException(404, "Không tìm thấy booking.");
         if (!BookingAlliance.IsMember(b,actor) || (hostOnly && b.Tour?.AgencyId!=actor)) throw new BookingException(403, "Bạn không có quyền thay đổi booking này.");
+        RequireAmendable(b);
+        var visibleTotal=b.Tour!.AgencyId==actor?b.TotalAmount:b.BookingAgencies.Single(a=>a.AgencyId==actor).FinalAmount;
+        if (visibleTotal != expectedTotal) throw new BookingException(409, "Giá booking đã thay đổi. Vui lòng tải lại trang.");
+        return b;
+    }
+    private static void RequireAmendable(Booking b)
+    {
         Require(b.Status is BookingStatus.Pending or BookingStatus.Confirmed or BookingStatus.Deposited or BookingStatus.Paid,
             "Booking đã hủy, kết thúc hoặc đang thực hiện không thể thay đổi.");
         Require(!b.RefundRequests.Any(r => r.Reason!=BookingBilling.PriceReductionReason && r.Status is RefundStatus.Pending or RefundStatus.Reviewing or RefundStatus.Approved),
             "Booking đang có yêu cầu hủy, không thể thay đổi.");
-        var visibleTotal=b.Tour!.AgencyId==actor?b.TotalAmount:b.BookingAgencies.Single(a=>a.AgencyId==actor).FinalAmount;
-        if (visibleTotal != expectedTotal) throw new BookingException(409, "Giá booking đã thay đổi. Vui lòng tải lại trang.");
-        return b;
     }
 
     // Amendments are recorded without resetting approval, contracts or payment deadlines.
@@ -136,8 +140,16 @@ public sealed partial class BookingQuotationService
     {
         await using var tx = await Repository.BeginPaymentChange(id, ct);
         Require(input.RequestId != Guid.Empty, "Thiếu mã yêu cầu phụ thu.");
+        // Phụ thu tạo mới chỉ là đề nghị: chưa cộng tiền cho tới khi khách đồng ý (RespondSurcharge). Gửi lại cùng mã thì không tạo thêm.
+        var known = await Db.BookingFinancialChanges.AsNoTracking().SingleOrDefaultAsync(x => x.BookingId == id && x.RequestKey == input.RequestId, ct);
+        if (known != null) {
+            var owner=await Owned(actor, id, true, ct);
+            if(owner.Tour!.AgencyId!=actor)throw new BookingException(403,"Chỉ Agency chủ trì được tạo phụ thu.");
+            Require(known.RequestedBy==actor && known.Amount == input.Amount && known.Reason == input.Reason.Trim() && known.AgencyId==(input.BeneficiaryAgencyId??actor), "Mã yêu cầu phụ thu đã được sử dụng.");
+            await tx.CommitAsync(ct); return;
+        }
         var stage = "fee:" + input.RequestId.ToString("N")[..16];
-        // A retry with the same request key returns the recorded charge, without charging twice.
+        // Phụ thu tạo trước khi có bước khách đồng ý. A retry with the same request key returns the recorded charge, without charging twice.
         var prior = await Db.PaymentRequests.AsNoTracking().SingleOrDefaultAsync(p => p.BookingId == id && p.Stage == stage, ct);
         if (prior != null) {
             var owner=await Owned(actor, id, true, ct);
@@ -147,13 +159,17 @@ public sealed partial class BookingQuotationService
         }
         var b = await Amendable(actor, id, input.ExpectedTotal, ct);
         Require(BookingBilling.HasBeenApproved(b) && b.Status != BookingStatus.Pending, "Chỉ tạo phụ thu sau khi Agency duyệt booking.");
-        await AddSurchargeCore(b, actor, input, ct);
+        var allocation = SurchargeBeneficiary(b, actor, input);
+        var change = new BookingFinancialChange { BookingId = id, AgencyId = allocation.AgencyId, RequestedBy = actor,
+            RequestKey = input.RequestId, Amount = input.Amount, Reason = input.Reason.Trim() };
+        Db.BookingFinancialChanges.Add(change);
+        AskCustomer(b, change);
         await Db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }
 
-    private async Task AddSurchargeCore(Booking b, string actor, BookingSurchargeInput input, CancellationToken ct)
+    /// <summary>Kiểm tra khoản phụ thu hợp lệ và trả về phần tiền của Agency thụ hưởng; chưa thay đổi gì.</summary>
+    private static BookingAgency SurchargeBeneficiary(Booking b, string actor, BookingSurchargeInput input)
     {
-        var stage = "fee:" + input.RequestId.ToString("N")[..16];
         Require(input.Amount > 0 && input.Amount == Money(input.Amount) && input.Amount + b.TotalAmount <= 9999999999m,
             "Phụ thu phải là số nguyên dương hợp lệ.");
         Require(!string.IsNullOrWhiteSpace(input.Reason) && input.Reason.Trim().Length is >= 3 and <= 240, "Cần nhập lý do phụ thu (3–240 ký tự).");
@@ -161,6 +177,14 @@ public sealed partial class BookingQuotationService
         Require(beneficiary!=null && b.BookingAgencies.Any(a=>a.AgencyId==beneficiary),"Hãy chọn Agency trong booking nhận khoản phụ thu.");
         var allocation=b.BookingAgencies.Single(a=>a.AgencyId==beneficiary);
         Require(allocation.SettlementStatus is not (SettlementStatus.Paid or SettlementStatus.Processing),"Phần tiền của Agency đã được quyết toán; không thể thêm phụ thu.");
+        return allocation;
+    }
+
+    private async Task AddSurchargeCore(Booking b, string actor, BookingSurchargeInput input, CancellationToken ct)
+    {
+        var allocation = SurchargeBeneficiary(b, actor, input);
+        var beneficiary = allocation.AgencyId;
+        var stage = "fee:" + input.RequestId.ToString("N")[..16];
         var now = DateTime.UtcNow;
         var lastBaseDeadline = b.PaymentRequests.Where(p => !BookingBilling.IsSurcharge(p) && p.Status != PaymentRequestStatus.Cancelled)
             .Select(p => p.DueAt ?? now).DefaultIfEmpty(now).Max();

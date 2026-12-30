@@ -1740,6 +1740,7 @@ function Application() {
               onUpdateRefundAccount={handleUpdateRefundAccount}
               onStartWebSign={handleStartWebSign}
               onRefreshContract={handleRefreshContract}
+              onBookingChanged={(dto) => { applyServerBooking(dto); }}
               onBack={() => {
                 goBack(() => handleNavigate("my-bookings"));
               }}
