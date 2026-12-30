@@ -67,6 +67,36 @@ public sealed partial class TourFlowTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Negative_surcharge_reduces_the_booking_at_once_and_refunds_what_was_overpaid(bool paidInFull)
+    {
+        await using var app = new App(); await app.Initialize();
+        using var customer = await app.Login("customer"); using var agency = await app.Login("agency");
+        var b = await PublishedBookingWithProviderServices(customer, agency);
+        var root = $"/api/v1/agency/bookings/{b.Id}";
+        b = await Read<BookingDto>(await agency.PostAsJsonAsync($"{root}/decision", new BookingDecisionRequest("approve", null)));
+        var original = b.TotalAmount;
+        if (paidInFull)
+        {
+            await app.Inspect(async db => { (await db.BookingContracts.SingleAsync(c => c.Id == b.Contract!.Id)).Status = "Verified"; await db.SaveChangesAsync(); });
+            for (var i = 0; b.PaymentSchedule!.Any(p => p.Status == "Pending"); i++)
+                b = await Read<BookingDto>(await customer.PostAsJsonAsync($"/api/v1/bookings/{b.Id}/deposit",
+                    new BookingDepositRequest(b.PaymentSchedule!.First(p => p.Status == "Pending").Outstanding, $"reduce-{i}", null)));
+        }
+        var input = new BookingSurchargeInput(-1000, "Đổi khách sạn thấp hơn", original, Guid.NewGuid());
+        await Read<BookingDto>(await agency.PostAsJsonAsync($"{root}/surcharges", input));
+        // Gửi lại cùng mã thì không giảm hai lần.
+        b = await Read<BookingDto>(await agency.PostAsJsonAsync($"{root}/surcharges", input));
+        Assert.Equal(original - 1000, b.TotalAmount); Assert.Equal(original, b.BaseTourAmount);
+        Assert.DoesNotContain(b.PaymentSchedule!, p => p.Stage == "surcharge");
+        Assert.Equal(paidInFull ? 0 : original - 1000, b.PaymentSchedule!.Sum(p => p.Outstanding));
+        var change = Assert.Single(await Read<FinancialChangeDto[]>(await customer.GetAsync($"/api/v1/bookings/{b.Id}/financial-changes")));
+        Assert.Equal("Approved", change.Status); Assert.Equal(-1000, change.Amount);
+        Assert.Equal(paidInFull ? 1000 : 0, change.RefundAmount);
+    }
+
+    [Theory]
     [InlineData("reject", "CustomerRejected")]
     [InlineData("withdraw", "Withdrawn")]
     [InlineData("expire", "Expired")]

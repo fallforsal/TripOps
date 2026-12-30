@@ -11,8 +11,9 @@ public sealed record BookingPriceChange(
     [Range(typeof(decimal), "1", "9999999999")] decimal NewPrice,
     [Required, StringLength(2000, MinimumLength = 3)] string Reason,
     decimal ExpectedTotal);
+/// <summary>Amount dương là phụ thu (chờ khách đồng ý), âm là giảm giá (áp dụng ngay).</summary>
 public sealed record BookingSurchargeInput(
-    [Range(typeof(decimal), "1", "9999999999")] decimal Amount,
+    [Range(typeof(decimal), "-9999999999", "9999999999")] decimal Amount,
     [Required, StringLength(240, MinimumLength = 3)] string Reason,
     decimal ExpectedTotal, Guid RequestId, string? BeneficiaryAgencyId = null);
 public sealed record BookingServiceChange(
@@ -163,15 +164,24 @@ public sealed partial class BookingQuotationService
         var change = new BookingFinancialChange { BookingId = id, AgencyId = allocation.AgencyId, RequestedBy = actor,
             RequestKey = input.RequestId, Amount = input.Amount, Reason = input.Reason.Trim() };
         Db.BookingFinancialChanges.Add(change);
-        AskCustomer(b, change);
+        // Khoản tăng phải chờ khách đồng ý; khoản giảm có lợi cho khách nên áp dụng ngay.
+        if (change.Amount > 0) AskCustomer(b, change);
+        else {
+            ApplyFinancialChange(b, allocation, change, actor);
+            change.Status = "Approved"; change.ReviewedBy = actor; change.ReviewedAt = DateTime.UtcNow;
+            if (change.AgencyId != actor)
+                Db.WorkflowNotifications.Add(new WorkflowNotification { UserId = change.AgencyId, BookingId = id,
+                    Message = $"Công ty chủ trì đã {TangGiam(change.Amount)} phần của bạn trong đơn {b.BookingCode}. Lý do: {change.Reason}" });
+        }
         await Db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }
 
-    /// <summary>Kiểm tra khoản phụ thu hợp lệ và trả về phần tiền của Agency thụ hưởng; chưa thay đổi gì.</summary>
+    /// <summary>Kiểm tra khoản phụ thu hoặc giảm giá hợp lệ và trả về phần tiền của Agency thụ hưởng; chưa thay đổi gì.</summary>
     private static BookingAgency SurchargeBeneficiary(Booking b, string actor, BookingSurchargeInput input)
     {
-        Require(input.Amount > 0 && input.Amount == Money(input.Amount) && input.Amount + b.TotalAmount <= 9999999999m,
-            "Phụ thu phải là số nguyên dương hợp lệ.");
+        Require(input.Amount != 0 && input.Amount == Money(input.Amount) && input.Amount + b.TotalAmount <= 9999999999m,
+            "Số tiền phụ thu phải là số nguyên khác 0.");
+        Require(b.TotalAmount + input.Amount > 0, "Khoản giảm phải nhỏ hơn tổng giá booking.");
         Require(!string.IsNullOrWhiteSpace(input.Reason) && input.Reason.Trim().Length is >= 3 and <= 240, "Cần nhập lý do phụ thu (3–240 ký tự).");
         var beneficiary=input.BeneficiaryAgencyId??(b.BookingAgencies.Count<=1?actor:null);
         Require(beneficiary!=null && b.BookingAgencies.Any(a=>a.AgencyId==beneficiary),"Hãy chọn Agency trong booking nhận khoản phụ thu.");

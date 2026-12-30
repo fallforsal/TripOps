@@ -72,7 +72,8 @@ public sealed partial class TourFlowTests
         Assert.Equal("Paid", b.Status); Assert.Equal(basePrice + 250000, b.TotalAmount);
         Assert.Equal(contractId, b.Contract!.Id);
         Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync($"{root}/surcharges", extra with { RequestId = Guid.NewGuid() })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await agency.PostAsJsonAsync($"{root}/surcharges", extra with { Amount = -1, RequestId = Guid.NewGuid() })).StatusCode);
+        foreach (var invalid in new[] { 0m, -b.TotalAmount })
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agency.PostAsJsonAsync($"{root}/surcharges", extra with { Amount = invalid, ExpectedTotal = b.TotalAmount, RequestId = Guid.NewGuid() })).StatusCode);
     }
 
     [Fact]

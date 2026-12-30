@@ -111,6 +111,36 @@ public sealed partial class BookingQuotationService
             Message=$"Có đề nghị {TangGiam(input.Amount)} cho phần của {proposer} trong đơn {b.BookingCode}: {input.Reason.Trim()}. Bạn cần duyệt để áp dụng."});
         await Db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
+    /// <summary>Áp dụng ngay một khoản điều chỉnh vào tổng giá, phần tiền của Agency và lịch thanh toán.
+    /// Khoản giảm trừ tiền chưa thu trước; phần khách đã trả dư thì tạo yêu cầu hoàn tiền.</summary>
+    private void ApplyFinancialChange(Booking b,BookingAgency allocation,BookingFinancialChange change,string actor)
+    {
+        Require(!b.PaymentTransactions.Any(t=>t.PaymentMethod=="PAYOS"&&t.Status==PaymentTransactionStatus.Pending&&t.ExpiresAt>DateTime.UtcNow),
+            "Đang có link thanh toán còn hiệu lực. Hãy kiểm tra giao dịch hoặc chờ link hết hạn trước khi duyệt điều chỉnh.");
+        var approved=BookingBilling.HasBeenApproved(b);
+        var total=b.TotalAmount+change.Amount;
+        Require(total>=0&&total<=9999999999m&&allocation.FinalAmount+change.Amount>=(allocation.PlatformFee??0),"Khoản giảm vượt phần tiền còn lại sau phí sàn của Agency hoặc tổng giá booking.");
+        var previous=b.TotalAmount;b.OriginalTotalPrice??=previous;
+        b.TotalAmount=total;allocation.FinalAmount+=change.Amount;allocation.NetPayout=allocation.FinalAmount-(allocation.PlatformFee??0);
+        Db.BookingPriceAdjustments.Add(new BookingPriceAdjustment{BookingId=b.Id,AgencyId=change.AgencyId,AdjustedBy=actor,
+            PreviousTotalPrice=previous,NewTotalPrice=total,Amount=change.Amount,Reason="[Đã duyệt điều chỉnh] "+change.Reason});
+        if(approved&&change.Amount<0) {
+            BookingService.ApplyApprovedCredit(b,-change.Amount);
+            var reserved=b.RefundRequests.Where(r=>r.Reason==BookingBilling.PriceReductionReason&&r.Status is RefundStatus.Pending or RefundStatus.Reviewing or RefundStatus.Approved).Sum(r=>r.OriginalPaidAmount);
+            var excess=Math.Max(0,BookingBilling.NetPaidAmount(b)-total-reserved);
+            if(excess>0) {
+                var refund=new RefundRequest{BookingId=b.Id,RequestedBy=b.CustomerId!,Reason=BookingBilling.PriceReductionReason,
+                    ReasonDetail=$"Hoàn tiền do giảm giá: {change.Reason}",OriginalPaidAmount=excess,RefundFee=0,Status=RefundStatus.Pending};
+                b.RefundRequests.Add(refund);change.RefundRequest=refund;
+            }
+        }
+        var paid=BookingBilling.NetPaidAmount(b);
+        b.PaymentStatus=paid>=total?PaymentStatus.Paid:paid>0?PaymentStatus.PartiallyPaid:PaymentStatus.Unpaid;
+        if(approved) b.Status=paid>=total?BookingStatus.Paid:BookingStatus.Confirmed;
+        MarkAmended(b);
+        Db.WorkflowNotifications.Add(new WorkflowNotification{UserId=b.CustomerId!,BookingId=b.Id,
+            Message=$"Giá đơn {b.BookingCode} đã {TangGiam(change.Amount)}. Lý do: {change.Reason}"});
+    }
     public async Task ReviewFinancialChange(string actor,int id,int changeId,FinancialChangeDecision input,CancellationToken ct)
     {
         await using var tx=await Repository.BeginPaymentChange(id,ct);
@@ -130,31 +160,7 @@ public sealed partial class BookingQuotationService
         }
         else if(input.Decision=="approve") {
             Require(allocation.SettlementStatus is not (SettlementStatus.Paid or SettlementStatus.Processing),"Phần tiền của Agency đã được quyết toán.");
-            Require(!b.PaymentTransactions.Any(t=>t.PaymentMethod=="PAYOS"&&t.Status==PaymentTransactionStatus.Pending&&t.ExpiresAt>DateTime.UtcNow),
-                "Đang có link thanh toán còn hiệu lực. Hãy kiểm tra giao dịch hoặc chờ link hết hạn trước khi duyệt điều chỉnh.");
-            var approved=BookingBilling.HasBeenApproved(b);
-            var total=b.TotalAmount+change.Amount;
-            Require(total>=0&&total<=9999999999m&&allocation.FinalAmount+change.Amount>=(allocation.PlatformFee??0),"Khoản giảm vượt phần tiền còn lại sau phí sàn của Agency hoặc tổng giá booking.");
-            var previous=b.TotalAmount;b.OriginalTotalPrice??=previous;
-            b.TotalAmount=total;allocation.FinalAmount+=change.Amount;allocation.NetPayout=allocation.FinalAmount-(allocation.PlatformFee??0);
-            Db.BookingPriceAdjustments.Add(new BookingPriceAdjustment{BookingId=id,AgencyId=change.AgencyId,AdjustedBy=actor,
-                PreviousTotalPrice=previous,NewTotalPrice=total,Amount=change.Amount,Reason="[Đã duyệt điều chỉnh] "+change.Reason});
-            if(approved&&change.Amount<0) {
-                BookingService.ApplyApprovedCredit(b,-change.Amount);
-                var reserved=b.RefundRequests.Where(r=>r.Reason==BookingBilling.PriceReductionReason&&r.Status is RefundStatus.Pending or RefundStatus.Reviewing or RefundStatus.Approved).Sum(r=>r.OriginalPaidAmount);
-                var excess=Math.Max(0,BookingBilling.NetPaidAmount(b)-total-reserved);
-                if(excess>0) {
-                    var refund=new RefundRequest{BookingId=id,RequestedBy=b.CustomerId!,Reason=BookingBilling.PriceReductionReason,
-                        ReasonDetail=$"Hoàn tiền do giảm giá: {change.Reason}",OriginalPaidAmount=excess,RefundFee=0,Status=RefundStatus.Pending};
-                    b.RefundRequests.Add(refund);change.RefundRequest=refund;
-                }
-            }
-            var paid=BookingBilling.NetPaidAmount(b);
-            b.PaymentStatus=paid>=total?PaymentStatus.Paid:paid>0?PaymentStatus.PartiallyPaid:PaymentStatus.Unpaid;
-            if(approved) b.Status=paid>=total?BookingStatus.Paid:BookingStatus.Confirmed;
-            MarkAmended(b);
-            Db.WorkflowNotifications.Add(new WorkflowNotification{UserId=b.CustomerId!,BookingId=id,
-                Message=$"Giá đơn {b.BookingCode} đã {TangGiam(change.Amount)}. Lý do: {change.Reason}"});
+            ApplyFinancialChange(b,allocation,change,actor);
         }
         if(!asksCustomer)change.Status=input.Decision=="approve"?"Approved":"Rejected";
         change.ReviewedBy=actor;
