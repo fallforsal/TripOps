@@ -65,7 +65,7 @@ public sealed partial class AgencySettlementService(TripOpsDbContext db, PayOsPa
             {
                 UserId = row.AgencyId,
                 BookingId = booking.Id,
-                Message = $"Tour của booking {booking.BookingCode} đã hoàn thành. Tiền quyết toán (trừ phí sàn {row.FeePercent.Value.ToString("0.##", Vietnamese)}%) " +
+                Message = $"Tour của đơn {booking.BookingCode} đã hoàn thành. Tiền quyết toán (trừ phí sàn {row.FeePercent.Value.ToString("0.##", Vietnamese)}%) " +
                           $"sẽ được chuyển từ {VietnamText(autoAt)} nếu khách đã trả đủ."
             });
         }
@@ -75,7 +75,7 @@ public sealed partial class AgencySettlementService(TripOpsDbContext db, PayOsPa
             {
                 UserId = booking.CustomerId,
                 BookingId = booking.Id,
-                Message = $"Tour của booking {booking.BookingCode} đã hoàn thành. Nếu có sự cố, bạn có thể gửi khiếu nại đến " +
+                Message = $"Tour của đơn {booking.BookingCode} đã hoàn thành. Nếu có sự cố, bạn có thể gửi khiếu nại đến " +
                           $"{VietnamText(now.Add(Reviews.ReviewRules.ComplaintWindow))}; đánh giá chuyến đi đến {VietnamText(now.Add(Reviews.ReviewRules.FeedbackWindow))}."
             });
     }
@@ -118,7 +118,7 @@ public sealed partial class AgencySettlementService(TripOpsDbContext db, PayOsPa
             {
                 UserId = row.AgencyId,
                 BookingId = booking.Id,
-                Message = $"Booking {booking.BookingCode} đã hủy. Phần phí hủy của bạn {Vnd(share)}, trừ phí sàn {row.FeePercent.Value.ToString("0.##", Vietnamese)}% " +
+                Message = $"Đơn {booking.BookingCode} đã hủy. Phần phí hủy của bạn {Vnd(share)}, trừ phí sàn {row.FeePercent.Value.ToString("0.##", Vietnamese)}% " +
                           (advance > 0 ? $"và {Vnd(advance)} đã ứng trước " : "") +
                           $"còn {Vnd(net)}, sẽ được chuyển từ {VietnamText(autoAt)}."
             });
@@ -889,7 +889,7 @@ public sealed partial class AgencySettlementService(TripOpsDbContext db, PayOsPa
     {
         UserId = row.AgencyId,
         BookingId = row.BookingId,
-        Message = $"TripOps đã chuyển {Vnd(amount)} tiền quyết toán booking {row.Booking.BookingCode}" +
+        Message = $"TripOps đã chuyển {Vnd(amount)} tiền quyết toán đơn {row.Booking.BookingCode}" +
                   (row.PayoutAccountNumber is { } account ? $" vào tài khoản {Mask(account)}." : ".")
     });
 

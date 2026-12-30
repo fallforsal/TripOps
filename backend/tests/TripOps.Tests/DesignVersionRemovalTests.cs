@@ -43,7 +43,7 @@ public sealed partial class TourFlowTests
         var untouched=await Read<TourDto>(await lead.GetAsync(root+"/versions/2"));
         Assert.Equal(v2.Configuration.Name,untouched.Configuration.Name);Assert.Equal(v2.Configuration.BasePrice,untouched.Configuration.BasePrice);
         Assert.Equal(HttpStatusCode.NoContent,(await partner.PostAsJsonAsync(root+"/lifecycle",new DesignLifecycleInput("archive"))).StatusCode);
-        await app.Inspect(async db=>Assert.Contains(await db.WorkflowNotifications.Where(n=>n.UserId=="other" && n.RequestId==request.Id).ToListAsync(),n=>n.Message.Contains("gỡ bạn khỏi phiên bản v1")));
+        await app.Inspect(async db=>Assert.Contains(await db.WorkflowNotifications.Where(n=>n.UserId=="other" && n.RequestId==request.Id).ToListAsync(),n=>n.Message.Contains("gỡ bạn khỏi phiên bản 1")));
     }
 
     [Fact]

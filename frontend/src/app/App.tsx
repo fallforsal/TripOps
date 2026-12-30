@@ -777,7 +777,7 @@ function Application() {
       );
       setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
       if (selectedUserBooking?.id === bookingId) setSelectedUserBooking(updated);
-      toast.success("Đã hủy đơn đặt tour trên máy chủ.");
+      toast.success("Đã hủy đơn đặt tour.");
     } catch (err) {
       // Ví dụ: đơn đã có tiền (409) — máy chủ không cho tự hủy.
       toast.error(err instanceof Error ? err.message : "Không thể hủy đơn đặt tour.");
@@ -972,15 +972,15 @@ function Application() {
       currentUser,
     );
     setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
-    toast.success("Đã từ chối đơn đặt tour trên máy chủ.");
+    toast.success("Đã từ chối đơn đặt tour.");
   };
 
   const handleApproveAndQuoteProviderRequest = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleRejectProviderRequest = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Admin / Company actions
@@ -992,7 +992,7 @@ function Application() {
         currentUser,
       );
       setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
-      toast.success("Đã xác nhận đơn đặt tour trên máy chủ.");
+      toast.success("Đã xác nhận đơn đặt tour.");
       return true;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Không duyệt được đơn. Vui lòng thử lại.");
@@ -1001,7 +1001,7 @@ function Application() {
   };
 
   const handleUpdateBookingAgencies = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleUpdateAttractionCheckins = async (bookingId:string,checkins:BookingAttractionCheckin[]) => {
@@ -1014,15 +1014,15 @@ function Application() {
   };
 
   const handleUpdateIncidents = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleMarkDepositPaid = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleMarkFullyPaid = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleAssignGuide = async (
@@ -1037,7 +1037,7 @@ function Application() {
       currentUser,
     );
     setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
-    toast.success("Đã phân công hướng dẫn viên trên máy chủ.");
+    toast.success("Đã phân công hướng dẫn viên.");
   };
 
   const handleUpdateAssignedGuides = async (
@@ -1064,11 +1064,11 @@ function Application() {
   };
 
   const handleCreateTour = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleEditTour = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Provider actions
@@ -1082,7 +1082,7 @@ function Application() {
   const handleSubmitService = async (data: Omit<Service, "id" | "status" | "createdAt">) => {
     const created = await createServicePost({ ...data, status: "pending" });
     setServices((previous) => [created, ...previous]);
-    toast.success("Đã gửi bài đăng lên máy chủ, đang chờ Admin duyệt.");
+    toast.success("Đã gửi bài đăng, đang chờ duyệt.");
   };
 
   const handleEditService = (service: Service) => {
@@ -1109,7 +1109,7 @@ function Application() {
   };
 
   const handleUpdateProviderProfile = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Service moderation actions (for Admin)
@@ -1135,48 +1135,48 @@ function Application() {
 
   // Provider actions - Room bookings
   const handleApproveRoomBooking = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleRejectRoomBooking = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Admin actions - Provider approval
   const handleApproveProvider = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleRejectProvider = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Admin actions - User status update
   const handleUpdateUserStatus = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Platform admin - Company management
   const handleApproveCompany = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleRejectCompany = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleSuspendCompany = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Admin updates system bank account
   const handleUpdateSystemBank = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Admin settles completed tour payment to company
   const handleSettleBooking = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Company adjusts total booking price & logs adjustment history
@@ -1351,7 +1351,7 @@ function Application() {
 
   // Tour moderation handlers (Admin)
   const handleApproveTour = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleToggleHideTour = async (id: string, reason?: string) => {
@@ -1371,7 +1371,7 @@ function Application() {
   };
 
   const handleRejectTour = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Passenger update handler (User / Company)

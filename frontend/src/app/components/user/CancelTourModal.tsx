@@ -160,7 +160,7 @@ export function CancelTourModal({
         if (active) setQuote(result);
       })
       .catch((err) => {
-        if (active) setQuoteError(err instanceof Error ? err.message : "Không tải được phí hủy từ máy chủ.");
+        if (active) setQuoteError(err instanceof Error ? err.message : "Chưa tải được phí hủy. Vui lòng thử lại.");
       });
     return () => {
       active = false;
@@ -202,7 +202,7 @@ export function CancelTourModal({
     const errors: { [key: string]: string } = {};
 
     if (!quote) {
-      setQuoteError(quoteError || "Chưa tải được phí hủy từ máy chủ. Vui lòng thử lại.");
+      setQuoteError(quoteError || "Chưa tải được phí hủy. Vui lòng thử lại.");
       return;
     }
     if (reasonDetail.trim().length < 3) {

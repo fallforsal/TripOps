@@ -91,15 +91,15 @@ public sealed partial class BookingQuotationService
         location.CustomerNote = reasonText ?? "__AGENCY_CHANGED__";
         location.PriceDifference = (location.PriceDifference ?? 0) + input.PriceDifference;
         if (input.PriceDifference != 0)
-            await ApplyPrice(b, actor, b.TotalAmount + input.PriceDifference, reasonText ?? $"Agency đổi điểm {oldName} → {location.CurrentLocationName}", ct);
+            await ApplyPrice(b, actor, b.TotalAmount + input.PriceDifference, reasonText ?? $"Công ty lữ hành đã đổi điểm {oldName} sang {location.CurrentLocationName}", ct);
         MarkAmended(b);
         // Keep the active plan in sync; no separate service-change history is created.
         var plan = await Db.BookingQuotations.Where(q => q.BookingId == id).OrderByDescending(q => q.Version).FirstOrDefaultAsync(ct);
         if (plan != null) { plan.PlanSnapshotJson = PlanSnapshot(b); plan.EstimatedSale = b.TotalAmount; }
         Db.WorkflowNotifications.Add(new WorkflowNotification { UserId = b.CustomerId!, BookingId = id,
             Message = reasonText is null
-                ? $"Agency đổi điểm {oldName} → {location.CurrentLocationName}."
-                : $"Agency đổi điểm {oldName} → {location.CurrentLocationName}. Lý do: {reasonText}" });
+                ? $"Công ty lữ hành đã đổi điểm {oldName} sang {location.CurrentLocationName}."
+                : $"Công ty lữ hành đã đổi điểm {oldName} sang {location.CurrentLocationName}. Lý do: {reasonText}" });
         await Db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }
 
@@ -131,7 +131,7 @@ public sealed partial class BookingQuotationService
         await ApplyPrice(b, actor, input.NewPrice, input.Reason, ct);
         MarkAmended(b);
         Db.WorkflowNotifications.Add(new WorkflowNotification { UserId = b.CustomerId!, BookingId = id,
-            Message = $"Agency điều chỉnh giá booking thành {b.TotalAmount:N0}đ. Lý do: {input.Reason.Trim()}" });
+            Message = $"Công ty lữ hành đã đổi giá đơn {b.BookingCode} thành {TripOps.Data.WorkflowNotice.Vnd(b.TotalAmount)}. Lý do: {input.Reason.Trim()}" });
         await Db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }
@@ -200,7 +200,7 @@ public sealed partial class BookingQuotationService
         b.PaymentStatus = paid > 0 ? PaymentStatus.PartiallyPaid : PaymentStatus.Unpaid;
         MarkAmended(b);
         Db.WorkflowNotifications.Add(new WorkflowNotification { UserId = b.CustomerId!, BookingId = b.Id,
-            Message = $"Phụ thu {input.Amount:N0}đ: {input.Reason.Trim()}. Giá tour gốc không thay đổi." });
+            Message = $"Phụ thu {TripOps.Data.WorkflowNotice.Vnd(input.Amount)}: {input.Reason.Trim()}. Giá tour gốc không thay đổi." });
     }
 
     public async Task ChangeService(string actor, int id, BookingServiceChange input, CancellationToken ct)
@@ -264,7 +264,7 @@ public sealed partial class BookingQuotationService
                 Quantity = quantity, Unit = unit, EstimatedCost = Money(price * quantity), ReplyDeadline = DateTime.UtcNow.AddHours(48),
                 ParticipantIndicesJson=JsonSerializer.Serialize(b.Participants.Where(p=>p.Status!="INACTIVE" && p.AgencyId==(hotel?.AgencyId??meal?.AgencyId??actor)).Select(p=>p.ParticipantIndex).Distinct().ToArray(),Json) });
             Db.WorkflowNotifications.Add(new WorkflowNotification { UserId = service.ProviderId, BookingId = id,
-                Message = $"Yêu cầu dịch vụ mới cho booking {b.BookingCode}: {name}. Agency đã thay {oldName}; vui lòng xác nhận giá và khả năng cung cấp." });
+                Message = $"Yêu cầu dịch vụ mới cho đơn {b.BookingCode}: {name}. Agency đã thay {oldName}; vui lòng xác nhận giá và khả năng cung cấp." });
         }
         var reason = $"Đổi {oldName} → {name}. {input.Reason}";
         Require(!string.IsNullOrWhiteSpace(input.Reason) && input.Reason.Trim().Length >= 3, "Cần nhập lý do thay đổi.");
@@ -279,7 +279,8 @@ public sealed partial class BookingQuotationService
             TourId = latest.TourId, TourVersion = latest.TourVersion, EstimatedSale = b.TotalAmount,
             TotalCost = lines.Sum(l => l.Total), LinesJson = JsonSerializer.Serialize(lines, Json),
             NumberOfGuests = guests, PlanSnapshotJson = PlanSnapshot(b), Reason = reason });
-        Db.WorkflowNotifications.Add(new WorkflowNotification { UserId = b.CustomerId!, BookingId = id, Message = reason });
+        Db.WorkflowNotifications.Add(new WorkflowNotification { UserId = b.CustomerId!, BookingId = id,
+            Message = $"Công ty lữ hành đã đổi {oldName} sang {name} trong đơn {b.BookingCode}. Lý do: {input.Reason.Trim()}" });
         if(input.ProposedAmount!=0) {
             Require(input.FinancialRequestId.HasValue&&input.FinancialRequestId!=Guid.Empty,"Thiếu mã đề nghị điều chỉnh.");
             Require(input.ProposedAmount==Money(input.ProposedAmount),"Đề nghị điều chỉnh phải là số nguyên VNĐ.");
@@ -289,7 +290,7 @@ public sealed partial class BookingQuotationService
             Db.BookingFinancialChanges.Add(new BookingFinancialChange{BookingId=id,AgencyId=owner,RequestedBy=actor,
                 RequestKey=input.FinancialRequestId!.Value,Amount=input.ProposedAmount,Reason=reason[..Math.Min(240,reason.Length)]});
             Db.WorkflowNotifications.Add(new WorkflowNotification{UserId=b.Tour!.AgencyId,BookingId=id,
-                Message=$"Có đề nghị điều chỉnh {input.ProposedAmount:N0}đ do đổi {name}. Chủ trì cần phê duyệt trước khi thu/giảm tiền khách."});
+                Message=$"Có đề nghị {(input.ProposedAmount > 0 ? "tăng" : "giảm")} {TripOps.Data.WorkflowNotice.Vnd(Math.Abs(input.ProposedAmount))} cho đơn {b.BookingCode} do đổi sang {name}. Bạn cần duyệt trước khi thay đổi tiền của khách."});
         }
         await Db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }

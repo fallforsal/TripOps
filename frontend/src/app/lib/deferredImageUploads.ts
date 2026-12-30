@@ -37,7 +37,7 @@ export class DeferredImageUploads {
       let request = this.pending.get(url);
       if (!request) {
         request = upload(file).then(uploadedUrl => {
-          if (!uploadedUrl.startsWith("https://")) throw new Error("Máy chủ chưa trả về URL ảnh Cloudinary hợp lệ.");
+          if (!uploadedUrl.startsWith("https://")) throw new Error("Tải ảnh lên chưa thành công. Vui lòng thử lại.");
           this.uploaded.set(url, uploadedUrl);
           return uploadedUrl;
         }).finally(() => this.pending.delete(url));

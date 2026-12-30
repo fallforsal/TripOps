@@ -118,11 +118,11 @@ public sealed partial class BookingService
         await CancellationSettlements.MarkCancellationSettled(booking, ct); // phí hủy = toàn bộ số đã trả thì quyết toán ngay
         // Agency đang giữ tiền ứng phải hoàn lại trong 7 ngày, sau đó mới được quyết toán phần phí hủy.
         await CancellationSettlements.OpenCustomerCancelRepayments(booking, ct);
-        Repo.NotifyAgencies(booking, $"Khách đã hủy booking {booking.BookingCode}. Lý do: {request.ReasonDetail.Trim()}", customerId);
+        Repo.NotifyAgencies(booking, $"Khách đã hủy đơn {booking.BookingCode}. Lý do: {request.ReasonDetail.Trim()}", customerId);
         foreach (var guide in booking.AssignedGuides.Select(g => g.GuideId).Distinct())
-            Repo.Notify(guide, $"Booking {booking.BookingCode} đã bị hủy.", id, customerId);
+            Repo.Notify(guide, $"Đơn {booking.BookingCode} đã bị hủy.", id, customerId);
         if (refund.Status != RefundStatus.Completed)
-            await Repo.NotifyAdmins($"Có yêu cầu hoàn tiền mới cho booking {booking.BookingCode}.", ct, id, customerId);
+            await Repo.NotifyAdmins($"Có yêu cầu hoàn tiền mới cho đơn {booking.BookingCode}.", ct, id, customerId);
         await Repo.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return await Get(customerId,id,ct);
@@ -183,7 +183,7 @@ public sealed partial class BookingService
         if (quote.Mode == "agency" && !advanceRepaid
             && await CancellationSettlements.OpenAgencyCancelRepayment(booking, agencyId, reason, ct) is { } repayment)
         {
-            await Repo.NotifyAdmins($"Agency xin hủy booking {booking.BookingCode}, chờ Agency hoàn {repayment.Amount.ToString("N0", Vietnamese)}đ tiền đã ứng.",
+            await Repo.NotifyAdmins($"Agency xin hủy đơn {booking.BookingCode}, chờ Agency hoàn {repayment.Amount.ToString("N0", Vietnamese)}đ tiền đã ứng.",
                 ct, id, agencyId);
             await Repo.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
@@ -219,11 +219,11 @@ public sealed partial class BookingService
             // Khách quá hạn (lỗi của khách): Agency đang giữ tiền ứng thì hoàn lại trong 7 ngày rồi được quyết toán.
             if (quote.Mode == "overdue") await CancellationSettlements.OpenCustomerCancelRepayments(booking, ct);
         }
-        Repo.Notify(booking.CustomerId!, $"Agency đã hủy booking {booking.BookingCode}. Lý do: {reason}.", id, agencyId);
+        Repo.Notify(booking.CustomerId!, $"Công ty lữ hành đã hủy đơn {booking.BookingCode}. Lý do: {reason}.", id, agencyId);
         foreach (var guide in booking.AssignedGuides.Select(g => g.GuideId).Distinct())
-            Repo.Notify(guide, $"Booking {booking.BookingCode} đã bị hủy.", id, agencyId);
+            Repo.Notify(guide, $"Đơn {booking.BookingCode} đã bị hủy.", id, agencyId);
         if (quote.Mode != "immediate")
-            await Repo.NotifyAdmins($"Agency hủy booking {booking.BookingCode}; cần xử lý hoàn tiền.", ct, id, agencyId);
+            await Repo.NotifyAdmins($"Agency hủy đơn {booking.BookingCode}; cần xử lý hoàn tiền.", ct, id, agencyId);
         await Repo.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return await Get(agencyId,id,ct);
@@ -254,10 +254,10 @@ public sealed partial class BookingService
             booking.CancelReason = reason;
             booking.CancelledAt = now;
             booking.SpecialRequests = $"{booking.SpecialRequests} [Hệ thống tự hủy: {reason}]".Trim();
-            Repo.Notify(booking.CustomerId!, $"Booking {booking.BookingCode} đã tự hủy vì {reason.ToLowerInvariant()}.", id);
-            Repo.NotifyAgencies(booking, $"Booking {booking.BookingCode} đã tự hủy: {reason.ToLowerInvariant()}. Chỗ trên tour đã được trả lại.");
+            Repo.Notify(booking.CustomerId!, $"Đơn {booking.BookingCode} đã tự hủy vì {reason.ToLowerInvariant()}.", id);
+            Repo.NotifyAgencies(booking, $"Đơn {booking.BookingCode} đã tự hủy: {reason.ToLowerInvariant()}. Chỗ trên tour đã được trả lại.");
             foreach (var guide in booking.AssignedGuides.Select(g => g.GuideId).Distinct())
-                Repo.Notify(guide, $"Booking {booking.BookingCode} đã bị hủy.", id);
+                Repo.Notify(guide, $"Đơn {booking.BookingCode} đã bị hủy.", id);
             await Repo.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             cancelled++;
@@ -317,8 +317,8 @@ public sealed partial class BookingService
         CompleteCancellation(booking, refund, amount, now);
         // Hoàn tiền xong: phí hủy giữ lại thành khoản quyết toán cho Agency.
         await CancellationSettlements.MarkCancellationSettled(booking, ct);
-        Repo.Notify(booking.CustomerId!, $"Khoản hoàn tiền booking {booking.BookingCode} đã được xử lý: {amount:N0}đ.", booking.Id, adminId);
-        Repo.NotifyAgencies(booking, $"Admin đã xử lý hoàn tiền booking {booking.BookingCode}.", adminId);
+        Repo.Notify(booking.CustomerId!, $"Khoản hoàn tiền đơn {booking.BookingCode} đã được xử lý: {TripOps.Data.WorkflowNotice.Vnd(amount)}.", booking.Id, adminId);
+        Repo.NotifyAgencies(booking, $"Admin đã xử lý hoàn tiền đơn {booking.BookingCode}.", adminId);
         await Repo.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return AdminRefund(refund);
@@ -476,13 +476,13 @@ public sealed partial class BookingService
         }
         if (payment.Status == PaymentTransactionStatus.Refunded)
         {
-            Repo.Notify(booking.CustomerId!, $"Đã chuyển hoàn tiền booking {booking.BookingCode}: {payment.Amount:N0}đ.", booking.Id);
-            Repo.NotifyAgencies(booking, $"Hoàn tiền booking {booking.BookingCode} đã hoàn tất.");
+            Repo.Notify(booking.CustomerId!, $"Đã chuyển hoàn tiền đơn {booking.BookingCode}: {TripOps.Data.WorkflowNotice.Vnd(payment.Amount)}.", booking.Id);
+            Repo.NotifyAgencies(booking, $"Hoàn tiền đơn {booking.BookingCode} đã hoàn tất.");
         }
         else if (payment.Status == PaymentTransactionStatus.Failed)
         {
-            Repo.Notify(booking.CustomerId!, $"Hoàn tiền booking {booking.BookingCode} chưa thành công. TripOps sẽ xử lý lại.", booking.Id);
-            await Repo.NotifyAdmins($"Lệnh hoàn tiền booking {booking.BookingCode} thất bại, cần kiểm tra.", ct, booking.Id);
+            Repo.Notify(booking.CustomerId!, $"Hoàn tiền đơn {booking.BookingCode} chưa thành công. TripOps sẽ xử lý lại.", booking.Id);
+            await Repo.NotifyAdmins($"Lệnh hoàn tiền đơn {booking.BookingCode} thất bại, cần kiểm tra.", ct, booking.Id);
         }
         await Repo.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

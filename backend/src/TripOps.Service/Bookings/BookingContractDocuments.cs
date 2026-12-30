@@ -101,7 +101,7 @@ public sealed partial class BookingService
         if (contract?.SignedFileName is not { } name)
             throw new BookingException(404, "Khách chưa tải bản xác nhận đặt tour đã ký.");
         var path = ContractPath(booking.Id, name);
-        if (!File.Exists(path)) throw new BookingException(404, "Không tìm thấy file xác nhận đặt tour đã ký trên máy chủ.");
+        if (!File.Exists(path)) throw new BookingException(404, "Không tìm thấy bản xác nhận đặt tour đã ký.");
         var bytes = await File.ReadAllBytesAsync(path, ct);
         return (bytes, contract.SignedFileType ?? "application/octet-stream", $"{contract.ContractNo}-da-ky{Path.GetExtension(name)}");
     }
@@ -142,7 +142,7 @@ public sealed partial class BookingService
         contract.ReviewedAt = null;
         contract.ReviewNote = null;
         Repo.Notify(booking.Tour!.AgencyId,
-            $"Khách đã tải bản xác nhận đặt tour đã ký cho booking {booking.BookingCode}. Vui lòng kiểm tra.",
+            $"Khách đã tải bản xác nhận đặt tour đã ký cho đơn {booking.BookingCode}. Vui lòng kiểm tra.",
             id, customerId);
         await Repo.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -170,8 +170,8 @@ public sealed partial class BookingService
         contract.ReviewNote = string.IsNullOrWhiteSpace(note) ? null : note;
         Repo.Notify(booking.CustomerId!,
             request.Decision == "verify"
-                ? $"Bản xác nhận đặt tour của booking {booking.BookingCode} đã được Agency kiểm tra."
-                : $"Agency yêu cầu xác nhận lại đặt tour booking {booking.BookingCode}. Lý do: {note}",
+                ? $"Bản xác nhận đặt tour của đơn {booking.BookingCode} đã được công ty lữ hành kiểm tra."
+                : $"Công ty lữ hành yêu cầu bạn xác nhận lại đơn {booking.BookingCode}. Lý do: {note}",
             id, agencyId);
         await Repo.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

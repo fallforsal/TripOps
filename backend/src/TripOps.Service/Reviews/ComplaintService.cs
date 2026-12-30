@@ -150,15 +150,15 @@ public sealed class ComplaintService(TripOpsDbContext db, PaymentClock clock, Cl
             UserId = customerId,
             BookingId = bookingId,
             Message = bookingCode is null
-                ? "TripOps đã nhận khiếu nại của bạn về nền tảng. Admin sẽ xem xét và phản hồi trong mục Khiếu nại của tôi."
-                : $"TripOps đã nhận khiếu nại của bạn về booking {bookingCode}. Admin sẽ xem xét và phản hồi trong mục Khiếu nại của tôi."
+                ? "TripOps đã nhận khiếu nại của bạn về nền tảng. TripOps sẽ xem xét và phản hồi trong mục Khiếu nại của tôi."
+                : $"TripOps đã nhận khiếu nại của bạn về đơn {bookingCode}. TripOps sẽ xem xét và phản hồi trong mục Khiếu nại của tôi."
         });
         await TripOps.Data.WorkflowNotice.QueueAdminsAsync(db,
             $"Có khiếu nại mới: {title}. Vui lòng kiểm tra mục quản lý khiếu nại.", ct,
             bookingId, customerId);
         if (agencyId is not null)
             TripOps.Data.WorkflowNotice.Queue(db, agencyId,
-                $"Khách đã gửi khiếu nại về booking {bookingCode}. Admin sẽ xem xét.", bookingId,
+                $"Khách đã gửi khiếu nại về đơn {bookingCode}. Admin sẽ xem xét.", bookingId,
                 actorId: customerId);
         await db.SaveChangesAsync(ct);
         return await MineDetail(customerId, complaint.Id, ct);
@@ -214,7 +214,7 @@ public sealed class ComplaintService(TripOpsDbContext db, PaymentClock clock, Cl
             {
                 UserId = agency,
                 BookingId = complaint.BookingId,
-                Message = $"Khiếu nại #{complaint.Id} về booking {complaint.Booking?.BookingCode} đã được Admin giải quyết. Xem trong mục Khiếu nại."
+                Message = $"Khiếu nại #{complaint.Id} về đơn {complaint.Booking?.BookingCode} đã được Admin giải quyết. Xem trong mục Khiếu nại."
             });
         await db.SaveChangesAsync(ct);
 

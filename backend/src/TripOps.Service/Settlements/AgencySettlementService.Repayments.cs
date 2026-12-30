@@ -60,7 +60,7 @@ public sealed partial class AgencySettlementService
         {
             UserId = agencyId,
             BookingId = booking.Id,
-            Message = $"Yêu cầu hủy booking {booking.BookingCode} đang chờ bạn hoàn {Vnd(outstanding)} tiền đã ứng trước " +
+            Message = $"Yêu cầu hủy đơn {booking.BookingCode} đang chờ bạn hoàn {Vnd(outstanding)} tiền đã ứng trước " +
                       $"(hạn {VietnamText(repayment.DueAt)}). Đơn chỉ được hủy khi TripOps nhận đủ tiền; quá hạn thì yêu cầu hủy mất hiệu lực " +
                       "và bạn vẫn phải tổ chức tour."
         });
@@ -104,7 +104,7 @@ public sealed partial class AgencySettlementService
             {
                 UserId = row.AgencyId,
                 BookingId = booking.Id,
-                Message = $"Booking {booking.BookingCode} đã bị hủy. Bạn cần hoàn lại {Vnd(outstanding)} tiền đã ứng trước cho TripOps " +
+                Message = $"Đơn {booking.BookingCode} đã bị hủy. Bạn cần hoàn lại {Vnd(outstanding)} tiền đã ứng trước cho TripOps " +
                           $"trước {VietnamText(repayment.DueAt)}. Sau khi nhận đủ, TripOps quyết toán phần phí hủy của bạn (trừ phí sàn). " +
                           "Quá hạn chưa hoàn: TripOps giữ tiền ký quỹ và khóa tài khoản."
             });

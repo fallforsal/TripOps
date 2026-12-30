@@ -176,7 +176,7 @@ public sealed partial class BookingService
         session.SignerIp = ip is null ? null : Truncate(ip, 45);
         session.SignerUserAgent = userAgent is null ? null : Truncate(userAgent, 300);
         Repo.Notify(booking.Tour!.AgencyId,
-            $"Khách đã xác nhận đặt tour trực tuyến cho booking {booking.BookingCode}.",
+            $"Khách đã xác nhận đặt tour trực tuyến cho đơn {booking.BookingCode}.",
             booking.Id, booking.CustomerId);
         await Repo.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

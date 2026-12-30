@@ -54,7 +54,7 @@ public sealed partial class BookingQuotationService
         if(!BookingAlliance.IsMember(b,actor) || BookingAlliance.OwnerOfSlot(b,old.SlotKey)!=actor)
             throw new BookingException(403,"Chỉ Agency phụ trách dịch vụ được bố trí dịch vụ bổ sung.");
         Require(b.Status is BookingStatus.Pending or BookingStatus.Confirmed or BookingStatus.Deposited or BookingStatus.Paid,"Booking không còn cho phép thay đổi.");
-        Require(old.ParentRequestId.HasValue && old.Status=="Rejected","Chỉ tìm dịch vụ khác sau khi Provider từ chối phần khách bổ sung.");
+        Require(old.ParentRequestId.HasValue && old.Status=="Rejected","Chỉ tìm dịch vụ khác sau khi nhà cung cấp từ chối phần khách bổ sung.");
         Require(!b.RefundRequests.Any(r=>r.Reason!=BookingBilling.PriceReductionReason && r.Status is RefundStatus.Pending or RefundStatus.Reviewing or RefundStatus.Approved),"Booking đang chờ hủy.");
         Require(!string.IsNullOrWhiteSpace(input.Reason) && input.Reason.Trim().Length is >=3 and <=500,"Cần nhập lý do đổi dịch vụ.");
         Require(input.ServiceId.HasValue != input.AgencySupplierId.HasValue,"Chọn một dịch vụ trên sàn hoặc nhà cung cấp trong danh bạ.");
@@ -80,10 +80,10 @@ public sealed partial class BookingQuotationService
         if(supplier!=null) { next.Status="External";next.ReplyDeadline=null;next.Note="Agency tự liên hệ và xác nhận với nhà cung cấp riêng. "+input.Reason.Trim(); }
         Db.BookingSupplierRequests.Add(next);
         if(service!=null) Db.WorkflowNotifications.Add(new WorkflowNotification {UserId=service.ProviderId,BookingId=bookingId,
-            Message=$"Booking {b.BookingCode}: yêu cầu dịch vụ mới cho {indices.Length} khách tại {name}. {input.Reason.Trim()}"});
+            Message=$"Đơn {b.BookingCode}: yêu cầu dịch vụ mới cho {indices.Length} khách tại {name}. {input.Reason.Trim()}"});
         NotifyAgencies(b,$"Đã gửi yêu cầu mới cho {indices.Length} khách bổ sung tại {name}; khách cũ giữ nguyên dịch vụ.",[actor]);
         Db.WorkflowNotifications.Add(new WorkflowNotification {UserId=b.CustomerId!,BookingId=bookingId,
-            Message=$"Agency đang bố trí {name} cho {indices.Length} khách bổ sung; dịch vụ đã xác nhận cho khách cũ không thay đổi."});
+            Message=$"Công ty lữ hành đang bố trí {name} cho {indices.Length} khách bổ sung; dịch vụ đã xác nhận cho khách cũ không thay đổi."});
         await Db.SaveChangesAsync(ct);
         var latest=await Db.BookingQuotations.Where(q=>q.BookingId==bookingId).OrderByDescending(q=>q.Version).FirstAsync(ct);
         var lines=Lines(latest);lines.RemoveAll(l=>l.SlotKey==RequestCostKey(old));lines.Add(RequestCost(next));

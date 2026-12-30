@@ -7,6 +7,10 @@ namespace TripOps.Data;
 /// <summary>Queues cross-actor notices inside the business transaction.</summary>
 public static class WorkflowNotice
 {
+    private static readonly System.Globalization.NumberFormatInfo Money = new() { NumberGroupSeparator = "." };
+    /// <summary>Số tiền trong thông báo: luôn "5.000.000đ", không phụ thuộc ngôn ngữ của máy chủ.</summary>
+    public static string Vnd(decimal amount) => amount.ToString("N0", Money) + "đ";
+
     public static void Queue(TripOpsDbContext db, string? recipientId, string message,
         int? bookingId = null, int? requestId = null, string? actorId = null)
     {

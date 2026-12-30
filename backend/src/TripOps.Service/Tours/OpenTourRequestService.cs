@@ -533,7 +533,7 @@ public sealed partial class OpenTourRequestService(TripOpsDbContext db, AccountS
                 offer.PricePerGuest = price;
                 offer.QuotedAt = now;
                 db.WorkflowNotifications.Add(new WorkflowNotification { UserId = request.CustomerId!, RequestId = id,
-                    Message = $"{await AgencyName(actor, ct)} đã cập nhật lộ trình (v{savedVersion}) cho yêu cầu #{id}: {TourReviewService.Vnd(price ?? 0)}/khách." });
+                    Message = $"{await AgencyName(actor, ct)} đã cập nhật lộ trình cho yêu cầu #{id} (bản {savedVersion}): {TourReviewService.Vnd(price ?? 0)}/khách." });
             }
             else
             {
@@ -594,7 +594,7 @@ public sealed partial class OpenTourRequestService(TripOpsDbContext db, AccountS
         offer.SentAt ??= now; offer.QuotedAt = now; offer.UpdatedAt = now;
         var allianceNote = hosts.Length > 1 ? $" (Liên minh {hosts.Length} công ty)" : "";
         db.WorkflowNotifications.Add(new WorkflowNotification { UserId = request.CustomerId!, RequestId = id,
-            Message = $"{await AgencyName(actor, ct)}{allianceNote} {(first ? "đã gửi" : "đã gửi lại")} lộ trình (v{targetVersion}) cho yêu cầu #{id}: {TourReviewService.Vnd(price!.Value)}/khách." });
+            Message = $"{await AgencyName(actor, ct)}{allianceNote} {(first ? "đã gửi" : "đã gửi lại")} lộ trình cho yêu cầu #{id} (bản {targetVersion}): {TourReviewService.Vnd(price!.Value)}/khách." });
         await db.SaveChangesAsync(ct);
         return await ToAgencySingleAsync(request, offer, actor, withPlan: true, ct);
     }

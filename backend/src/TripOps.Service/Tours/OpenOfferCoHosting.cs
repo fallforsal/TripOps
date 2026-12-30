@@ -219,7 +219,7 @@ public sealed partial class OpenTourRequestService
         {
             UserId = input.AgencyId,
             RequestId = requestId,
-            Message = $"Có lời mời đồng tổ chức yêu cầu mở #{requestId}, phiên bản v{targetVersion}"
+            Message = $"Có lời mời đồng tổ chức yêu cầu mở #{requestId} (bản {targetVersion})."
         });
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { throw OfferConflict(); }
@@ -279,7 +279,7 @@ public sealed partial class OpenTourRequestService
         {
             UserId = offer.AgencyId,
             RequestId = requestId,
-            Message = $"Đối tác đã {(nextStatus == "accepted" ? "chấp nhận" : "từ chối")} lời mời đồng tổ chức trong yêu cầu mở #{requestId}, phiên bản v{targetVersion}"
+            Message = $"Đối tác đã {(nextStatus == "accepted" ? "chấp nhận" : "từ chối")} lời mời đồng tổ chức trong yêu cầu mở #{requestId} (bản {targetVersion})."
         });
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { throw OfferConflict(); }
@@ -345,7 +345,7 @@ public sealed partial class OpenTourRequestService
         {
             UserId = partnerId,
             RequestId = requestId,
-            Message = $"Agency chủ trì đã gỡ bạn khỏi phiên bản v{targetVersion} của yêu cầu mở #{requestId}. Lý do: {cleanReason}. Nội dung và bảng giá của bạn trong phiên bản này đã được gỡ."
+            Message = $"Agency chủ trì đã gỡ bạn khỏi phiên bản {targetVersion} của yêu cầu mở #{requestId}. Lý do: {cleanReason}. Nội dung và bảng giá của bạn trong phiên bản này đã được gỡ."
         });
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { throw OfferConflict(); }
@@ -452,7 +452,7 @@ public sealed partial class OpenTourRequestService
         {
             UserId = offer.AgencyId,
             RequestId = requestId,
-            Message = $"{partnerName} đã cập nhật nội dung và bảng giá chặng trong yêu cầu mở #{requestId} (v{targetVersion})."
+            Message = $"{partnerName} đã cập nhật nội dung và bảng giá chặng trong yêu cầu mở #{requestId} (bản {targetVersion})."
         });
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { throw OfferConflict(); }

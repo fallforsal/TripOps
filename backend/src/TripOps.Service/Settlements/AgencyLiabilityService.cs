@@ -236,7 +236,7 @@ public sealed class AgencyLiabilityService(TripOpsDbContext db, PayOsGateway pay
         repayment.Note = "Agency rút yêu cầu hủy, xác nhận vẫn tổ chức tour.";
         repayment.ResolvedBy = agencyId;
         repayment.ResolvedAt = repayment.UpdatedAt = UtcNow;
-        await WorkflowNotice.QueueAdminsAsync(db, $"Agency đã rút yêu cầu hủy booking {repayment.BookingAgency.Booking.BookingCode}, vẫn tổ chức tour.",
+        await WorkflowNotice.QueueAdminsAsync(db, $"Agency đã rút yêu cầu hủy đơn {repayment.BookingAgency.Booking.BookingCode}, vẫn tổ chức tour.",
             ct, repayment.BookingId, agencyId);
         await db.SaveChangesAsync(ct);
         return await Overview(agencyId, ct);
@@ -415,9 +415,9 @@ public sealed class AgencyLiabilityService(TripOpsDbContext db, PayOsGateway pay
         var booking = repayment.BookingAgency.Booking;
         if (repayment.Kind == AgencySettlementService.RepaymentCustomerCancel)
         {
-            WorkflowNotice.Queue(db, repayment.AgencyId, $"TripOps đã nhận {Vnd(repayment.Amount)} tiền ứng bạn hoàn lại cho booking {booking.BookingCode}. " +
+            WorkflowNotice.Queue(db, repayment.AgencyId, $"TripOps đã nhận {Vnd(repayment.Amount)} tiền ứng bạn hoàn lại cho đơn {booking.BookingCode}. " +
                 "Phần phí hủy của bạn (trừ phí sàn) sẽ được quyết toán.", booking.Id, actorId: adminId);
-            await WorkflowNotice.QueueAdminsAsync(db, $"Agency đã hoàn {Vnd(repayment.Amount)} tiền ứng của booking {booking.BookingCode}: có thể quyết toán phần phí hủy.",
+            await WorkflowNotice.QueueAdminsAsync(db, $"Agency đã hoàn {Vnd(repayment.Amount)} tiền ứng của đơn {booking.BookingCode}: có thể quyết toán phần phí hủy.",
                 ct, booking.Id, adminId);
             await db.SaveChangesAsync(ct);
             return;
@@ -433,7 +433,7 @@ public sealed class AgencyLiabilityService(TripOpsDbContext db, PayOsGateway pay
         catch (BookingException exception)
         {
             logger.LogWarning("Booking {BookingId} could not be cancelled after the agency repaid: {Message}", booking.Id, exception.Message);
-            await WorkflowNotice.QueueAdminsAsync(db, $"Agency đã hoàn tiền ứng để hủy booking {booking.BookingCode} nhưng hệ thống chưa hủy được đơn: " +
+            await WorkflowNotice.QueueAdminsAsync(db, $"Agency đã hoàn tiền ứng để hủy đơn {booking.BookingCode} nhưng hệ thống chưa hủy được đơn: " +
                 $"{exception.Message} Cần xử lý tay.", ct, booking.Id);
             await db.SaveChangesAsync(ct);
         }
@@ -565,9 +565,9 @@ public sealed class AgencyLiabilityService(TripOpsDbContext db, PayOsGateway pay
                 r.UpdatedAt = now;
                 r.CheckoutUrl = null;
                 expired++;
-                WorkflowNotice.Queue(db, r.AgencyId, $"Yêu cầu hủy booking {booking.BookingCode} đã hết hiệu lực vì chưa hoàn {Vnd(r.Amount)} tiền ứng. " +
+                WorkflowNotice.Queue(db, r.AgencyId, $"Yêu cầu hủy đơn {booking.BookingCode} đã hết hiệu lực vì chưa hoàn {Vnd(r.Amount)} tiền ứng. " +
                     "Bạn vẫn phải tổ chức tour; vào Thu chi → Ký quỹ & công nợ, bấm \"Xác nhận tổ chức tour\". Không tổ chức tour sẽ bị xử lý vi phạm.", booking.Id);
-                await WorkflowNotice.QueueAdminsAsync(db, $"Yêu cầu hủy booking {booking.BookingCode} của Agency đã hết hạn mà Agency chưa hoàn tiền ứng.", ct, booking.Id);
+                await WorkflowNotice.QueueAdminsAsync(db, $"Yêu cầu hủy đơn {booking.BookingCode} của Agency đã hết hạn mà Agency chưa hoàn tiền ứng.", ct, booking.Id);
             }
             else if (r.Kind == AgencySettlementService.RepaymentCustomerCancel && r.Status == Pending)
             {
@@ -578,9 +578,9 @@ public sealed class AgencyLiabilityService(TripOpsDbContext db, PayOsGateway pay
                     r.RemindersSent = 3;
                     r.UpdatedAt = now;
                     overdue++;
-                    WorkflowNotice.Queue(db, r.AgencyId, $"Đã quá hạn hoàn {Vnd(r.Amount)} tiền ứng của booking {booking.BookingCode}. " +
+                    WorkflowNotice.Queue(db, r.AgencyId, $"Đã quá hạn hoàn {Vnd(r.Amount)} tiền ứng của đơn {booking.BookingCode}. " +
                         "TripOps có thể giữ tiền ký quỹ và khóa tài khoản của bạn.", booking.Id);
-                    await WorkflowNotice.QueueAdminsAsync(db, $"Agency quá hạn hoàn {Vnd(r.Amount)} tiền ứng của booking {booking.BookingCode}: cần xử lý vi phạm.", ct, booking.Id);
+                    await WorkflowNotice.QueueAdminsAsync(db, $"Agency quá hạn hoàn {Vnd(r.Amount)} tiền ứng của đơn {booking.BookingCode}: cần xử lý vi phạm.", ct, booking.Id);
                 }
                 else if (left <= TimeSpan.FromDays(1) && r.RemindersSent < 2 || left <= TimeSpan.FromDays(3) && r.RemindersSent < 1)
                 {
@@ -588,7 +588,7 @@ public sealed class AgencyLiabilityService(TripOpsDbContext db, PayOsGateway pay
                     r.UpdatedAt = now;
                     reminded++;
                     WorkflowNotice.Queue(db, r.AgencyId, $"Nhắc: còn {(left.TotalHours < 24 ? $"{Math.Max(1, (int)left.TotalHours)} giờ" : $"{(int)Math.Ceiling(left.TotalDays)} ngày")} " +
-                        $"để hoàn {Vnd(r.Amount)} tiền ứng của booking {booking.BookingCode} (hạn {VietnamText(r.DueAt)}).", booking.Id);
+                        $"để hoàn {Vnd(r.Amount)} tiền ứng của đơn {booking.BookingCode} (hạn {VietnamText(r.DueAt)}).", booking.Id);
                 }
             }
             // Vừa hết hạn ở trên cũng xét luôn: tour đã sát ngày thì báo Admin ngay trong lượt này.
@@ -597,7 +597,7 @@ public sealed class AgencyLiabilityService(TripOpsDbContext db, PayOsGateway pay
                 r.RemindersSent = AbandonFlag;
                 r.UpdatedAt = now;
                 flagged++;
-                await WorkflowNotice.QueueAdminsAsync(db, $"Nghi Agency bỏ tour: booking {booking.BookingCode} khởi hành {booking.StartDate:dd/MM/yyyy}, " +
+                await WorkflowNotice.QueueAdminsAsync(db, $"Nghi Agency bỏ tour: đơn {booking.BookingCode} khởi hành {booking.StartDate:dd/MM/yyyy}, " +
                     "Agency đã xin hủy nhưng không hoàn tiền ứng và chưa xác nhận tổ chức tour. Vào Ký quỹ & công nợ để xử lý.", ct, booking.Id);
             }
         }
