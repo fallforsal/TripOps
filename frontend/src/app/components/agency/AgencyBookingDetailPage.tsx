@@ -1554,7 +1554,7 @@ export function AgencyBookingDetailPage({
         <p className="mt-1 whitespace-pre-line text-sm">{isRejectedBooking ? bookingRefusalReason(booking.bookingNotes, booking.cancellationReason) : agencyCancellationNotice(booking.cancellation, booking.bookingNotes, booking.cancellationReason)}</p>
       </div>}
 
-      {!isClosedBooking && (isCoHostedTour || (booking.bookingAgencies?.length ?? 0) > 1) && <BookingFinancialChangesPanel bookingId={booking.id} expectedTotal={booking.totalPrice} isHost={isCurrentCompanyLead} canAmend={canAmend} agencies={agenciesList} onChanged={onBookingChanged} refreshKey={booking.totalPrice} />}
+      {!isClosedBooking && <BookingFinancialChangesPanel surchargeOnly={!isCoHostedTour && (booking.bookingAgencies?.length ?? 0) <= 1} bookingId={booking.id} expectedTotal={booking.totalPrice} isHost={isCurrentCompanyLead} canAmend={canAmend} agencies={agenciesList} onChanged={onBookingChanged} refreshKey={booking.totalPrice} />}
       <BookingStagePassengers booking={booking} rows={passengersList} isHost={isCurrentCompanyLead} viewerAgencyId={companyId} canAmend={canAmend}
         onAdd={handleOpenAddPassenger} onEdit={handleOpenEditPassenger} onChanged={dto => {
           setPassengersList(fromApiBooking(dto, [booking.tour]).passengers || []); onBookingChanged?.(dto);

@@ -41,7 +41,7 @@ public sealed partial class TourFlowTests
         // Signed base contract remains valid after a separate surcharge is added.
         await app.Inspect(async db => { (await db.BookingContracts.SingleAsync(c => c.Id == contractId)).Status = "Verified"; await db.SaveChangesAsync(); });
         var fee = new BookingSurchargeInput(200000, "Room upgrade agreed with customer", basePrice, Guid.NewGuid());
-        b = await Read<BookingDto>(await agency.PostAsJsonAsync($"{root}/surcharges", fee));
+        b = await SurchargeConsent.Charge(agency, customer, b.Id, fee);
         var retry = await Read<BookingDto>(await agency.PostAsJsonAsync($"{root}/surcharges", fee));
         Assert.Equal(basePrice + 200000, retry.TotalAmount);
         Assert.Equal(basePrice, retry.BaseTourAmount); Assert.Equal(200000, retry.SurchargeAmount);
@@ -62,7 +62,7 @@ public sealed partial class TourFlowTests
         Assert.Equal("Paid", b.PaymentStatus); Assert.Equal(basePrice + 200000, b.PaidAmount);
         // A new fee may be added after the base and an earlier fee have been paid, without reopening approval.
         var extra = new BookingSurchargeInput(50000, "Additional agreed meal upgrade", b.TotalAmount, Guid.NewGuid());
-        b = await Read<BookingDto>(await agency.PostAsJsonAsync($"{root}/surcharges", extra));
+        b = await SurchargeConsent.Charge(agency, customer, b.Id, extra);
         Assert.Equal("Paid", b.Status); Assert.Equal("PartiallyPaid", b.PaymentStatus);
         Assert.Equal(basePrice, b.BaseTourAmount); Assert.Equal(250000, b.SurchargeAmount);
         Assert.Single(b.PaymentSchedule!, p => p.Status == "Pending" && p.Stage == "surcharge");

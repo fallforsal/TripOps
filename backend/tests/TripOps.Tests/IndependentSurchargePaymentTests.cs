@@ -17,8 +17,8 @@ public sealed partial class BookingFlowTests
         var (customer, agency, b) = await ApprovedBooking(app, TenMillion());
         var root = $"/api/v1/bookings/{b.Id}";
         foreach (var amount in new[] { 200000m, 50000m })
-            b = await Read<BookingDto>(await agency.PostAsJsonAsync($"/api/v1/agency/bookings/{b.Id}/surcharges",
-                new BookingSurchargeInput(amount, "Agreed extra service", b.TotalAmount, Guid.NewGuid())));
+            b = await SurchargeConsent.Charge(agency, customer, b.Id,
+                new BookingSurchargeInput(amount, "Agreed extra service", b.TotalAmount, Guid.NewGuid()));
         var fees = b.PaymentSchedule!.Where(p => p.Stage == "surcharge").ToArray();
         Assert.All(fees, p => Assert.Equal("Pending", p.Status));
         var deposit = b.PaymentSchedule!.Single(p => p.Stage == "deposit");

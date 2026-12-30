@@ -18,6 +18,16 @@ public sealed class BookingFinancialChangesController(BookingQuotationService fi
     public async Task<BookingDto> Decide(int id,int changeId,FinancialChangeDecision input,CancellationToken ct) {
         await finance.ReviewFinancialChange(Actor,id,changeId,input,ct);return await bookings.Get(Actor,id,ct);
     }
+    [HttpPost("{changeId:int}/customer-decision"),Authorize(Roles="user")]
+    [EndpointSummary("Customer accepts or declines a surcharge; it is only charged once accepted")]
+    public async Task<BookingDto> Respond(int id,int changeId,SurchargeDecision input,CancellationToken ct) {
+        await finance.RespondSurcharge(Actor,id,changeId,input,ct);return await bookings.Get(Actor,id,ct);
+    }
+    [HttpPost("{changeId:int}/withdraw"),Authorize(Roles="agency")]
+    [EndpointSummary("Host agency withdraws a surcharge the customer has not answered")]
+    public async Task<FinancialChangeDto[]> Withdraw(int id,int changeId,CancellationToken ct) {
+        await finance.WithdrawSurcharge(Actor,id,changeId,ct);return await finance.FinancialChanges(Actor,id,ct);
+    }
     [HttpPut("refunds/{refundId:int}/account"),Authorize(Roles="user")]
     [EndpointSummary("Set the customer bank account for an approved price-reduction refund")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

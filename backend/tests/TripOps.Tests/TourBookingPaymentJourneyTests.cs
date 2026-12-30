@@ -138,7 +138,7 @@ public sealed partial class BookingFlowTests
         Assert.All(await persisted.PaymentRequests.Where(r => r.BookingId == booking.Id).ToListAsync(), r => Assert.Null(r.QuotationId));
         Assert.Single(await persisted.ContractSignSessions.Where(s => s.CompletedAt != null).ToListAsync());
         var fee = new BookingSurchargeInput(200000, "Agreed additional service", paid.TotalAmount, Guid.NewGuid());
-        var charged = await Read<BookingDto>(await agency.PostAsJsonAsync($"/api/v1/agency/bookings/{booking.Id}/surcharges", fee));
+        var charged = await SurchargeConsent.Charge(agency, customer, booking.Id, fee);
         Assert.Equal("Paid", charged.Status);
         Assert.Equal(paid.Contract!.Id, charged.Contract!.Id);
         Assert.False(charged.Contract.RequiredBeforePayment);

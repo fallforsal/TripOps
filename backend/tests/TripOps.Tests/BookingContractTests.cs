@@ -95,8 +95,8 @@ public sealed partial class BookingFlowTests
         Assert.Equal(HttpStatusCode.Conflict, (await UploadContract(customer, booking.Id, SignedPdf)).StatusCode); // đã xác nhận
 
         // Sau khi duyệt, giá tour/hợp đồng gốc được khóa; phần tăng là phụ thu riêng.
-        await Read<BookingDto>(await agency.PostAsJsonAsync($"/api/v1/agency/bookings/{booking.Id}/surcharges",
-            new BookingSurchargeInput(500000, "Phụ thu đã thỏa thuận với khách", verified.TotalAmount, Guid.NewGuid())));
+        await SurchargeConsent.Charge(agency, customer, booking.Id,
+            new BookingSurchargeInput(500000, "Phụ thu đã thỏa thuận với khách", verified.TotalAmount, Guid.NewGuid()));
         Assert.Equal(HttpStatusCode.OK, (await customer.GetAsync($"/api/v1/files/contracts/{booking.Id}/document")).StatusCode);
         var current = (await customer.GetFromJsonAsync<BookingDto>($"/api/v1/bookings/{booking.Id}"))!;
         Assert.Equal(1, current.Contract!.Version);
