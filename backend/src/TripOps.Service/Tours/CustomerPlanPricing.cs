@@ -7,7 +7,7 @@ public sealed record CustomerPlanRequest(
     [Required, StringLength(255)] string Destination,
     [Range(1, 14)] int DurationDays,
     [Range(1, 1000)] int GroupSize,
-    [Range(typeof(decimal), "100000", "9999999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] decimal BudgetPerPerson,
+    [Range(typeof(decimal), "1", "9999999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] decimal BudgetPerPerson,
     [StringLength(2000)] string? Style = null,
     [Range(2, 5)] int HotelStars = 3,
     bool KeepDays = false);
@@ -27,9 +27,10 @@ public sealed record PlanBreakdown(decimal Hotel, decimal Meals, decimal Tickets
 /// <summary>
 /// Phương án khách thấy: chỉ có điểm tham quan và lịch từng ngày. Khách sạn, ăn uống chỉ ghi tiêu chuẩn (hạng sao, giá trung bình),
 /// không ghi tên nơi nào: công ty lữ hành được khách chọn sẽ tự chọn nhà cung cấp.
+/// AffordableDays: chỉ có khi vượt ngân sách; số ngày nhiều nhất mà ngân sách thật sự đủ (null = không có số ngày nào đủ).
 /// </summary>
 public sealed record CustomerPlanDto(TourConfiguration Plan, int GroupSize, decimal BudgetPerPerson, int HotelStars,
-    PlanBreakdown Breakdown, bool WithinBudget, string[] Adjustments);
+    PlanBreakdown Breakdown, bool WithinBudget, string[] Adjustments, int? AffordableDays = null);
 
 /// <summary>Mức giá chuẩn dùng để tính giá tham khảo trọn gói. Hướng dẫn viên là nhân viên Agency, nằm trong chi phí tổ chức.</summary>
 public static class CustomerPlanRates
@@ -98,12 +99,15 @@ public static class CustomerPlanPricing
 
     public static PlanBreakdown Price(TourConfiguration plan, int guests, decimal roomPerNight, decimal mealPerPerson)
     {
-        guests = Math.Max(1, guests);
         var days = Math.Max(1, plan.DurationDays);
-        var nights = Math.Clamp(plan.DurationNights, 0, days);
+        return Price(days, Math.Clamp(plan.DurationNights, 0, days), Tickets(plan), guests, roomPerNight, mealPerPerson);
+    }
+
+    private static PlanBreakdown Price(int days, int nights, decimal tickets, int guests, decimal roomPerNight, decimal mealPerPerson)
+    {
+        guests = Math.Max(1, guests);
         var hotel = nights * roomPerNight / Math.Min(guests, CustomerPlanRates.GuestsPerRoom);
         var meals = MealCount(days) * mealPerPerson;
-        var tickets = Tickets(plan);
         var (vehicle, perDay) = CustomerPlanRates.Vehicle(guests);
         var transport = perDay * days / guests;
         var insurance = CustomerPlanRates.InsurancePerGuest;
@@ -113,6 +117,26 @@ public static class CustomerPlanPricing
         // Phần chi phí tổ chức lấy phần còn lại để các khoản cộng lại đúng bằng tổng khách thấy.
         var organization = total - hotel - meals - tickets - transport - insurance;
         return new(hotel, meals, tickets, transport, insurance, organization, total, vehicle, roomPerNight, mealPerPerson, MealCount(days), nights);
+    }
+
+    /// <summary>Giá thấp nhất mỗi khách khi đi ngần ấy ngày: khách sạn 2 sao, cơm phần, không có điểm thu vé.</summary>
+    public static decimal Lowest(int guests, int days, decimal? twoStarRoom = null) =>
+        Price(days, days - 1, 0m, guests, twoStarRoom ?? CustomerPlanRates.DefaultRoom(2), CustomerPlanRates.EconomyMeal).Total;
+
+    /// <summary>Số ngày nhiều nhất (ít hơn số ngày đang chọn) mà ngân sách đủ; null = không có số ngày nào đủ.</summary>
+    public static int? AffordableDays(int guests, decimal budget, int days, decimal twoStarRoom)
+    {
+        for (var d = days - 1; d >= 1; d--)
+            if (Lowest(guests, d, twoStarRoom) <= budget) return d;
+        return null;
+    }
+
+    /// <summary>Ngân sách không đủ cả tour 1 ngày thì báo ngay mức cần có, không nhờ AI lên lộ trình; đủ thì trả null.</summary>
+    public static string? BudgetProblem(int guests, decimal budget)
+    {
+        var lowest = Lowest(guests, 1);
+        return budget >= lowest ? null
+            : $"Ngân sách {TourReviewService.Vnd(budget)}/khách chưa đủ để đi tour. Đoàn {guests} khách đi 1 ngày cần ít nhất {TourReviewService.Vnd(lowest)}/khách, đi nhiều ngày hơn thì cao hơn. Vui lòng tăng ngân sách.";
     }
 
     /// <summary>

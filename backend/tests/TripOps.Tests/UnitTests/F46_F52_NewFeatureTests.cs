@@ -6,7 +6,7 @@ using TripOps.Service.Tours;
 namespace TripOps.Tests;
 
 // Unit test Report5 cho các luồng chính mới (F-46 → F-52):
-// Agency quản lý mẫu hợp đồng (F-46 → F-49) và mời / phản hồi / gỡ Agency đối tác đồng tổ chức tour thiết kế (F-50 → F-52).
+// Mẫu hợp đồng đã ngừng cho Agency dùng (không còn API) nên test của nó không thuộc Report5, chỉ giữ để kiểm tra service cũ. Mời / phản hồi / gỡ Agency đối tác đồng tổ chức tour thiết kế (F-50 → F-52).
 // Tên test: F{mã function}_UTCID{số}_{mô tả} — khớp cột UTCID trong file Report5_Unit_Test.
 public sealed partial class TourFlowTests
 {
@@ -68,7 +68,7 @@ public sealed partial class TourFlowTests
     // ============================================================ F-46 ContractTemplateService.Create
 
     [Fact]
-    public async Task F46_UTCID01_create_named_template_and_apply_it()
+    public async Task ContractTemplate_create_01_create_named_template_and_apply_it()
     {
         await using var app = await TourApp();
         var dto = await CUse(app, s => s.Create("agency", Template("  Mùa   thường ", true, (7, 70m), (30, 0m), (15, 30m)), default));
@@ -79,7 +79,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F46_UTCID02_first_template_without_name_gets_default_name()
+    public async Task ContractTemplate_create_02_first_template_without_name_gets_default_name()
     {
         await using var app = await TourApp();
         var dto = await NewTemplate(app);
@@ -88,7 +88,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F46_UTCID03_later_templates_without_name_are_numbered()
+    public async Task ContractTemplate_create_03_later_templates_without_name_are_numbered()
     {
         await using var app = await TourApp();
         await NewTemplate(app);
@@ -97,7 +97,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F46_UTCID04_activating_new_template_deactivates_old_one()
+    public async Task ContractTemplate_create_04_activating_new_template_deactivates_old_one()
     {
         await using var app = await TourApp();
         var old = await NewTemplate(app, "Mùa thường", activate: true);
@@ -107,7 +107,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F46_UTCID05_duplicate_name_is_rejected()
+    public async Task ContractTemplate_create_05_duplicate_name_is_rejected()
     {
         await using var app = await TourApp();
         await NewTemplate(app, "Mùa thường");
@@ -116,7 +116,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F46_UTCID06_twenty_first_template_is_rejected()
+    public async Task ContractTemplate_create_06_twenty_first_template_is_rejected()
     {
         await using var app = await TourApp();
         for (var i = 1; i <= 20; i++) await NewTemplate(app, $"Mẫu {i}");
@@ -125,7 +125,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F46_UTCID07_name_longer_than_120_characters_is_rejected()
+    public async Task ContractTemplate_create_07_name_longer_than_120_characters_is_rejected()
     {
         await using var app = await TourApp();
         Assert.Equal((422, "Tên mẫu tối đa 120 ký tự."),
@@ -133,7 +133,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F46_UTCID08_empty_cancellation_tiers_are_rejected()
+    public async Task ContractTemplate_create_08_empty_cancellation_tiers_are_rejected()
     {
         await using var app = await TourApp();
         Assert.Equal((422, "Cần ít nhất một mốc phí hủy."),
@@ -141,7 +141,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F46_UTCID09_lower_fee_closer_to_departure_is_rejected()
+    public async Task ContractTemplate_create_09_lower_fee_closer_to_departure_is_rejected()
     {
         await using var app = await TourApp();
         Assert.Equal((422, "Hủy càng sát ngày khởi hành thì phí không được thấp hơn mốc xa hơn."),
@@ -151,7 +151,7 @@ public sealed partial class TourFlowTests
     // ============================================================ F-47 ContractTemplateService.Update
 
     [Fact]
-    public async Task F47_UTCID01_update_name_and_tiers()
+    public async Task ContractTemplate_update_01_update_name_and_tiers()
     {
         await using var app = await TourApp();
         var dto = await NewTemplate(app, "Mùa thường");
@@ -161,7 +161,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F47_UTCID02_empty_name_keeps_old_name()
+    public async Task ContractTemplate_update_02_empty_name_keeps_old_name()
     {
         await using var app = await TourApp();
         var dto = await NewTemplate(app, "Mùa thường");
@@ -169,7 +169,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F47_UTCID03_update_with_activate_applies_template()
+    public async Task ContractTemplate_update_03_update_with_activate_applies_template()
     {
         await using var app = await TourApp();
         var dto = await NewTemplate(app, "Mùa thường");
@@ -177,7 +177,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F47_UTCID04_rename_to_existing_name_is_rejected()
+    public async Task ContractTemplate_update_04_rename_to_existing_name_is_rejected()
     {
         await using var app = await TourApp();
         await NewTemplate(app, "Lễ Tết");
@@ -187,7 +187,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F47_UTCID05_template_of_another_agency_is_not_found()
+    public async Task ContractTemplate_update_05_template_of_another_agency_is_not_found()
     {
         await using var app = await TourApp();
         var dto = await NewTemplate(app, "Mẫu của đối tác", agency: "other");
@@ -196,7 +196,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F47_UTCID06_fee_above_100_percent_is_rejected()
+    public async Task ContractTemplate_update_06_fee_above_100_percent_is_rejected()
     {
         await using var app = await TourApp();
         var dto = await NewTemplate(app, "Mùa thường");
@@ -207,7 +207,7 @@ public sealed partial class TourFlowTests
     // ============================================================ F-48 ContractTemplateService.Activate
 
     [Fact]
-    public async Task F48_UTCID01_activate_switches_applied_template()
+    public async Task ContractTemplate_activate_01_activate_switches_applied_template()
     {
         await using var app = await TourApp();
         var normal = await NewTemplate(app, "Mùa thường", activate: true);
@@ -217,7 +217,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F48_UTCID02_activate_template_already_applied_keeps_it_applied()
+    public async Task ContractTemplate_activate_02_activate_template_already_applied_keeps_it_applied()
     {
         await using var app = await TourApp();
         var normal = await NewTemplate(app, "Mùa thường", activate: true);
@@ -226,7 +226,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F48_UTCID03_unknown_template_is_not_found()
+    public async Task ContractTemplate_activate_03_unknown_template_is_not_found()
     {
         await using var app = await TourApp();
         Assert.Equal((404, "Không tìm thấy mẫu hợp đồng."), await TemplateRejects(app, s => s.Activate("agency", 999999, default)));
@@ -235,7 +235,7 @@ public sealed partial class TourFlowTests
     // ============================================================ F-49 ContractTemplateService.Delete
 
     [Fact]
-    public async Task F49_UTCID01_delete_template_not_applied()
+    public async Task ContractTemplate_delete_01_delete_template_not_applied()
     {
         await using var app = await TourApp();
         var dto = await NewTemplate(app, "Lễ Tết");
@@ -244,7 +244,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F49_UTCID02_applied_template_cannot_be_deleted()
+    public async Task ContractTemplate_delete_02_applied_template_cannot_be_deleted()
     {
         await using var app = await TourApp();
         var dto = await NewTemplate(app, "Mùa thường", activate: true);
@@ -253,7 +253,7 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task F49_UTCID03_template_of_another_agency_is_not_found()
+    public async Task ContractTemplate_delete_03_template_of_another_agency_is_not_found()
     {
         await using var app = await TourApp();
         var dto = await NewTemplate(app, "Mẫu của đối tác", agency: "other");

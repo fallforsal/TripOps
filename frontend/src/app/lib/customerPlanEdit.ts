@@ -77,16 +77,18 @@ const vnd = (value: number) => `${Math.round(value).toLocaleString("vi-VN")}đ`;
 /**
  * Cảnh báo khi giá dự kiến vượt ngân sách khách đưa ra. lowest = phương án vừa tạo đã hạ hết mức (khách sạn 2 sao,
  * ăn tiết kiệm, bỏ điểm vé đắt) mà vẫn vượt; sau khi khách tự đổi điểm thì chỉ báo vượt.
+ * affordableDays = số ngày máy chủ đã tính là ngân sách thật sự đủ; không có thì chỉ gợi ý tăng ngân sách.
+ * minDays = số ngày tối thiểu nên đi vì quãng đường xa: không gợi ý ngắn hơn mức này.
  */
-export function budgetWarning(total: number, budget: number, days: number, lowest: boolean): string | null {
+export function budgetWarning(total: number, budget: number, days: number, lowest: boolean, affordableDays?: number | null, minDays = 1): string | null {
   if (!(budget > 0) || total <= budget) return null;
   const over = `Lưu ý: giá dự kiến ${vnd(total)}/khách đang vượt ngân sách ${vnd(budget)}/khách (vượt ${vnd(total - budget)}).`;
   if (!lowest) return `${over} Bạn có thể bỏ bớt điểm có vé, giảm hạng khách sạn, bớt ngày hoặc tăng ngân sách.`;
-  const fitDays = Math.max(1, Math.floor(budget / (total / Math.max(1, days))));
+  const fitDays = affordableDays && affordableDays < days && affordableDays >= minDays ? affordableDays : null;
   const raise = Math.ceil(total / 100000) / 10;
   return `${over} Đi ${days} ngày thì đây đã là mức thấp nhất (khách sạn 2 sao, bữa ăn tiết kiệm). ` +
-    (fitDays < days
-      ? `Với ngân sách này nên đi khoảng ${fitDays} ngày (nhắn "đi ${fitDays} ngày"), hoặc tăng ngân sách (nhắn "ngân sách ${raise.toLocaleString("vi-VN")} triệu").`
+    (fitDays
+      ? `Với ngân sách này chỉ đủ đi ${fitDays} ngày (nhắn "đi ${fitDays} ngày"), hoặc tăng ngân sách (nhắn "ngân sách ${raise.toLocaleString("vi-VN")} triệu").`
       : `Bạn có thể tăng ngân sách (nhắn "ngân sách ${raise.toLocaleString("vi-VN")} triệu").`);
 }
 
@@ -95,11 +97,14 @@ export function planEditIntent(text: string, plan: TourConfiguration): PlanEditI
   if (/(lên|tạo|làm)\s+(lại|lộ trình khác|phương án khác)|lộ trình khác|phương án khác/iu.test(t)) return { kind: "redo" };
   const stars = t.match(/([2-5])\s*(sao|\*)/iu);
   if (stars) return { kind: "stars", stars: Number(stars[1]) };
-  const budget = t.match(/(?:ngân sách|budget)[^\d]*(\d+(?:[.,]\d+)?)\s*(triệu|tr)?/iu) ?? t.match(/(\d+(?:[.,]\d+)?)\s*(triệu|tr)\b/iu);
+  // "3 triệu", "1,8tr", "500k", "800 nghìn", "2.500.000đ". Không ghi đơn vị: dưới 100 hiểu là triệu, 100–999 hiểu là nghìn.
+  const budget = t.match(/(?:ngân sách|budget)[^\d]*(\d+(?:[.,]\d+)*)\s*(?:(triệu|tr|k|nghìn|ngàn)(?!\p{L}))?/iu) ?? t.match(/(\d+(?:[.,]\d+)?)\s*(triệu|tr)\b/iu);
   if (budget) {
-    const n = Number(budget[1].replace(/[.,](?=\d{3}\b)/g, "").replace(",", "."));
-    const value = budget[2] || n < 1000 ? n * 1_000_000 : n;
-    if (value >= 100_000) return { kind: "budget", budget: Math.round(value) };
+    const n = Number(budget[1].replace(/[.,](?=\d{3}(?!\d))/g, "").replace(",", "."));
+    const unit = budget[2]?.toLowerCase();
+    const value = unit === "triệu" || unit === "tr" ? n * 1_000_000 : unit ? n * 1000 : n < 100 ? n * 1_000_000 : n < 1000 ? n * 1000 : n;
+    // Mức quá thấp vẫn nhận là đổi ngân sách để máy chủ báo rõ mức cần có.
+    if (value >= 1000) return { kind: "budget", budget: Math.round(value) };
   }
   const more = t.match(/^(thêm|bớt)\s*(một|1)?\s*ngày/iu);
   if (more) return { kind: "days", days: Math.max(1, Math.min(14, plan.durationDays + (more[1].toLowerCase() === "thêm" ? 1 : -1))) };

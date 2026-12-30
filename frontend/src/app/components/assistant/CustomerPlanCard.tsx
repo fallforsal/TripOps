@@ -1,5 +1,6 @@
 import { CalendarDays, CheckCircle2, Loader2, MapPin, RefreshCw, Send, Ticket, Users } from "lucide-react";
 import { formatVnd } from "@/app/lib/tourReview";
+import { LONG_DISTANCE_PRICE_NOTE } from "@/app/lib/travelDistance";
 import type { CustomerPlan } from "@/app/services/openRequests";
 
 /**
@@ -46,6 +47,7 @@ export function CustomerPlanCard({ data, latest, busy, sent, onSend, onRegenerat
             Vượt ngân sách {formatVnd(data.budgetPerPerson)}/khách khoảng {formatVnd(b.total - data.budgetPerPerson)}
           </small>
         )}
+        <small className="ai-plan-hint">{LONG_DISTANCE_PRICE_NOTE}</small>
       </div>
 
       {latest && !sent && (

@@ -37,6 +37,8 @@ export interface CustomerPlan {
   breakdown: PlanBreakdown;
   withinBudget: boolean;
   adjustments: string[];
+  /** Chỉ có khi vượt ngân sách: số ngày nhiều nhất mà ngân sách thật sự đủ; null = không có số ngày nào đủ. */
+  affordableDays?: number | null;
 }
 
 export interface OpenRequestInput {
