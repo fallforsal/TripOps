@@ -3,7 +3,7 @@ import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
 import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
 import { confirmAction } from "@/app/lib/notificationDialogs";
 import { TourAccommodationSummary } from "@/app/components/common/TourAccommodationSummary";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Building2,
@@ -96,12 +96,16 @@ export function MyRequestsPage({
   services = [],
 }: Props) {
   const [requests, setRequests] = useState(initialRequests);
+  // Danh sách App truyền vào có thể cũ (chưa có yêu cầu vừa gửi), nên trang luôn tự tải ngay khi mở.
+  const [loaded, setLoaded] = useState(false);
+  const refreshRef = useRef<() => void>(() => {});
   useEffect(() => {
-    setRequests(initialRequests);
     let alive = true;
     let pending = false;
-    const refresh = async () => {
-      if (pending || document.visibilityState === "hidden") return;
+    let again = false;
+    const refresh = async (force = false) => {
+      if (pending) { again ||= force; return; }
+      if (!force && document.visibilityState === "hidden") return;
       pending = true;
       try {
         const latest = await customerDesignRequests();
@@ -110,17 +114,32 @@ export function MyRequestsPage({
         /* Keep the current list during a temporary background connection failure. */
       } finally {
         pending = false;
+        if (alive && again) { again = false; void refresh(true); }
+        else if (alive) setLoaded(true);
       }
     };
-    const interval = window.setInterval(() => void refresh(), 5000);
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    refreshRef.current = () => void refresh(true);
+    void refresh(true);
+    const onFocus = () => void refresh();
+    const interval = window.setInterval(onFocus, 5000);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
     return () => {
       alive = false;
       window.clearInterval(interval);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
     };
+  }, []);
+
+  // App tạo mảng mới mỗi lần vẽ lại: chỉ khi nội dung thật sự đổi (vd vừa hủy yêu cầu) mới tải lại, không ghi đè bằng danh sách cũ.
+  const seenRequests = useRef(initialRequests);
+  useEffect(() => {
+    const seen = seenRequests.current;
+    seenRequests.current = initialRequests;
+    if (seen.length === initialRequests.length && seen.every((item, index) => item === initialRequests[index])) return;
+    setRequests(current => current.length ? current : initialRequests);
+    refreshRef.current();
   }, [initialRequests]);
 
   const groups = [
@@ -152,6 +171,15 @@ export function MyRequestsPage({
   const [error, setError] = useState("");
 
   const selected = requests.find(r => r.id === selectedId);
+  // Đang ở trang này mà địa chỉ đổi sang yêu cầu khác (vd bấm thông báo) thì mở đúng yêu cầu đó.
+  useEffect(() => {
+    const onHash = () => {
+      const [route, query] = window.location.hash.split("?");
+      if (route === "#/my-requests") setSelectedId(new URLSearchParams(query).get("requestId"));
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   useEffect(() => {
     setPlans([]);
     setPlanVersion(null);
@@ -194,6 +222,16 @@ export function MyRequestsPage({
       document.removeEventListener("visibilitychange", onFocus);
     };
   }, [selectedId, reload, selected?.sharedVersion]);
+
+  // Chưa tải xong mà chưa thấy yêu cầu cần mở (vd vừa gửi): báo đang tải, không hiện danh sách cũ.
+  if (!loaded && !selected && (selectedId || !requests.length)) {
+    return (
+      <div className="mx-auto flex max-w-6xl items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-12 text-sm text-slate-500 shadow-2xs" role="status">
+        <RefreshCw className="h-4 w-4 animate-spin" />
+        Đang tải yêu cầu…
+      </div>
+    );
+  }
 
   if (selected?.status === "open") {
     return (

@@ -20,6 +20,9 @@ test("reads the customer's edit requests", () => {
   assert.deepEqual(planEditIntent("đi 2 ngày thôi", plan), { kind: "days", days: 2 });
   assert.deepEqual(planEditIntent("khách sạn 4 sao", plan), { kind: "stars", stars: 4 });
   assert.deepEqual(planEditIntent("ngân sách 3 triệu", plan), { kind: "budget", budget: 3_000_000 });
+  for (const [text, budget] of [["ngân sách 100k", 100_000], ["ngân sách 800 nghìn", 800_000], ["ngân sách 1,8 triệu", 1_800_000],
+    ["ngân sách 2.500.000đ", 2_500_000], ["ngân sách 500", 500_000], ["ngân sách 0,5 triệu", 500_000], ["ngân sách 50k", 50_000]] as const)
+    assert.deepEqual(planEditIntent(text, plan), { kind: "budget", budget });
   assert.deepEqual(planEditIntent("lên lộ trình khác", plan), { kind: "redo" });
   assert.deepEqual(planEditIntent("hôm nay trời đẹp", plan), { kind: "unknown" });
 });
@@ -75,11 +78,16 @@ test("attractions the customer dropped earlier are remembered so AI does not pic
 test("a plan over the customer's budget comes with a warning and a way out", async () => {
   const { budgetWarning } = await import("../src/app/lib/customerPlanEdit.ts");
   assert.equal(budgetWarning(2_800_000, 3_000_000, 3, true), null);
-  const lowest = budgetWarning(6_400_000, 3_000_000, 10, true)!;
+  const lowest = budgetWarning(6_400_000, 3_000_000, 10, true, 4)!;
   assert.match(lowest, /vượt ngân sách 3\.000\.000đ\/khách \(vượt 3\.400\.000đ\)/);
   assert.match(lowest, /mức thấp nhất/);
   assert.match(lowest, /đi 4 ngày/);
   assert.match(lowest, /ngân sách 6,4 triệu/);
+  // Ngân sách không đủ số ngày nào, hoặc số ngày đủ tiền lại quá ngắn so với quãng đường: không gợi ý bớt ngày.
+  for (const text of [budgetWarning(1_761_000, 100_000, 3, true, null)!, budgetWarning(1_761_000, 500_000, 3, true, 1, 3)!]) {
+    assert.doesNotMatch(text, /nhắn "đi/);
+    assert.match(text, /ngân sách 1,8 triệu/);
+  }
   const edited = budgetWarning(3_200_000, 3_000_000, 3, false)!;
   assert.doesNotMatch(edited, /mức thấp nhất/);
 });

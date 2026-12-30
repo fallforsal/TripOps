@@ -20,6 +20,33 @@ public sealed partial class TourFlowTests
             AdditionalInfo: "Thích đi biển", BusinessName: "Công ty ABC", HotelStars: "3 sao"));
 
     [Fact]
+    public void A_budget_that_cannot_pay_for_one_day_is_reported_with_the_amount_needed()
+    {
+        Assert.Equal(444000m, CustomerPlanPricing.Lowest(20, 1));
+        var problem = CustomerPlanPricing.BudgetProblem(20, 100000m);
+        Assert.Contains("444.000", problem);
+        Assert.Null(CustomerPlanPricing.BudgetProblem(20, 444000m));
+        // Số ngày gợi ý phải thật sự đủ tiền; không có số ngày nào đủ thì không gợi ý.
+        Assert.Null(CustomerPlanPricing.AffordableDays(20, 100000m, 3, 500000m));
+        Assert.Equal(1, CustomerPlanPricing.AffordableDays(20, 900000m, 3, 500000m));
+        Assert.Equal(2, CustomerPlanPricing.AffordableDays(20, 1100000m, 3, 500000m));
+    }
+
+    [Fact]
+    public async Task Ai_plan_and_open_request_reject_a_budget_below_the_one_day_minimum()
+    {
+        await using var app = new App(withCloudinary: true); await app.Initialize();
+        using var customer = await app.Login("customer");
+        var plan = await customer.PostAsJsonAsync($"{OpenRoot}/ai-plan", new CustomerPlanRequest("Đà Lạt", 1, 20, 100000m, KeepDays: true));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, plan.StatusCode);
+        Assert.Contains("444.000", System.Text.RegularExpressions.Regex.Unescape(await plan.Content.ReadAsStringAsync()));
+        var send = await customer.PostAsJsonAsync(OpenRoot, new CreateOpenRequestInput("Customer", "customer@example.test", "0900000000",
+            DateTime.UtcNow.Date.AddDays(20), 20, Complete(), BudgetPerPerson: 100000m));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, send.StatusCode);
+        Assert.Contains("444.000", System.Text.RegularExpressions.Regex.Unescape(await send.Content.ReadAsStringAsync()));
+    }
+
+    [Fact]
     public async Task Open_request_is_seen_by_every_agency_and_customer_chooses_one_quoted_agency()
     {
         await using var app = new App(withCloudinary: true); await app.Initialize();

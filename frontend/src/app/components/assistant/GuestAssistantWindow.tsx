@@ -9,6 +9,7 @@ import { AiTourDesignForm, AiTourDraftCard } from "./AiTourDesigner";
 import { useCustomerPlanner, type PlannerTurn } from "./useCustomerPlanner";
 import { mealChangeTarget, mealTypeReply, replaceDraftMeal, selectedMealOption, type MealTarget } from "@/app/lib/aiDraftMealEdit";
 import { attractionChangeTarget, replaceAttractionReference, replaceDraftAttraction, type AttractionChange } from "@/app/lib/aiDraftAttractionEdit";
+import { daysChangeTarget } from "@/app/lib/aiDraftDaysEdit";
 import type { TourCostEstimate } from "@/app/lib/tourReview";
 import { nextTourContext } from "@/app/lib/guestTourContext";
 
@@ -188,8 +189,8 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
     ]);
   };
 
-  /** Gửi thông tin cho AI soạn khung tour. Chỉ xem trước, chưa lưu. */
-  const designTour = async (input: AiTourDraftRequest, formTurnId?: number) => {
+  /** Gửi thông tin cho AI soạn khung tour. Chỉ xem trước, chưa lưu. daysQuestion: câu Agency nhắn để đổi số ngày của khung tour đang có. */
+  const designTour = async (input: AiTourDraftRequest, formTurnId?: number, daysQuestion?: string) => {
     if (sending) return;
     const summary = [
       `Điểm đến: ${input.destination}`,
@@ -200,12 +201,12 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
     // Form đã gửi thì thu lại thành tin nhắn tóm tắt, tránh bấm "Tạo" hai lần.
     setTurns((old) => [
       ...old.map((t) => (t.id === formTurnId ? { ...t, design: undefined } : t)),
-      { id: ++sequence.current, role: "user", content: summary, local: true },
+      { id: ++sequence.current, role: "user", content: daysQuestion ?? summary, local: true },
     ]);
     setError("");
     setSending(true);
     setDesigning(true);
-    retry.current = () => void designTour(input);
+    retry.current = () => void designTour(input, undefined, daysQuestion);
     const controller = new AbortController();
     request.current?.abort();
     request.current = controller;
@@ -222,7 +223,9 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
       setTurns((old) => [...old, {
         id: ++sequence.current,
         role: "assistant",
-        content: "Mình đã soạn khung tour và tính các khoản có giá. Bạn có thể yêu cầu đổi khách sạn, bữa ăn hoặc bấm Tạo tour:",
+        content: daysQuestion
+          ? `Mình đã soạn lại khung tour ${pricedDraft.durationDays} ngày ${pricedDraft.durationNights} đêm và tính lại giá. Lịch trình, khách sạn, bữa ăn được chọn lại từ đầu, bạn kiểm tra rồi bấm Tạo tour:`
+          : "Mình đã soạn khung tour và tính các khoản có giá. Bạn có thể yêu cầu đổi số ngày, khách sạn, bữa ăn hoặc bấm Tạo tour:",
         design: { kind: "draft", request: input, draft: pricedDraft, estimate },
         local: true,
       }]);
@@ -493,6 +496,20 @@ export function GuestAssistantWindow({ open, onClose }: { open: boolean; onClose
     const clarifiedType = pendingMealChoice && mealTypeReply(question);
     if (existingDraft && pendingMealChoice?.mealChoiceDay && clarifiedType)
       return void suggestMeals(question, existingDraft, { day: pendingMealChoice.mealChoiceDay, mealType: clarifiedType });
+    // Đổi số ngày: chatbot không sửa được khung tour nên soạn lại, giữ điểm đến, số khách, mô tả. Xét trước phần đổi điểm
+    // vì "đổi 3 ngày thành 2 ngày" cũng có dạng "đổi A thành B". "Tạo tour 2 ngày" vẫn mở form soạn tour mới.
+    const daysRequest = isAgency && existingDraft?.design?.kind === "draft" && !DESIGN_INTENT.test(question)
+      ? daysChangeTarget(question, existingDraft.design.draft) : null;
+    if (daysRequest?.days && existingDraft?.design?.kind === "draft") {
+      setDraft("");
+      return void designTour({ ...existingDraft.design.request, durationDays: daysRequest.days }, undefined, question);
+    }
+    if (daysRequest?.error) {
+      setDraft("");
+      setTurns((old) => [...old, { id: ++sequence.current, role: "user", content: question, local: true },
+        { id: ++sequence.current, role: "assistant", content: daysRequest.error!, local: true }]);
+      return;
+    }
     const attractionRequest = isAgency && existingDraft?.design?.kind === "draft"
       ? attractionChangeTarget(question, existingDraft.design.draft) : null;
     if (attractionRequest?.change && existingDraft) return void changeAttraction(question, existingDraft, attractionRequest.change);

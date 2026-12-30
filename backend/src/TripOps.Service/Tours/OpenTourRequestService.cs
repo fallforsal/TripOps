@@ -66,6 +66,9 @@ public sealed partial class OpenTourRequestService(TripOpsDbContext db, AccountS
     /// </summary>
     public async Task<CustomerPlanDto> Plan(string actor, CustomerPlanRequest request, CancellationToken ct)
     {
+        await Customer(actor, ct);
+        // Kiểm tra trước khi gọi AI: ngân sách không đủ cả 1 ngày thì lên lộ trình cũng vô ích.
+        if (CustomerPlanPricing.BudgetProblem(request.GroupSize, request.BudgetPerPerson) is { } problem) throw new TourException(422, problem);
         var days = request.DurationDays;
         var notes = new List<string>();
         CustomerPlanDto? result = null;
@@ -84,8 +87,11 @@ public sealed partial class OpenTourRequestService(TripOpsDbContext db, AccountS
             if (fit.Within)
                 (stars, _, price, extra) = CustomerPlanPricing.Fill(fit.Plan, request.GroupSize, request.BudgetPerPerson, fit.Stars, rooms, fit.Meal, extra);
             else if (days == 1 || attempt + 1 == attempts)
-                extra.Add($"Đi {days} ngày thì thấp nhất khoảng {TourReviewService.Vnd(fit.Breakdown.Total)}/khách; bạn có thể tăng ngân sách hoặc bớt ngày");
-            var candidate = Dto(fit.Plan, request.GroupSize, request.BudgetPerPerson, stars, price, notes.Concat(extra));
+                extra.Add($"Đi {days} ngày thì thấp nhất khoảng {TourReviewService.Vnd(fit.Breakdown.Total)}/khách; bạn có thể tăng ngân sách{(days > 1 ? " hoặc bớt ngày" : "")}");
+            var candidate = Dto(fit.Plan, request.GroupSize, request.BudgetPerPerson, stars, price, notes.Concat(extra)) with
+            {
+                AffordableDays = fit.Within ? null : CustomerPlanPricing.AffordableDays(request.GroupSize, request.BudgetPerPerson, days, rooms[2])
+            };
             // Giữ phương án sát ngân sách hơn (không vượt).
             if (result is null || !result.WithinBudget || candidate.WithinBudget && candidate.Breakdown.Total > result.Breakdown.Total) result = candidate;
             if (fit.Within)
@@ -137,6 +143,7 @@ public sealed partial class OpenTourRequestService(TripOpsDbContext db, AccountS
             "Bạn đang có 3 yêu cầu mở. Hãy chọn công ty hoặc hủy bớt trước khi gửi thêm.");
         // Giá tham khảo tính lại ở máy chủ, không lấy giá trình duyệt gửi lên.
         Require(input.BudgetPerPerson is >= 100000, "Vui lòng cho biết ngân sách mỗi khách.");
+        if (CustomerPlanPricing.BudgetProblem(input.NumberOfPeople, input.BudgetPerPerson!.Value) is { } problem) throw new TourException(422, problem);
         var stars = input.HotelStars is { Length: > 0 } h && int.TryParse(h.Trim()[..1], out var s) && s is >= 2 and <= 5 ? s : 3;
         var priced = await Price(actor, new CustomerPlanPriceRequest(input.Plan, input.NumberOfPeople, input.BudgetPerPerson!.Value, stars, input.MealPerPerson), ct);
         var plan = priced.Plan;
