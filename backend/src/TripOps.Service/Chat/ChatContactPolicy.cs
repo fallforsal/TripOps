@@ -30,7 +30,9 @@ public sealed class ChatContactPolicy(TripOpsDbContext db)
         if (sender.Role == UserRole.TravelAgency)
         {
             var customers = db.Bookings.Where(b => b.Tour!.AgencyId == actor || b.BookingAgencies.Any(a => a.AgencyId == actor))
-                .Select(b => b.CustomerId!).Union(db.TourDesignRequests.Where(r => r.AgencyId == actor).Select(r => r.CustomerId!));
+                .Select(b => b.CustomerId!).Union(db.TourDesignRequests.Where(r => r.AgencyId == actor).Select(r => r.CustomerId!))
+                .Union(db.TourRequestOffers.Where(o => o.AgencyId == actor && (o.Status == "active" || o.Status == "selected"))
+                    .Select(o => o.TourDesignRequest.CustomerId!));
             var providers = db.BookingSupplierRequests.Where(r => r.Booking.Tour!.AgencyId == actor || r.Booking.BookingAgencies.Any(a => a.AgencyId == actor)).Select(r => r.ProviderId);
             return allowed.Union(active.Where(u =>
                 (u.Role == UserRole.TravelAgency || u.Role == UserRole.Provider) &&

@@ -58,7 +58,7 @@ public sealed class CustomerBookingDigest(BookingService bookings, DesignRequest
                         .Append(", ").Append(PaymentText(s.Status)).AppendLine(".");
 
             if (detail?.Contract is { } contract)
-                text.Append("   - Hợp đồng ").Append(contract.ContractNo).Append(" (phiên bản ").Append(contract.Version).Append("): ")
+                text.Append("   - Xác nhận đặt tour ").Append(contract.ContractNo).Append(" (phiên bản ").Append(contract.Version).Append("): ")
                     .Append(ContractText(contract.Status)).AppendLine(".");
 
             if (detail?.Cancellation is { } cancellation)

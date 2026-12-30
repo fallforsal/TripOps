@@ -32,7 +32,7 @@ public sealed partial class BookingFlowTests
     {
         using var app = new App(); await app.Initialize();
         var answer = await Read<AiChatResponse>(await app.CreateClient().PostAsJsonAsync("/api/v1/ai/guest-chat", Ask("Hủy tour trước 10 ngày thì mất bao nhiêu phí?")));
-        Assert.Contains("8–14 ngày: 50%", answer.Reply);
+        Assert.Contains("8–14 ngày: 60%", answer.Reply);
         Assert.Empty(answer.Tours);
     }
 
@@ -41,8 +41,8 @@ public sealed partial class BookingFlowTests
     {
         using var app = new App(); await app.Initialize();
         var answer = await Read<AiChatResponse>(await app.CreateClient().PostAsJsonAsync("/api/v1/ai/guest-chat", Ask("Nếu tôi hủy tour sát ngày khởi hành thì được hoàn bao nhiêu?")));
-        foreach (var row in new[] { "Từ 30 ngày trở lên: 0% (hoàn 100%)", "15–29 ngày: 25% (hoàn 75%)", "8–14 ngày: 50% (hoàn 50%)",
-                     "3–7 ngày: 75% (hoàn 25%)", "1–2 ngày: 90% (hoàn 10%)", "Ngày khởi hành trở đi: 100% (không hoàn)" })
+        foreach (var row in new[] { "Từ 30 ngày trở lên: 20% (hoàn 80%)", "15–29 ngày: 40% (hoàn 60%)", "8–14 ngày: 60% (hoàn 40%)",
+                     "3–7 ngày: 80% (hoàn 20%)", "1–2 ngày: 100% (không hoàn)", "Ngày khởi hành trở đi: 100% (không hoàn)" })
             Assert.Contains(row, answer.Reply);
         Assert.Empty(answer.Tours);
         // Không kèm công thức, trường hợp đặt cọc hay Agency hủy khi khách không hỏi.
@@ -70,7 +70,7 @@ public sealed partial class BookingFlowTests
         Assert.Contains("Chỉ nói về đặt cọc, thanh toán, hủy tour khi khách HỎI", prompt);
         Assert.Contains("LUÔN liệt kê đầy đủ bảng mức phí hủy", prompt);
         Assert.Contains("KHÔNG tự đặt ví dụ độ tuổi hay mức giá", prompt);
-        Assert.Contains("1–2 ngày: 90% (hoàn 10%)", prompt);
+        Assert.Contains("1–2 ngày: 100% (không hoàn)", prompt);
         Assert.Contains("KHÔNG thêm đoạn \"Lưu ý\"", prompt);
     }
 

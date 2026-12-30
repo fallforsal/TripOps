@@ -154,7 +154,7 @@ export function NotificationsPage() {
             {unreadCount > 0 && (
               <button
                 onClick={markAllAsRead}
-                className="px-4 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors flex items-center gap-2"
+                className="btn-lift px-4 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors flex items-center gap-2"
               >
                 <CheckCheck className="w-4 h-4" />
                 Đánh dấu tất cả đã đọc

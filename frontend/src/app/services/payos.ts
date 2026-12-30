@@ -11,13 +11,21 @@ export function isPayOsUrl(url: string): boolean {
   }
 }
 
+/** SQL datetime2 từ backend lưu theo UTC nhưng đôi khi serialize thiếu hậu tố Z. */
+function utcIso(iso: string): string {
+  const trimmed = iso.trim();
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trimmed) && !/(?:z|[+-]\d{2}:?\d{2})$/i.test(trimmed)
+    ? `${trimmed}Z`
+    : trimmed;
+}
+
 /**
  * Hiển thị một thời điểm (ISO, UTC từ backend) theo giờ Việt Nam, gồm giờ và ngày: "14:30 03/11/2026".
  * Không tự tính hạn: chỉ định dạng giá trị backend trả về.
  */
 export function formatVietnamDateTime(iso?: string | null): string {
   if (!iso) return "";
-  const date = new Date(iso);
+  const date = new Date(utcIso(iso));
   if (Number.isNaN(date.getTime())) return "";
   const parts = new Intl.DateTimeFormat("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
@@ -38,9 +46,10 @@ export function formatVietnamDateTime(iso?: string | null): string {
  */
 export function formatVietnamDeadline(iso?: string | null): string {
   if (!iso) return "";
-  const time = Date.parse(iso);
+  const normalized = utcIso(iso);
+  const time = Date.parse(normalized);
   if (Number.isNaN(time)) return "";
-  const text = formatVietnamDateTime(iso);
+  const text = formatVietnamDateTime(normalized);
   return text.startsWith("00:00 ") ? formatVietnamDateTime(new Date(time - 60_000).toISOString()) : text;
 }
 

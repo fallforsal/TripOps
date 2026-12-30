@@ -19,6 +19,7 @@ import {
   Phone,
   Info,
   ArrowLeft,
+  ChevronLeft,
   ChevronRight,
   Map as MapIcon,
   Grid,
@@ -558,6 +559,8 @@ function ExplorerOsmMap({
 // =========================================================================
 // MAIN COMPONENT: COMPANY SERVICES EXPLORER
 // =========================================================================
+const SERVICES_PAGE_SIZE = 12;
+
 export function AgencyServicesExplorer({
   services,
   companyName = "Công ty Lữ hành",
@@ -571,8 +574,12 @@ export function AgencyServicesExplorer({
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedProvince, setSelectedProvince] = useState<string>("all");
   const [viewMode, setViewMode] = useState<"split" | "grid">("split");
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedCategory, selectedProvince, viewMode]);
   useEffect(() => {
     const sync = () => { const id = /^#\/agency\/(?:services|provider-services)\/(\d+)/.exec(window.location.hash)?.[1]; if (id) setSelectedService(services.find(s => s.id === id) ?? null); };
     sync(); window.addEventListener("hashchange", sync); return () => window.removeEventListener("hashchange", sync);
@@ -608,6 +615,89 @@ export function AgencyServicesExplorer({
 
     return matchesSearch && matchesCategory && matchesProvince;
   });
+
+  const totalPages = Math.max(1, Math.ceil(filteredServices.length / SERVICES_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageStart = (safePage - 1) * SERVICES_PAGE_SIZE;
+  const paginatedServices = filteredServices.slice(pageStart, pageStart + SERVICES_PAGE_SIZE);
+
+  const goToPage = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    setCurrentPage(clamped);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const visiblePageNumbers = (() => {
+    if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+    const pages: (number | "...")[] = [1];
+    if (safePage > 3) pages.push("...");
+    for (let p = Math.max(2, safePage - 1); p <= Math.min(totalPages - 1, safePage + 1); p++) {
+      pages.push(p);
+    }
+    if (safePage < totalPages - 2) pages.push("...");
+    pages.push(totalPages);
+    return pages;
+  })();
+
+  const renderPagination = (compact = false) =>
+    totalPages > 1 ? (
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 bg-white border border-gray-200 rounded-2xl px-4 py-3 shadow-2xs ${
+          compact ? "mt-2" : "mt-5"
+        }`}
+      >
+        <span className="text-xs text-gray-500">
+          Hiển thị <strong>{pageStart + 1}–{Math.min(pageStart + SERVICES_PAGE_SIZE, filteredServices.length)}</strong> /{" "}
+          <strong>{filteredServices.length}</strong> dịch vụ
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={safePage === 1}
+            onClick={() => goToPage(safePage - 1)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+            Trước
+          </button>
+          {!compact &&
+            visiblePageNumbers.map((p, idx) =>
+              p === "..." ? (
+                <span key={`dots-${idx}`} className="px-1.5 text-xs text-gray-400">
+                  ...
+                </span>
+              ) : (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => goToPage(p)}
+                  className={`min-w-8 h-8 px-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer ${
+                    p === safePage
+                      ? "bg-[#075985] text-white shadow-xs"
+                      : "border border-gray-200 text-gray-700 hover:bg-gray-50"
+                  }`}
+                >
+                  {p}
+                </button>
+              ),
+            )}
+          {compact && (
+            <span className="px-2 text-xs font-semibold text-gray-700">
+              {safePage} / {totalPages}
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={safePage === totalPages}
+            onClick={() => goToPage(safePage + 1)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          >
+            Sau
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    ) : null;
 
   // =========================================================================
   // VIEW: FULL SERVICE POST DETAIL
@@ -1275,7 +1365,7 @@ export function AgencyServicesExplorer({
               )}
             </div>
 
-            {filteredServices.map((service) => {
+            {paginatedServices.map((service) => {
               const meta = getCategoryMeta(service.category);
               return (
                 <div
@@ -1292,12 +1382,20 @@ export function AgencyServicesExplorer({
                       alt={service.name}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
-                    <span
-                      className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-bold text-white shadow-xs"
-                      style={{ backgroundColor: meta.pinBg }}
-                    >
-                      {meta.shortLabel}
-                    </span>
+                    <div className="absolute top-2 left-2 flex items-center gap-1 flex-wrap">
+                      <span
+                        className="px-2 py-0.5 rounded-md text-[10px] font-bold text-white shadow-xs"
+                        style={{ backgroundColor: meta.pinBg }}
+                      >
+                        {meta.shortLabel}
+                      </span>
+                      {service.category === "hotel" && Boolean(service.stars && service.stars > 0) && (
+                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-400 text-amber-950 shadow-xs flex items-center gap-0.5">
+                          {service.stars}
+                          <Star className="w-2.5 h-2.5 fill-amber-950" />
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="p-3.5 flex-1 flex flex-col justify-between space-y-2 min-w-0">
@@ -1376,13 +1474,15 @@ export function AgencyServicesExplorer({
                 </Button>
               </div>
             )}
+            {renderPagination(true)}
           </div>
         </div>
       )}
 
       {viewMode === "grid" && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-          {filteredServices.map((service) => {
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+            {paginatedServices.map((service) => {
             const meta = getCategoryMeta(service.category);
             const CatIcon = meta.icon;
             return (
@@ -1400,13 +1500,21 @@ export function AgencyServicesExplorer({
                     alt={service.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
-                  <span
-                    className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg text-xs font-bold text-white shadow-xs flex items-center gap-1"
-                    style={{ backgroundColor: meta.pinBg }}
-                  >
-                    <CatIcon className="w-3 h-3" />
-                    {meta.shortLabel}
-                  </span>
+                  <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className="px-2.5 py-1 rounded-lg text-xs font-bold text-white shadow-xs flex items-center gap-1"
+                      style={{ backgroundColor: meta.pinBg }}
+                    >
+                      <CatIcon className="w-3 h-3" />
+                      {meta.shortLabel}
+                    </span>
+                    {service.category === "hotel" && Boolean(service.stars && service.stars > 0) && (
+                      <span className="px-2 py-1 rounded-lg text-xs font-bold bg-amber-400 text-amber-950 shadow-xs flex items-center gap-1">
+                        {service.stars}
+                        <Star className="w-3 h-3 fill-amber-950" />
+                      </span>
+                    )}
+                  </div>
 
                 </div>
 
@@ -1461,7 +1569,29 @@ export function AgencyServicesExplorer({
               </div>
             );
           })}
-        </div>
+          </div>
+          {filteredServices.length === 0 && (
+            <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center space-y-3">
+              <Compass className="w-10 h-10 text-gray-300 mx-auto" />
+              <p className="text-gray-600 text-sm font-semibold">
+                Không tìm thấy dịch vụ nào phù hợp với bộ lọc.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedCategory("all");
+                  setSelectedProvince("all");
+                }}
+                className="rounded-xl text-xs"
+              >
+                Xóa bộ lọc tìm kiếm
+              </Button>
+            </div>
+          )}
+          {renderPagination(false)}
+        </>
       )}
     </div>
   );

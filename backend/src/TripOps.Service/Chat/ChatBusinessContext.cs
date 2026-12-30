@@ -74,7 +74,10 @@ public sealed partial class ChatService
         await Db.Users.AnyAsync(u => u.Id == userId && u.Role == UserRole.Admin, ct) ||
         await Db.TourDesignRequests.AnyAsync(r => r.Id == id && (r.CustomerId == userId || r.AgencyId == userId), ct) ||
         await Db.TourDesignRequestAgencies.AnyAsync(a => a.TourDesignRequestId == id && a.AgencyId == userId &&
-            (a.Status == "accepted" || a.Status == "pending"), ct);
+            (a.Status == "accepted" || a.Status == "pending"), ct) ||
+        // Yêu cầu mở: Agency đã bấm trao đổi (hoặc được khách chọn) chat được với khách.
+        await Db.TourRequestOffers.AnyAsync(o => o.TourDesignRequestId == id && o.AgencyId == userId &&
+            (o.Status == "active" || o.Status == "selected"), ct);
 
     async Task<ChatContextDto> ResolveContext(string actor, string recipient, ChatContextInput context, CancellationToken ct)
     {
@@ -113,7 +116,8 @@ public sealed partial class ChatService
             if (!await DesignContextAccess(actor, context.Id, ct) || !await DesignContextAccess(recipient, context.Id, ct))
                 throw new AccountException(403, "Người nhận không thuộc yêu cầu thiết kế này.");
             var request = await Db.TourDesignRequests.AsNoTracking().SingleAsync(r => r.Id == context.Id, ct);
-            return new("design-request", request.Id, $"Yêu cầu thiết kế #{request.Id}", Subtitle: request.Destination);
+            var label = request.Status == CustomRequestStatus.Open ? "Yêu cầu mở" : "Yêu cầu thiết kế";
+            return new("design-request", request.Id, $"{label} #{request.Id}", Subtitle: request.Destination);
         }
         if (context.Kind == "service")
         {
@@ -135,8 +139,7 @@ public sealed partial class ChatService
                     throw new AccountException(403, "Người nhận không thuộc yêu cầu thiết kế của tour.");
                 var version = context.Version ?? tour.SharedVersion ?? tour.Version;
                 var customerInConversation = await Db.TourDesignRequests.AnyAsync(r => r.Id == requestId && (r.CustomerId == actor || r.CustomerId == recipient), ct);
-                var shareAll = !string.IsNullOrWhiteSpace(tour.ConfigurationData) && JsonDocument.Parse(tour.ConfigurationData).RootElement.TryGetProperty("shareAllVersions", out var sa) && sa.ValueKind == JsonValueKind.True;
-                if (customerInConversation && (!tour.SharedVersion.HasValue || (!shareAll && version != tour.SharedVersion)))
+                if (customerInConversation && (!tour.SharedVersion.HasValue || version != tour.SharedVersion))
                     throw new AccountException(403, "Chỉ gửi phiên bản tour Agency đã cho phép khách xem.");
                 var snapshot = await Db.TourVersions.Where(v => v.TourId == tour.Id && v.VersionNumber == version).Select(v => v.SnapshotData).SingleOrDefaultAsync(ct)
                     ?? throw new AccountException(404, "Không tìm thấy phiên bản tour.");

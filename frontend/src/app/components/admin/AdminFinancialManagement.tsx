@@ -6,7 +6,6 @@ import { Booking, SystemBankAccount } from "@/app/types";
 import {
   Landmark,
   CreditCard,
-  DollarSign,
   ArrowRight,
   Building2,
   RefreshCw,

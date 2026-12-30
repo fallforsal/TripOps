@@ -10,12 +10,12 @@ export function normalizeDesignHosts(hosts: TourCoHost[] | undefined, leadId: st
 }
 export const hasDesignPartners=(hosts:TourCoHost[] | undefined) => !!hosts?.some(host=>host.role==="partner" && (host.status==="accepted" || host.status==="pending"));
 
-type Request = {id:string;targetCompanyId:string;archivedAt?:string;status:string;coHosts?:TourCoHost[]};
+type Request = {id:string;targetCompanyId:string;archivedAt?:string;status:string;coHosts?:TourCoHost[];openOfferMeta?:{offerId:number}};
 type Tour = {id:string;companyId?:string;customRequestId?:string;coHosts?:TourCoHost[]};
 export function countPendingCoHostInvites(requests:Request[],tours:Tour[],companyId:string):number {
   const pending=(hosts:TourCoHost[] | undefined)=>hosts?.some(h=>h.companyId===companyId && h.role==="partner" && h.status==="pending");
   const ids=new Set<string>();
-  for(const request of requests)if(request.targetCompanyId!==companyId && !request.archivedAt && ["reviewing","designed"].includes(request.status) && pending(normalizeDesignHosts(request.coHosts,request.targetCompanyId)))ids.add(`request:${request.id}`);
+  for(const request of requests)if(request.targetCompanyId!==companyId && !request.archivedAt && ["reviewing","designed"].includes(request.status) && pending(normalizeDesignHosts(request.coHosts,request.targetCompanyId)))ids.add(request.openOfferMeta ? `open:${request.openOfferMeta.offerId}` : `request:${request.id}`);
   // Design invitations come from the request API, not a second copy in the tour list.
   for(const tour of tours) {
     const leadId=tour.companyId || tour.coHosts?.find(h=>h.role==="lead")?.companyId;

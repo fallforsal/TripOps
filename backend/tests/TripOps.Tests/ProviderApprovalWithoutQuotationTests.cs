@@ -131,7 +131,7 @@ public sealed partial class TourFlowTests
     {
         await using var app = new App(); await app.Initialize();
         using var customer = await app.Login("customer"); using var agency = await app.Login("agency");
-        var (request, plan) = await SharedDesign(customer, agency);
+        var (request, plan) = await SharedDesign(app, agency);
         var booking = await Read<BookingDto>(await customer.PostAsJsonAsync("/api/v1/bookings", DesignBooking(plan)), HttpStatusCode.Created);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agency.PutAsJsonAsync($"{Root}/{plan.Id}", new UpdateTourRequest(plan.Revision,
             plan.Configuration with { Name = "Revised private plan" }, "Revised itinerary"))).StatusCode);

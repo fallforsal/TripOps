@@ -69,6 +69,8 @@ function formatVND(n: number) {
   return n.toLocaleString("vi-VN") + "đ";
 }
 
+const PAGE_SIZE = 10;
+
 function ContractModal({
   booking,
   companyName,
@@ -89,7 +91,7 @@ function ContractModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileText className="w-5 h-5 text-[#075985]" />
-            Hợp đồng Dịch vụ Tour – {contractNo}
+            Xác nhận đặt tour – {contractNo}
           </DialogTitle>
         </DialogHeader>
 
@@ -97,18 +99,18 @@ function ContractModal({
           <div className="text-center border-b pb-4">
             <p className="font-bold text-base text-gray-900 uppercase">{companyName}</p>
             <p className="text-xs text-gray-500">Đơn vị cung cấp dịch vụ lữ hành</p>
-            <p className="text-lg font-bold mt-2 text-blue-800">HỢP ĐỒNG DỊCH VỤ DU LỊCH</p>
+            <p className="text-lg font-bold mt-2 text-blue-800">XÁC NHẬN ĐẶT TOUR</p>
             <p className="text-xs text-gray-500">Số: {contractNo} – Ngày lập: {today}</p>
           </div>
 
           <div className="grid grid-cols-2 gap-4 text-xs bg-[#F0F9FF] p-3 rounded-lg border">
             <div>
-              <p className="font-bold text-gray-800 uppercase mb-1">BÊN CUNG CẤP (BÊN A):</p>
+              <p className="font-bold text-gray-800 uppercase mb-1">CÔNG TY LỮ HÀNH:</p>
               <p className="font-semibold text-gray-900">{companyName}</p>
               <p className="text-gray-500">Hotline: 1900 1800</p>
             </div>
             <div>
-              <p className="font-bold text-gray-800 uppercase mb-1">KHÁCH HÀNG (BÊN B):</p>
+              <p className="font-bold text-gray-800 uppercase mb-1">KHÁCH HÀNG:</p>
               <p className="font-semibold text-gray-900">{booking.contactName || booking.userName}</p>
               <p className="text-gray-500">SĐT: {booking.contactPhone || "—"}</p>
               <p className="text-gray-500">Email: {booking.contactEmail || booking.userEmail}</p>
@@ -122,18 +124,15 @@ function ContractModal({
               <li>Thời gian: <strong>{booking.tour.duration}</strong></li>
               <li>Ngày khởi hành: <strong>{formatDepartureDate(booking.tourStartDate, "Theo thỏa thuận")}</strong></li>
               <li>Số lượng khách: <strong>{booking.numberOfGuests} người</strong></li>
-              <li>Tổng giá trị hợp đồng: <strong className="text-[#075985] font-bold">{formatVND(booking.totalPrice)}</strong></li>
+              <li>Tổng giá trị đặt tour: <strong className="text-[#075985] font-bold">{formatVND(booking.totalPrice)}</strong></li>
               <li>Phương thức thanh toán: <strong>Thanh toán trực tiếp theo các đợt yêu cầu từ công ty</strong></li>
             </ul>
           </div>
 
           <div className="grid grid-cols-2 gap-6 pt-4 border-t">
+            <div />
             <div className="text-center">
-              <p className="text-xs font-semibold text-gray-700 mb-8">ĐẠI DIỆN BÊN A</p>
-              <p className="text-xs text-gray-500">{companyName}</p>
-            </div>
-            <div className="text-center">
-              <p className="text-xs font-semibold text-gray-700 mb-8">ĐẠI DIỆN BÊN B</p>
+              <p className="text-xs font-semibold text-gray-700 mb-8">KHÁCH HÀNG XÁC NHẬN</p>
               <p className="text-xs text-gray-500">{booking.contactName || booking.userName}</p>
             </div>
           </div>
@@ -143,7 +142,7 @@ function ContractModal({
           <Button variant="outline" onClick={onClose}>Đóng</Button>
           <Button className="bg-[#075985] hover:bg-[#F97316] text-white gap-2" onClick={() => window.print()}>
             <Printer className="w-4 h-4" />
-            In hợp đồng
+            In bản xác nhận
           </Button>
         </div>
       </DialogContent>
@@ -185,6 +184,7 @@ export function AgencyBookingManagement({
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
+  const [page, setPage] = useState(1);
 
   const filtered = useMemo(() => {
     return bookings
@@ -203,6 +203,15 @@ export function AgencyBookingManagement({
         return sortOrder === "desc" ? timeB - timeA : timeA - timeB;
       });
   }, [bookings, filterStatus, search, sortOrder]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageBookings = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const firstPageNumber = Math.floor((currentPage - 1) / 10) * 10 + 1;
+  const visiblePageNumbers = Array.from(
+    { length: Math.min(10, totalPages - firstPageNumber + 1) },
+    (_, index) => firstPageNumber + index,
+  );
 
   const pendingCount = bookings.filter((b) => b.status === "pending").length;
 
@@ -229,7 +238,7 @@ export function AgencyBookingManagement({
             className="w-full pl-9 pr-4 py-2 bg-[#F0F9FF] border border-[#CBD5E1] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#075985] focus:bg-white transition-all"
             placeholder="Tìm theo mã đơn, tên khách, SĐT, tên tour..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           />
         </div>
 
@@ -247,7 +256,7 @@ export function AgencyBookingManagement({
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setFilterStatus(tab.id)}
+              onClick={() => { setFilterStatus(tab.id); setPage(1); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                 filterStatus === tab.id
                   ? "bg-[#075985] text-white shadow-sm"
@@ -283,7 +292,7 @@ export function AgencyBookingManagement({
                       <span>Mã đơn & Ngày đặt</span>
                       <button
                         type="button"
-                        onClick={() => setSortOrder((prev) => (prev === "desc" ? "asc" : "desc"))}
+                        onClick={() => { setSortOrder((prev) => (prev === "desc" ? "asc" : "desc")); setPage(1); }}
                         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold text-[#075985] bg-white border border-[#CBD5E1] hover:bg-[#F0F9FF] transition-colors cursor-pointer"
                         title={sortOrder === "desc" ? "Sắp xếp: Mới nhất trước. Bấm để đổi sang Cũ nhất trước" : "Sắp xếp: Cũ nhất trước. Bấm để đổi sang Mới nhất trước"}
                       >
@@ -301,7 +310,7 @@ export function AgencyBookingManagement({
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {filtered.map((booking) => {
+                {pageBookings.map((booking) => {
                   const st = statusMap[booking.status] ?? {
                     label: booking.status,
                     bg: "bg-gray-100",
@@ -443,11 +452,22 @@ export function AgencyBookingManagement({
           </div>
         )}
 
-        {/* Footer info */}
-        <div className="px-4 py-3 bg-[#F0F9FF] border-t border-[#CBD5E1] flex items-center justify-between text-xs text-gray-500">
-          <span>Hiển thị <strong>{filtered.length}</strong> / {bookings.length} đặt tour</span>
-          <span>Bấm <strong>"Xem chi tiết"</strong> để mở toàn trang chi tiết đầy đủ thông tin hành khách, lịch trình thay đổi, khách sạn & hợp đồng</span>
-        </div>
+        <footer className="flex flex-wrap items-center gap-3 border-t border-[#CBD5E1] bg-[#F0F9FF] px-4 py-3 text-xs text-gray-500">
+          <span aria-live="polite">Hiển thị {filtered.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0}–{Math.min(currentPage * PAGE_SIZE, filtered.length)} / {filtered.length} đặt tour</span>
+          {totalPages > 1 && (
+            <nav aria-label="Phân trang đặt tour" className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+              <Button type="button" variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Trước</Button>
+              {visiblePageNumbers.map((number) => (
+                <Button key={number} type="button" variant={number === currentPage ? "default" : "outline"} size="sm"
+                  aria-label={`Trang ${number}`} aria-current={number === currentPage ? "page" : undefined}
+                  onClick={() => setPage(number)} className={number === currentPage ? "bg-[#075985] text-white hover:bg-[#0369a1]" : ""}>
+                  {number}
+                </Button>
+              ))}
+              <Button type="button" variant="outline" size="sm" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}>Sau</Button>
+            </nav>
+          )}
+        </footer>
       </div>
 
       {/* Reject modal */}

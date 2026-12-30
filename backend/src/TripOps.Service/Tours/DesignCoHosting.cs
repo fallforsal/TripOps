@@ -45,6 +45,7 @@ public sealed partial class TourService
     public async Task<DesignCoHostDto[]> CoHosts(int id,CancellationToken ct,int? number=null,bool includeHistory=false)
     {
         var request=await db.TourDesignRequests.AsNoTracking().SingleAsync(r=>r.Id==id,ct);
+        if(request.AgencyId is null) return []; // Yêu cầu mở chưa chọn công ty: chưa có chủ trì.
         var version=await VersionRow(id,number,ct);
         var rows=version==null ? [] : await db.TourVersionAgencies.AsNoTracking().Where(a=>a.TourVersionId==version.Id).ToListAsync(ct);
         var global=await db.TourDesignRequestAgencies.AsNoTracking().Where(a=>a.TourDesignRequestId==id).ToListAsync(ct);
@@ -57,7 +58,7 @@ public sealed partial class TourService
         return rows.Where(a=>includeHistory || a.Status!="excluded" && a.Status!="cancelled").OrderByDescending(a=>a.IsHost).ThenBy(a=>a.Id).Select(a=>{
             var user=agencies[a.AgencyId];var status=a.Status is "excluded" or "cancelled" ? "removed" : !a.IsHost && a.Status=="accepted" && !global.Any(g=>g.AgencyId==a.AgencyId && g.Status=="accepted") ? "revoked" : a.Status;
             return new DesignCoHostDto(a.AgencyId,user.BusinessProfile?.BusinessName??user.Name??"Agency",a.IsHost?"lead":"partner",status,[],a.StageArea,a.SuggestedBudget,
-                Notes:a.Status is "rejected" or "excluded" or "cancelled"?null:a.CommunicationNotes,RejectionReason:a.Status is "rejected" or "excluded" or "cancelled"?a.CommunicationNotes:null,InvitedAt:SpecifyUtc(a.AssignedAt),RespondedAt:SpecifyUtc(a.RespondedAt),CompanyPhone:user.Phone,CompanyEmail:user.Email,Version:version?.VersionNumber,CompanyLogo:user.BusinessProfile?.LogoUrl??user.Avatar);
+                Notes:a.Status is "rejected" or "cancelled"?null:a.CommunicationNotes,RejectionReason:a.Status is "rejected" or "cancelled"?a.CommunicationNotes:null,InvitedAt:SpecifyUtc(a.AssignedAt),RespondedAt:SpecifyUtc(a.RespondedAt),CompanyPhone:user.Phone,CompanyEmail:user.Email,Version:version?.VersionNumber,CompanyLogo:user.BusinessProfile?.LogoUrl??user.Avatar);
         }).ToArray();
     }
     private async Task RequireVersionAccess(string actor,TourDesignRequest request,TourVersion? version,CancellationToken ct,bool pending=false)
@@ -100,7 +101,8 @@ public sealed partial class TourService
         global.StageArea=input.Segment?.Trim()??"";global.SuggestedBudget=input.Budget;global.CommunicationNotes=input.Notes?.Trim();global.AssignedAt=DateTime.UtcNow;global.RespondedAt=null;
         if(version!=null){if(row==null){row=new TourVersionAgency{TourVersionId=version.Id,AgencyId=input.AgencyId};db.TourVersionAgencies.Add(row);}row.Status="pending";row.StageArea=global.StageArea;row.SuggestedBudget=input.Budget;row.CommunicationNotes=global.CommunicationNotes;row.AssignedAt=DateTime.UtcNow;row.RespondedAt=null;}
         await BumpDesignRevision(id,ct);
-        db.WorkflowNotifications.Add(new WorkflowNotification{UserId=input.AgencyId,RequestId=id,Message=$"Có lời mời đồng tổ chức yêu cầu #{id}"+(version==null?"":$", phiên bản v{version.VersionNumber}")});
+        var inviter=await db.Users.Where(u=>u.Id==actor).Select(u=>u.BusinessProfile!.BusinessName??u.Name).SingleAsync(ct);
+        db.WorkflowNotifications.Add(new WorkflowNotification{UserId=input.AgencyId,RequestId=id,Message=$"Có lời mời đồng tổ chức từ {inviter} cho yêu cầu #{id}"+(version==null?".":$" (bản {version.VersionNumber}).")});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return await CoHosts(id,ct,input.Version,true);
     }
     public async Task DecideCoHost(string actor,int id,DesignCoHostDecision input,CancellationToken ct)
@@ -119,7 +121,7 @@ public sealed partial class TourService
         global.RespondedAt=DateTime.UtcNow;if(status=="rejected")global.CommunicationNotes=input.Reason!.Trim();
         await db.SaveChangesAsync(ct);
         if(status=="accepted")await RefreshCollaboration(request,actor,ct,input.Version);else await BumpDesignRevision(id,ct);
-        db.WorkflowNotifications.Add(new WorkflowNotification{UserId=request.AgencyId!,RequestId=id,Message=$"Đối tác đã {(status=="accepted"?"chấp nhận":"từ chối")} lời mời yêu cầu #{id}"});
+        db.WorkflowNotifications.Add(new WorkflowNotification{UserId=request.AgencyId!,RequestId=id,Message=$"Đối tác đã {(status=="accepted"?"chấp nhận":"từ chối")} lời mời đồng tổ chức yêu cầu #{id}."});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
     private async Task BumpDesignRevision(int id,CancellationToken ct)
@@ -150,11 +152,11 @@ public sealed partial class TourService
         Apply(tour,config);tour.Status=TourStatus.Draft;if(tour.SharedVersion==version.VersionNumber)tour.SharedVersion=null;
         await Save(tour,actor,$"Gỡ đối tác khỏi phiên bản: {cleanReason}",ct);
         db.WorkflowNotifications.Add(new WorkflowNotification{UserId=partner,RequestId=id,
-            Message=$"Agency chủ trì đã gỡ bạn khỏi phiên bản v{version.VersionNumber} của yêu cầu #{id}. Lý do: {cleanReason}. Nội dung và bảng giá của bạn trong phiên bản này đã được gỡ."});
+            Message=$"Agency chủ trì đã gỡ bạn khỏi phiên bản {version.VersionNumber} của yêu cầu #{id}. Lý do: {cleanReason}. Nội dung và bảng giá của bạn trong phiên bản này đã được gỡ."});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
     private static bool HasCoHostContent(TourConfiguration c,string partner)=>(c.Timelines??[]).Any(d=>(d.Activities??[]).Any(a=>a.AgencyId==partner)||(d.Meals??[]).Any(m=>m.AgencyId==partner)||(d.Accommodations??[]).Any(h=>h.AgencyId==partner))||(c.OwnedHighlights??[]).Any(x=>x.AgencyId==partner)||(c.OwnedInclusions??[]).Any(x=>x.AgencyId==partner)||(c.OwnedExclusions??[]).Any(x=>x.AgencyId==partner)||(c.OwnedCancellationPolicy??[]).Any(x=>x.AgencyId==partner)||(c.OwnedImages??[]).Any(x=>x.AgencyId==partner);
-    private static TourConfiguration WithoutCoHost(TourConfiguration c,string partner){
+    internal static TourConfiguration WithoutCoHost(TourConfiguration c,string partner){
         var hl=c.OwnedHighlights?.Where(x=>x.AgencyId!=partner).ToArray();
         var inc=c.OwnedInclusions?.Where(x=>x.AgencyId!=partner).ToArray();
         var exc=c.OwnedExclusions?.Where(x=>x.AgencyId!=partner).ToArray();

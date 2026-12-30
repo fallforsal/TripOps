@@ -3,7 +3,7 @@ import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
 import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
 import { confirmAction } from "@/app/lib/notificationDialogs";
 import { TourAccommodationSummary } from "@/app/components/common/TourAccommodationSummary";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Building2,
@@ -24,7 +24,10 @@ import type { CustomTourRequest, Tour, Service } from "@/app/types";
 import { customerDesignRequests, customerRequestPlans } from "@/app/services/customTourRequests";
 import { Button } from "@/app/components/ui/button";
 import { CustomRequestDetailModal } from "@/app/components/common/CustomRequestDetailModal";
+import { ChosenAgencyCard } from "@/app/components/customer/ChosenAgencyCard";
 import { StatusBadge } from "@/app/components/customer/StatusBadge";
+import { CustomerOpenRequest } from "@/app/components/customer/CustomerOpenRequest";
+import { timeLeft } from "@/app/services/openRequests";
 
 interface Props {
   onViewBooking?: (id: string) => void;
@@ -89,17 +92,20 @@ export function MyRequestsPage({
   onCancelRequest,
   onNavigateToCreate,
   onViewTour,
-  onBookTour,
   onViewBooking,
   services = [],
 }: Props) {
   const [requests, setRequests] = useState(initialRequests);
+  // Danh sách App truyền vào có thể cũ (chưa có yêu cầu vừa gửi), nên trang luôn tự tải ngay khi mở.
+  const [loaded, setLoaded] = useState(false);
+  const refreshRef = useRef<() => void>(() => {});
   useEffect(() => {
-    setRequests(initialRequests);
     let alive = true;
     let pending = false;
-    const refresh = async () => {
-      if (pending || document.visibilityState === "hidden") return;
+    let again = false;
+    const refresh = async (force = false) => {
+      if (pending) { again ||= force; return; }
+      if (!force && document.visibilityState === "hidden") return;
       pending = true;
       try {
         const latest = await customerDesignRequests();
@@ -108,22 +114,37 @@ export function MyRequestsPage({
         /* Keep the current list during a temporary background connection failure. */
       } finally {
         pending = false;
+        if (alive && again) { again = false; void refresh(true); }
+        else if (alive) setLoaded(true);
       }
     };
-    const interval = window.setInterval(() => void refresh(), 5000);
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    refreshRef.current = () => void refresh(true);
+    void refresh(true);
+    const onFocus = () => void refresh();
+    const interval = window.setInterval(onFocus, 5000);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
     return () => {
       alive = false;
       window.clearInterval(interval);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
     };
+  }, []);
+
+  // App tạo mảng mới mỗi lần vẽ lại: chỉ khi nội dung thật sự đổi (vd vừa hủy yêu cầu) mới tải lại, không ghi đè bằng danh sách cũ.
+  const seenRequests = useRef(initialRequests);
+  useEffect(() => {
+    const seen = seenRequests.current;
+    seenRequests.current = initialRequests;
+    if (seen.length === initialRequests.length && seen.every((item, index) => item === initialRequests[index])) return;
+    setRequests(current => current.length ? current : initialRequests);
+    refreshRef.current();
   }, [initialRequests]);
 
   const groups = [
     { id: "all", label: "Tất cả" },
-    { id: "pending", label: "Chờ tiếp nhận" },
+    { id: "open", label: "Đang nhận báo giá" },
     { id: "reviewing", label: "Đang thiết kế" },
     { id: "designed", label: "Đang xem phương án" },
     { id: "booked", label: "Đã đặt tour" },
@@ -146,13 +167,28 @@ export function MyRequestsPage({
   const plan = customerDesignVersion(plans, planVersion);
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   const selected = requests.find(r => r.id === selectedId);
+  // Đang ở trang này mà địa chỉ đổi sang yêu cầu khác (vd bấm thông báo) thì mở đúng yêu cầu đó.
+  useEffect(() => {
+    const onHash = () => {
+      const [route, query] = window.location.hash.split("?");
+      if (route === "#/my-requests") setSelectedId(new URLSearchParams(query).get("requestId"));
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   useEffect(() => {
     setPlans([]);
     setPlanVersion(null);
+    // Địa chỉ trang luôn ghi đúng yêu cầu đang xem (bấm #62 thì requestId=62, quay lại danh sách thì bỏ requestId).
+    const [route] = window.location.hash.split("?");
+    if (route.startsWith("#/my-requests")) {
+      const next = selectedId ? `${route}?requestId=${encodeURIComponent(selectedId)}` : route;
+      if (window.location.hash !== next) window.history.replaceState(window.history.state, "", next);
+    }
   }, [selectedId]);
 
   useEffect(() => {
@@ -185,20 +221,31 @@ export function MyRequestsPage({
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [selectedId, reload, selected?.sharedVersion, selected?.shareAllVersions]);
+  }, [selectedId, reload, selected?.sharedVersion]);
 
-  const book = async () => {
-    if (!selected || !plan || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await onBookTour?.({ ...plan, customRequestId: selected.id });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Không thể đặt tour.");
-    } finally {
-      setBusy(false);
-    }
-  };
+  // Chưa tải xong mà chưa thấy yêu cầu cần mở (vd vừa gửi): báo đang tải, không hiện danh sách cũ.
+  if (!loaded && !selected && (selectedId || !requests.length)) {
+    return (
+      <div className="mx-auto flex max-w-6xl items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-12 text-sm text-slate-500 shadow-2xs" role="status">
+        <RefreshCw className="h-4 w-4 animate-spin" />
+        Đang tải yêu cầu…
+      </div>
+    );
+  }
+
+  if (selected?.status === "open") {
+    return (
+      <CustomerOpenRequest
+        request={selected}
+        services={services}
+        onBack={() => setSelectedId(null)}
+        onCancel={async (id) => { await onCancelRequest(id); setSelectedId(null); }}
+        onChanged={async () => {
+          try { setRequests(await customerDesignRequests()); } catch { /* lượt tải nền kế tiếp sẽ cập nhật */ }
+        }}
+      />
+    );
+  }
 
   if (selected) {
     const budget = Number(selected.budgetPerPerson);
@@ -363,15 +410,10 @@ export function MyRequestsPage({
                             <Button
                               variant="outline"
                               className="bg-white"
-                              onClick={() => onViewTour({ ...plan, designReadOnly: selected.status !== "designed" })}
+                              onClick={() => onViewTour({ ...plan, customRequestId: plan.customRequestId ?? selected.id, designReadOnly: selected.status !== "designed" })}
                             >
                               <Eye className="h-4 w-4" />
                               Xem chi tiết tour
-                            </Button>
-                          )}
-                          {onBookTour && selected.status === "designed" && (
-                            <Button className="bg-[#075985] text-white hover:bg-[#0369a1]" disabled={busy} onClick={() => void book()}>
-                              Đặt tour phiên bản v{plan.version}
                             </Button>
                           )}
                         </div>
@@ -401,8 +443,12 @@ export function MyRequestsPage({
             {plan && <TourAccommodationSummary tour={plan} services={services} />}
           </div>
 
-          {/* Cột phụ: Tóm tắt hồ sơ yêu cầu */}
-          <aside className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs lg:sticky lg:top-6">
+          {/* Cột phụ: công ty lữ hành được chọn + tóm tắt hồ sơ yêu cầu */}
+          <div className="space-y-4 lg:sticky lg:top-6 self-start">
+          {selected.targetCompanyId && (
+            <ChosenAgencyCard agencyId={selected.targetCompanyId} fallbackName={selected.targetCompanyName} />
+          )}
+          <aside className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
                 <FileText className="h-4 w-4 text-[#075985]" />
@@ -452,13 +498,6 @@ export function MyRequestsPage({
               </div>
             </dl>
 
-            {selected.additionalInfo && (
-              <div className="rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
-                <span className="mb-1 block font-semibold text-slate-700">Ghi chú yêu cầu:</span>
-                <p className="whitespace-pre-wrap">{selected.additionalInfo}</p>
-              </div>
-            )}
-
             {!selected.designedTourId && (selected.status === "pending" || selected.status === "reviewing") && (
               <div className="border-t border-slate-100 pt-3">
                 <Button
@@ -483,6 +522,7 @@ export function MyRequestsPage({
               </div>
             )}
           </aside>
+          </div>
         </div>
 
         <CustomRequestDetailModal
@@ -575,7 +615,12 @@ export function MyRequestsPage({
                         <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-600">
                           #{request.id}
                         </span>
-                        <span className="text-xs font-medium text-slate-500">{request.targetCompanyName}</span>
+                        <span className="text-xs font-medium text-slate-500">{request.status === "open" ? "Gửi mọi công ty lữ hành" : request.targetCompanyName}</span>
+                        {request.status === "open" && request.openUntil && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                            <Clock className="h-3 w-3" />{timeLeft(request.openUntil)}
+                          </span>
+                        )}
                         <span className="text-xs text-slate-400">· Gửi {date(request.createdAt)}</span>
                       </div>
                       <h2 className="mt-1.5 text-base font-bold text-slate-900">
@@ -609,12 +654,12 @@ export function MyRequestsPage({
                     Chat với Agency
                   </ChatWithButton>
                   <Button
-                    variant={request.status === "designed" ? "default" : "outline"}
-                    className={request.status === "designed" ? "bg-[#075985] text-white hover:bg-[#0369a1]" : ""}
+                    variant={request.status === "designed" || request.status === "open" ? "default" : "outline"}
+                    className={request.status === "designed" || request.status === "open" ? "bg-[#075985] text-white hover:bg-[#0369a1]" : ""}
                     onClick={() => setSelectedId(request.id)}
                   >
                     <Eye className="h-4 w-4" />
-                    {request.status === "designed" ? "Xem & Chọn phương án" : "Xem chi tiết"}
+                    {request.status === "designed" ? "Xem & Chọn phương án" : request.status === "open" ? "Xem báo giá & chọn công ty" : "Xem chi tiết"}
                   </Button>
                 </div>
               </div>

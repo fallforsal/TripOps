@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Info, Loader2, MessageSquareWarning } from "lucide-react";
 import { ComplaintContent } from "@/app/components/reviews/ComplaintContent";
+import { ListPager } from "@/app/components/common/ListPager";
+import { pageSlice } from "@/app/lib/pagination";
 import {
   COMPLAINT_STATUS_LABEL,
   COMPLAINT_STATUS_STYLE,
@@ -37,6 +39,7 @@ export function AgencyComplaintsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [detail, setDetail] = useState<ComplaintDetail | null>(null);
+  const [page, setPage] = useState(1);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -66,7 +69,7 @@ export function AgencyComplaintsPage() {
 
   if (detail) {
     return (
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 pb-10 space-y-4">
+      <div className="w-full pb-10 space-y-4">
         <button type="button" onClick={back} className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-[#075985]">
           <ArrowLeft className="w-3.5 h-3.5" /> Quay lại danh sách
         </button>
@@ -103,14 +106,14 @@ export function AgencyComplaintsPage() {
   const shown = items.filter((c) => filter === "all" || (filter === "open") === isComplaintOpen(c.status));
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 pb-10 space-y-4">
+    <div className="w-full pb-10 space-y-4">
       <div>
         <h1 className="text-xl font-bold text-slate-900">Khiếu nại</h1>
         <p className="text-sm text-slate-500">Khiếu nại khách gửi về các booking của bạn. Admin TripOps xử lý và sẽ nhắn cho bạn khi cần.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
-          <button key={f.id} type="button" onClick={() => setFilter(f.id)}
+          <button key={f.id} type="button" onClick={() => { setFilter(f.id); setPage(1); }}
             className={`rounded-lg px-3 py-1.5 text-xs font-medium border ${filter === f.id ? "bg-[#075985] text-white border-[#075985]" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>
             {f.label}
           </button>
@@ -134,7 +137,7 @@ export function AgencyComplaintsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {shown.map((c) => (
+              {pageSlice(shown, page).map((c) => (
                 <tr key={c.id} className="cursor-pointer hover:bg-slate-50 align-top" onClick={() => open(c.id)}>
                   <td className="py-2.5 px-3">
                     <p className="font-semibold text-slate-900">#{c.id} {c.title}</p>
@@ -152,6 +155,7 @@ export function AgencyComplaintsPage() {
           </table>
         </div>
       )}
+      <ListPager page={page} total={shown.length} onPage={setPage} />
     </div>
   );
 }

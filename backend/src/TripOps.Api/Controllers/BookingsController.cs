@@ -77,7 +77,7 @@ public sealed class CustomerBookingsController(BookingService bookings, IWebHost
     public async Task<IActionResult> UploadSignedContract(int id, IFormFile? file, CancellationToken ct)
     {
         if (file is null || file.Length is <= 0 or > 10 * 1024 * 1024)
-            throw new BookingException(400, "File hợp đồng đã ký phải là PDF, PNG hoặc JPG, tối đa 10 MB.");
+            throw new BookingException(400, "File xác nhận đặt tour đã ký phải là PDF, PNG hoặc JPG, tối đa 10 MB.");
         using var stream = new MemoryStream();
         await file.CopyToAsync(stream, ct);
         return Ok(await bookings.UploadSignedContract(Actor, id, stream.ToArray(), ct));

@@ -106,7 +106,7 @@ public sealed class FeedbackService(TripOpsDbContext db, PaymentClock clock)
         {
             UserId = agencyId,
             BookingId = booking.Id,
-            Message = $"Khách vừa đánh giá {request.Rating}★ cho booking {booking.BookingCode}. Bạn có thể trả lời công khai trong mục Đánh giá."
+            Message = $"Khách vừa đánh giá {request.Rating}★ cho đơn {booking.BookingCode}. Bạn có thể trả lời công khai trong mục Đánh giá."
         });
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException) { throw new BookingException(409, "Booking này đã được đánh giá."); }
@@ -142,7 +142,7 @@ public sealed class FeedbackService(TripOpsDbContext db, PaymentClock clock)
             {
                 UserId = feedback.CustomerId,
                 BookingId = feedback.BookingId,
-                Message = $"Agency đã trả lời đánh giá của bạn cho booking {feedback.Booking.BookingCode}."
+                Message = $"Công ty lữ hành đã trả lời đánh giá của bạn cho đơn {feedback.Booking.BookingCode}."
             });
         await db.SaveChangesAsync(ct);
         return new AgencyFeedbackDto(feedback.Id, feedback.BookingId, feedback.Booking.BookingCode, feedback.Booking.TourId, feedback.Booking.Tour?.Name,

@@ -5,6 +5,9 @@ import { suggestTourCode } from "@/app/lib/tourCode";
 import { normalizeDesignHosts, hasDesignPartners } from "@/app/lib/designAlliance";
 import { NotificationMessage } from "@/app/components/ui/NotificationMessage";
 import { toast } from "@/app/lib/notifications";
+import * as XLSX from "xlsx";
+import { ATTRACTION_TEMPLATE_ROWS, parseAttractionRows } from "@/app/lib/attractionImport";
+import { parsePolicySheets, POLICY_TEMPLATE } from "@/app/lib/policyImport";
 import { confirmAction } from "@/app/lib/notificationDialogs";
 import { validateTourForm, tourSaveErrorMessage, tourFormTabLabels, type TourFormIssue } from "@/app/lib/tourFormValidation";
 import { VietnameseMoneyInput } from "@/app/components/ui/VietnameseMoneyInput";
@@ -64,7 +67,7 @@ import {
   Clock,
   Users,
   Star,
-  DollarSign,
+  Banknote,
   Building2,
   Calendar,
   Sparkles,
@@ -1054,8 +1057,8 @@ export function AgencyTourManagement({
         open={!!pendingAction}
         onOpenChange={(open) => !open && setPendingAction(null)}
       >
-        <AlertDialogContent tone={pendingAction?.type === "delete" ? "error" : pendingAction?.type === "publish" ? "success" : pendingAction?.type === "duplicate" ? "info" : "warning"} className="max-w-md p-6 rounded-2xl bg-white shadow-xl border border-slate-200">
-          <AlertDialogHeader className="space-y-3">
+        <AlertDialogContent tone={pendingAction?.type === "delete" ? "error" : pendingAction?.type === "publish" ? "success" : pendingAction?.type === "duplicate" ? "info" : "warning"} className="max-w-md min-w-0 overflow-x-hidden p-6 rounded-2xl bg-white shadow-xl border border-slate-200">
+          <AlertDialogHeader className="min-w-0 space-y-3">
             {/* Header Icon & Title */}
             <div className="flex items-center gap-3">
               {pendingAction?.type === "delete" && (
@@ -1079,7 +1082,7 @@ export function AgencyTourManagement({
                 </div>
               )}
 
-              <div>
+              <div className="min-w-0">
                 <AlertDialogTitle className="text-base font-bold text-slate-900 leading-snug">
                   {pendingAction?.type === "delete" &&
                     "Xác nhận xóa vĩnh viễn tour"}
@@ -1101,7 +1104,7 @@ export function AgencyTourManagement({
 
             {/* Tour Info Preview Box */}
             {pendingAction?.tour && (
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-3 text-left">
+              <div className="min-w-0 p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-3 text-left">
                 <img
                   src={
                     pendingAction.tour.image ||
@@ -1116,7 +1119,7 @@ export function AgencyTourManagement({
                   <p className="text-xs font-bold text-slate-900 truncate">
                     {pendingAction.tour.name}
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 break-words">
                     {pendingAction.tour.destination} ·{" "}
                     {pendingAction.tour.duration}
                   </p>
@@ -1158,7 +1161,7 @@ export function AgencyTourManagement({
             </AlertDialogDescription>
           </AlertDialogHeader>
 
-          <AlertDialogFooter className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+          <AlertDialogFooter className="min-w-0 flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
             <AlertDialogCancel
               onClick={() => setPendingAction(null)}
               className="border-slate-300 text-slate-700 hover:bg-slate-100 text-xs px-4 h-9"
@@ -1214,9 +1217,13 @@ export interface TourFormPageProps {
   onManageCoHosts?: () => void;
   designVersions?: number[];
   onDesignVersionChange?: (version: number) => Promise<void>;
+  /** Cho phép hiển thị nút "Lưu với phiên bản mới" kể cả khi tour chưa gắn bản ghi Tours (ví dụ Yêu cầu mở). */
+  allowNewVersion?: boolean;
   customerMode?: boolean;
   customerContent?: import("react").ReactNode;
   customerSubmitLabel?: string;
+  /** Tab mở sẵn (ví dụ yêu cầu mở: vào thẳng tab Lộ trình để chỉnh giờ, thêm khách sạn, nhà hàng). */
+  initialTab?: "general" | "itinerary" | "pricing" | "regulations" | "preview";
 }
 
 type TabType = "general" | "itinerary" | "pricing" | "regulations" | "preview";
@@ -1276,13 +1283,13 @@ export function TourFormPage(props: TourFormPageProps) {
   const isCustom =
     props.customerMode || isCustomTour || !!customRequest || tour?.tourType === "custom_request";
   const [switchingVersion, setSwitchingVersion] = useState(false);
-  const [activeTab, setActiveTab] = useState<TabType>(props.customerMode ? "itinerary" : "general");
+  const [activeTab, setActiveTab] = useState<TabType>(props.initialTab ?? (props.customerMode ? "itinerary" : "general"));
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Tab 1: General Info
   // Tour thường: để trống thì máy chủ tự tạo mã theo điểm đến + thời lượng (VD: DL4N3D).
   const [tourCode, setTourCode] = useState(
-    tour?.tourCode ??
+    (tour?.tourCode && tour.tourCode !== "0" ? tour.tourCode : "") ||
     (isCustom ? `TC-${Date.now().toString().slice(-4)}` : ""),
   );
   const [name, setName] = useState(
@@ -1385,23 +1392,6 @@ export function TourFormPage(props: TourFormPageProps) {
       ? `Tour thiết kế riêng theo yêu cầu của ${customCustomer}.\nYêu cầu đặc biệt: ${customSpecialRequests}`
       : ""),
   );
-  const defaultTextOwnerId = customRequest?.targetCompanyId || tour?.companyId || company.id;
-  const [highlightItems, setHighlightItems] = useState<OwnedTextItem[]>(() =>
-    initOwnedText(
-      tour?.ownedHighlights,
-      tour?.highlights,
-      [
-        "Tham quan danh lam thắng cảnh đặc sắc nhất điểm đến",
-        "Thưởng thức các bữa ăn đặc sản địa phương phong phú",
-        "Nghỉ dưỡng tại hệ thống khách sạn/resort tiêu chuẩn cao",
-      ],
-      "hl",
-      defaultTextOwnerId,
-    ),
-  );
-  const highlights = highlightItems.map((h) => h.text);
-  const [newHighlight, setNewHighlight] = useState("");
-
   // Co-Hosting Alliance & Segment Quotation States (Hỗ trợ liên minh đa công ty)
   const [coHostsList, setCoHostsList] = useState<TourCoHost[]>(() =>
     structuredClone(normalizeDesignHosts(tour?.coHosts?.length ? tour.coHosts : customRequest?.coHosts,
@@ -1416,6 +1406,25 @@ export function TourFormPage(props: TourFormPageProps) {
   const isLeadCompany =
     !isCoHostedTour || !leadHost || leadHost.companyId === company.id;
   const isGeneralLocked = isCoHostedTour && !isLeadCompany;
+
+  const defaultTextOwnerId = customRequest?.targetCompanyId || tour?.companyId || company.id;
+  const [highlightItems, setHighlightItems] = useState<OwnedTextItem[]>(() =>
+    initOwnedText(
+      tour?.ownedHighlights,
+      tour?.highlights,
+      isLeadCompany
+        ? [
+            "Tham quan danh lam thắng cảnh đặc sắc nhất điểm đến",
+            "Thưởng thức các bữa ăn đặc sản địa phương phong phú",
+            "Nghỉ dưỡng tại hệ thống khách sạn/resort tiêu chuẩn cao",
+          ]
+        : [],
+      "hl",
+      defaultTextOwnerId,
+    ),
+  );
+  const highlights = highlightItems.map((h) => h.text);
+  const [newHighlight, setNewHighlight] = useState("");
   const renderOwnerLogo = (ownerId?: string, ownerName?: string) => {
     const matchedHost = ownerId
       ? coHostsList.find((c) => c.companyId === ownerId)
@@ -2821,6 +2830,14 @@ export function TourFormPage(props: TourFormPageProps) {
       : emptyTourDays(numberOfDays, destination),
   );
 
+  // Tự động đồng bộ Số ngày / Số đêm ở Tab 1 theo số ngày thực tế trong Tab 2.
+  useEffect(() => {
+    const daysCount = Math.max(1, itinerary.length);
+    const nightsCount = Math.max(0, daysCount - 1);
+    setNumberOfDays(daysCount);
+    setNumberOfNights(nightsCount);
+  }, [itinerary.length]);
+
   // Tab 3: Bảng giá vé theo độ tuổi
   useEffect(() => {
     setHotels((rows) => rows.map((h) => {
@@ -2969,15 +2986,17 @@ export function TourFormPage(props: TourFormPageProps) {
     initOwnedText(
       tour?.ownedInclusions,
       tour?.inclusions,
-      [
-        "Xe du lịch máy lạnh đưa đón và tham quan theo chương trình.",
-        "Khách sạn theo tiêu chuẩn trong chương trình (2 khách/phòng; khách lẻ có thể ghép 3 khách/phòng).",
-        "Các bữa ăn theo chương trình.",
-        "Vé tham quan một lần tại các điểm có trong lịch trình.",
-        "Hướng dẫn viên tiếng Việt đi theo đoàn suốt tuyến.",
-        "Bảo hiểm du lịch theo quy định.",
-        "Nước suối 0,5 lít/khách/ngày.",
-      ],
+      isLeadCompany
+        ? [
+            "Xe du lịch máy lạnh đưa đón và tham quan theo chương trình.",
+            "Khách sạn theo tiêu chuẩn trong chương trình (2 khách/phòng; khách lẻ có thể ghép 3 khách/phòng).",
+            "Các bữa ăn theo chương trình.",
+            "Vé tham quan một lần tại các điểm có trong lịch trình.",
+            "Hướng dẫn viên tiếng Việt đi theo đoàn suốt tuyến.",
+            "Bảo hiểm du lịch theo quy định.",
+            "Nước suối 0,5 lít/khách/ngày.",
+          ]
+        : [],
       "inc",
       defaultTextOwnerId,
     ),
@@ -2987,13 +3006,15 @@ export function TourFormPage(props: TourFormPageProps) {
     initOwnedText(
       tour?.ownedExclusions,
       tour?.exclusions,
-      [
-        "Chi phí cá nhân ngoài chương trình: giặt ủi, điện thoại, mua sắm, minibar…",
-        "Đồ uống trong các bữa ăn.",
-        "Phụ thu phòng đơn (nếu quý khách muốn ở riêng).",
-        "Các dịch vụ, điểm tham quan tự chọn không có trong lịch trình.",
-        "Thuế VAT (nếu quý khách cần xuất hóa đơn).",
-      ],
+      isLeadCompany
+        ? [
+            "Chi phí cá nhân ngoài chương trình: giặt ủi, điện thoại, mua sắm, minibar…",
+            "Đồ uống trong các bữa ăn.",
+            "Phụ thu phòng đơn (nếu quý khách muốn ở riêng).",
+            "Các dịch vụ, điểm tham quan tự chọn không có trong lịch trình.",
+            "Thuế VAT (nếu quý khách cần xuất hóa đơn).",
+          ]
+        : [],
       "exc",
       defaultTextOwnerId,
     ),
@@ -3003,15 +3024,17 @@ export function TourFormPage(props: TourFormPageProps) {
     initOwnedText(
       tour?.ownedRegulations,
       tour?.regulations,
-      [
-        "Quý khách vui lòng có mặt tại điểm hẹn trước giờ khởi hành 15–30 phút.",
-        "Mang theo CCCD hoặc hộ chiếu bản gốc còn hiệu lực; trẻ em dưới 14 tuổi mang giấy khai sinh (bản chính hoặc bản sao chứng thực).",
-        "Trẻ em phải đi cùng cha mẹ hoặc người giám hộ.",
-        "Người cao tuổi, phụ nữ mang thai hoặc quý khách có bệnh lý vui lòng báo trước khi đặt tour.",
-        "Thứ tự điểm tham quan có thể thay đổi do thời tiết, giao thông nhưng vẫn đảm bảo đủ các điểm trong chương trình.",
-        "Dịch vụ không sử dụng trong chương trình không được hoàn lại.",
-        "Thanh toán, đổi/hủy tour và hoàn tiền thực hiện theo hợp đồng và chính sách hiển thị khi đặt tour.",
-      ],
+      isLeadCompany
+        ? [
+            "Quý khách vui lòng có mặt tại điểm hẹn trước giờ khởi hành 15–30 phút.",
+            "Mang theo CCCD hoặc hộ chiếu bản gốc còn hiệu lực; trẻ em dưới 14 tuổi mang giấy khai sinh (bản chính hoặc bản sao chứng thực).",
+            "Trẻ em phải đi cùng cha mẹ hoặc người giám hộ.",
+            "Người cao tuổi, phụ nữ mang thai hoặc quý khách có bệnh lý vui lòng báo trước khi đặt tour.",
+            "Thứ tự điểm tham quan có thể thay đổi do thời tiết, giao thông nhưng vẫn đảm bảo đủ các điểm trong chương trình.",
+            "Dịch vụ không sử dụng trong chương trình không được hoàn lại.",
+            "Thanh toán, đổi/hủy tour và hoàn tiền thực hiện theo điều khoản đặt tour và chính sách hiển thị khi đặt tour.",
+          ]
+        : [],
       "pol",
       defaultTextOwnerId,
     ),
@@ -3085,7 +3108,6 @@ export function TourFormPage(props: TourFormPageProps) {
   const dayTimelineEntries = (day: DailyItinerary) => [
     ...(day.locations || []).map((loc, index) => ({ key: `location:${loc.id || index}`, minutes: parseTimeToMinutes(loc.time) })),
     ...(day.meals || []).map((meal, index) => ({ key: `meal:${meal.id || index}`, minutes: parseTimeToMinutes(meal.time) })),
-    ...(day.scheduleEvents || []).map((event, index) => ({ key: `schedule:${event.id || index}`, minutes: parseTimeToMinutes(event.time) })),
   ];
 
   const preserveDayOrder = (day: DailyItinerary, addedKey?: string) => {
@@ -3134,7 +3156,6 @@ export function TourFormPage(props: TourFormPageProps) {
     const entries = orderTimeline([
       ...day.locations.map((loc, index) => ({ key: `location:${loc.id || index}`, minutes: parseTimeToMinutes(loc.time) })),
       ...(day.meals || []).map((meal, index) => ({ key: `meal:${meal.id || index}`, minutes: parseTimeToMinutes(meal.time) })),
-      ...(day.scheduleEvents || []).map((event, index) => ({ key: `schedule:${event.id || index}`, minutes: parseTimeToMinutes(event.time) })),
     ], timelineOrders[day.id]);
     const from = entries.findIndex(entry => entry.key === `location:${day.locations[fromIdx]?.id || fromIdx}`);
     const to = entries.findIndex(entry => entry.key === `location:${day.locations[toIdx]?.id || toIdx}`);
@@ -3204,6 +3225,121 @@ export function TourFormPage(props: TourFormPageProps) {
     setItinerary(updated);
   };
 
+  const [attractionImportError, setAttractionImportError] = useState<string | null>(null);
+  const attractionFileRef = useRef<HTMLInputElement | null>(null);
+
+  const downloadAttractionTemplate = () => {
+    const sheet = XLSX.utils.json_to_sheet(ATTRACTION_TEMPLATE_ROWS);
+    sheet["!cols"] = [{ wch: 10 }, { wch: 18 }, { wch: 40 }];
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "Diem_Tham_Quan");
+    XLSX.writeFile(book, "Mau_Diem_Tham_Quan.xlsx");
+  };
+
+  const importAttractions = (file: File) => {
+    setAttractionImportError(null);
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const book = XLSX.read(event.target?.result as ArrayBuffer, { type: "array" });
+        const sheet = book.Sheets[book.SheetNames[0]];
+        if (!sheet) throw new Error("File Excel không có sheet nào.");
+        const { items, errors } = parseAttractionRows(XLSX.utils.sheet_to_json(sheet, { defval: "" }));
+        if (errors.length) throw new Error(`File có ${errors.length} dòng lỗi, vui lòng sửa rồi tải lại: ${errors.join("; ")}.`);
+        if (!items.length) throw new Error("File không có dòng điểm tham quan nào.");
+        const maxDay = Math.max(itinerary.length, ...items.map((item) => item.day));
+        const baseItinerary: DailyItinerary[] = [...itinerary];
+        const createdDays = Math.max(0, maxDay - baseItinerary.length);
+        for (let d = baseItinerary.length + 1; d <= maxDay; d++) {
+          baseItinerary.push({
+            ...emptyTourDays(1, destination)[0],
+            id: `day-${Date.now()}-${d}`,
+            day: d,
+            createdByCompanyId: company.id,
+            createdByCompanyName: company.name,
+          });
+        }
+        const fold = (value: string) => value.trim().toLowerCase();
+        const changed = new Set<string>();
+        let added = 0;
+        const updated = baseItinerary.map((day, index) => {
+          const rows = items.filter((item) => item.day === index + 1)
+            .filter((item) => !(day.locations || []).some((loc) => fold(loc.name) === fold(item.name) && loc.time === item.time));
+          if (!rows.length) return day;
+          changed.add(day.id); added += rows.length;
+          return { ...day, locations: [...(day.locations || []), ...rows.map((item) => ({
+            id: `loc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: item.name, address: "", time: item.time,
+            createdByCompanyId: company.id, createdByCompanyName: company.name,
+          }))] };
+        });
+        setItinerary(updated);
+        // Điểm nhập từ file đã có giờ: xếp lại các ngày bị thay đổi theo giờ.
+        setTimelineOrders((previous) => { const next = { ...previous }; changed.forEach((id) => delete next[id]); return next; });
+        toast.success(
+          createdDays > 0
+            ? `Đã tự động thêm ${createdDays} ngày mới và ${added} điểm tham quan từ file ${file.name}.`
+            : added
+              ? `Đã thêm ${added} điểm tham quan từ file ${file.name}.`
+              : "Các điểm tham quan trong file đã có sẵn trong lịch trình.",
+        );
+      } catch (error) {
+        setAttractionImportError(error instanceof Error ? error.message : "Không đọc được file Excel.");
+      } finally {
+        if (attractionFileRef.current) attractionFileRef.current.value = "";
+      }
+    };
+    reader.onerror = () => setAttractionImportError("Không thể đọc file đã chọn.");
+    reader.readAsArrayBuffer(file);
+  };
+
+  // Tab 4: nhập "Giá bao gồm / không bao gồm / Lưu ý" từ 1 file Excel 3 sheet (hoặc 1 sheet 3 cột).
+  const [policyImportError, setPolicyImportError] = useState<string | null>(null);
+  const policyFileRef = useRef<HTMLInputElement | null>(null);
+
+  const downloadPolicyTemplate = () => {
+    const book = XLSX.utils.book_new();
+    for (const [name, items] of Object.entries(POLICY_TEMPLATE)) {
+      const sheet = XLSX.utils.aoa_to_sheet([[name], ...items.map((item) => [item])]);
+      sheet["!cols"] = [{ wch: 90 }];
+      XLSX.utils.book_append_sheet(book, sheet, name);
+    }
+    XLSX.writeFile(book, "Mau_Quy_Dinh_Chinh_Sach.xlsx");
+  };
+
+  const importPolicies = (file: File) => {
+    setPolicyImportError(null);
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const book = XLSX.read(event.target?.result as ArrayBuffer, { type: "array" });
+        const sheets = Object.fromEntries(book.SheetNames.map((name) =>
+          [name, XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[name], { header: 1, defval: "" })]));
+        const result = parsePolicySheets(sheets);
+        if (result.errors.length) throw new Error(`File có ${result.errors.length} dòng lỗi, vui lòng sửa rồi tải lại: ${result.errors.join("; ")}.`);
+        const fold = (value: string) => value.trim().toLowerCase();
+        let added = 0;
+        const merge = (current: OwnedTextItem[], texts: string[], prefix: string) => {
+          const fresh = texts.filter((text) => !current.some((item) => fold(item.text) === fold(text)));
+          added += fresh.length;
+          return [...current, ...fresh.map((text) => ({ id: `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text, agencyId: company.id }))];
+        };
+        if (!result.included.length && !result.excluded.length && !result.notes.length)
+          throw new Error('Không tìm thấy mục nào. File cần các sheet "Bao gồm", "Không bao gồm", "Lưu ý" (hoặc 3 cột cùng tên).');
+        setInclusionItems((items) => merge(items, result.included, "inc"));
+        setExclusionItems((items) => merge(items, result.excluded, "exc"));
+        setRegulationItems((items) => merge(items, result.notes, "reg"));
+        toast.success(`Đã nhập từ ${file.name}: ${result.included.length} mục bao gồm, ${result.excluded.length} mục không bao gồm, ${result.notes.length} lưu ý (bỏ qua mục đã có).`);
+      } catch (error) {
+        setPolicyImportError(error instanceof Error ? error.message : "Không đọc được file Excel.");
+      } finally {
+        if (policyFileRef.current) policyFileRef.current.value = "";
+      }
+    };
+    reader.onerror = () => setPolicyImportError("Không thể đọc file đã chọn.");
+    reader.readAsArrayBuffer(file);
+  };
+
   const removeLocationFromDay = (dayIdx: number, locIdx: number) => {
     const updated = [...itinerary];
     if (updated[dayIdx]?.locations) {
@@ -3212,21 +3348,6 @@ export function TourFormPage(props: TourFormPageProps) {
       );
       setItinerary(updated);
     }
-  };
-
-  const addScheduleEventToDay = (dayIdx: number) => {
-    const updated = [...itinerary];
-    const day = updated[dayIdx];
-    const event = {
-      id: `schedule-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      time: "08:00",
-      text: "Mốc lịch trình mới",
-      createdByCompanyId: company.id,
-      createdByCompanyName: company.name,
-    };
-    preserveDayOrder(day, `schedule:${event.id}`);
-    updated[dayIdx] = { ...day, scheduleEvents: [...(day.scheduleEvents || []), event] };
-    setItinerary(updated);
   };
 
   const handleSubmit = async (
@@ -3288,9 +3409,10 @@ export function TourFormPage(props: TourFormPageProps) {
       { day: d.day, name: m.serviceName || "", option: m },
       ...(m.alternativeMeals || []).map((a) => ({ day: d.day, name: a.restaurantName, option: a })),
     ])).find((entry) => !entry.name.trim() || !validSource(entry.option));
+    const safeExistingTourCode = tour?.tourCode && tour.tourCode !== "0" ? tour.tourCode : "";
     const finalTourCode =
-      tourCode.trim() ||
-      tour?.tourCode ||
+      (tourCode.trim() && tourCode.trim() !== "0" ? tourCode.trim() : "") ||
+      safeExistingTourCode ||
       (isCustom ? `TC-${Date.now().toString().slice(-4)}` : "");
     const chosenThumbnail = images[thumbnailIndex] || images[0] || "";
 
@@ -3400,7 +3522,7 @@ export function TourFormPage(props: TourFormPageProps) {
         .map((url, i) => ({
           url,
           id: imageOwners[url]?.id ?? `img-${i}`,
-          agencyId: imageOwners[url]?.agencyId ?? defaultTextOwnerId,
+          agencyId: imageOwners[url]?.agencyId ?? company.id,
         })),
       operationPeriod,
       minGuests,
@@ -3605,6 +3727,17 @@ export function TourFormPage(props: TourFormPageProps) {
                 Xem yêu cầu khách hàng
               </Button>
             )}
+            {isCustom && isLeadCompany && props.onManageCoHosts && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={props.onManageCoHosts}
+                className="border-teal-200 text-teal-800 hover:bg-teal-50 gap-1.5"
+              >
+                <Handshake className="w-4 h-4 text-teal-700" />
+                Mời đối tác
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -3617,7 +3750,7 @@ export function TourFormPage(props: TourFormPageProps) {
               className="bg-[#075985] hover:bg-sky-800 text-white font-semibold">
               {saving ? "Đang lưu…" : "Lưu"}
             </Button>
-            {isCustom && isLeadCompany && tour && tour.id !== "0" && (
+            {isCustom && isLeadCompany && tour && (props.allowNewVersion || tour.id !== "0") && (
               <Button type="button" variant="outline" disabled={saving || switchingVersion || !name.trim() || !destination.trim()}
                 onClick={() => handleSubmit("draft", true)}>
                 <Plus className="w-4 h-4 mr-1.5" />Lưu với phiên bản mới
@@ -4020,37 +4153,38 @@ export function TourFormPage(props: TourFormPageProps) {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <Label className="text-xs font-semibold text-gray-700">
-                    Số ngày
-                  </Label>
-                  <Input
-                    type="number"
-                    min={1}
-                    value={numberOfDays}
-                    disabled={isGeneralLocked}
-                    onChange={(e) =>
-                      setNumberOfDays(Math.max(1, parseInt(e.target.value, 10) || 1))
-                    }
-                    className="mt-1"
-                  />
+              <div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-xs font-semibold text-gray-700">
+                      Số ngày
+                    </Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={numberOfDays}
+                      disabled
+                      readOnly
+                      className="mt-1 bg-slate-50 text-slate-700 cursor-not-allowed"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs font-semibold text-gray-700">
+                      Số đêm
+                    </Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={numberOfNights}
+                      disabled
+                      readOnly
+                      className="mt-1 bg-slate-50 text-slate-700 cursor-not-allowed"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <Label className="text-xs font-semibold text-gray-700">
-                    Số đêm
-                  </Label>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={numberOfNights}
-                    disabled={isGeneralLocked}
-                    onChange={(e) =>
-                      setNumberOfNights(Math.max(0, parseInt(e.target.value, 10) || 0))
-                    }
-                    className="mt-1"
-                  />
-                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Tự động tính theo số ngày ở Tab 2 (Chỗ ở, Chỗ ăn &amp; Lịch trình chi tiết).
+                </p>
               </div>
 
               <div>
@@ -5130,7 +5264,40 @@ export function TourFormPage(props: TourFormPageProps) {
                     dõi và tùy chỉnh trực quan.
                   </p>
                 </div>
+                {!props.customerMode && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={downloadAttractionTemplate}
+                      className="px-3 py-1.5 text-xs rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 font-medium flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                      title="Tải file mẫu Excel: Ngày, Giờ, Điểm tham quan"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      File mẫu Excel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => attractionFileRef.current?.click()}
+                      className="px-3 py-1.5 text-xs rounded-lg border border-emerald-600/40 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-medium flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                      title="Nhập điểm tham quan từ file Excel (thêm vào các ngày tương ứng)"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      Nhập điểm tham quan từ Excel
+                    </button>
+                    <input
+                      ref={attractionFileRef}
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      className="hidden"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) importAttractions(file);
+                      }}
+                    />
+                  </div>
+                )}
               </div>
+              {attractionImportError && <NotificationMessage tone="error" message={attractionImportError} />}
 
               <div className="space-y-4">
                 {itinerary.map((day, dIdx) => {
@@ -5446,14 +5613,6 @@ export function TourFormPage(props: TourFormPageProps) {
                                     key: string;
                                     arrayOrder: number;
                                     minutes: number;
-                                  }
-                                  | {
-                                    kind: "schedule";
-                                    event: NonNullable<typeof day.scheduleEvents>[0];
-                                    eIdx: number;
-                                    key: string;
-                                    arrayOrder: number;
-                                    minutes: number;
                                   };
 
                                 const items: UnifiedItem[] = [
@@ -5473,14 +5632,6 @@ export function TourFormPage(props: TourFormPageProps) {
                                     arrayOrder: mIdx,
                                     minutes: parseTimeToMinutes(meal.time),
                                   })),
-                                  ...(day.scheduleEvents || []).map((event, eIdx) => ({
-                                    kind: "schedule" as const,
-                                    key: `schedule:${event.id || eIdx}`,
-                                    event,
-                                    eIdx,
-                                    arrayOrder: eIdx,
-                                    minutes: parseTimeToMinutes(event.time),
-                                  })),
                                 ];
 
                                 const ordered = orderTimeline(items, timelineOrders[day.id]);
@@ -5497,70 +5648,6 @@ export function TourFormPage(props: TourFormPageProps) {
                                 }
 
                                 return items.map((tItem, itemIdx) => {
-                                  if (tItem.kind === "schedule") {
-                                    const { event, eIdx } = tItem;
-                                    const isLocked = isDayLocked || Boolean(isCoHostedTour && event.createdByCompanyId && event.createdByCompanyId !== company.id);
-                                    return (
-                                      <div key={tItem.key} className="relative flex items-center gap-2.5">
-                                        <div className="w-[72px] flex-shrink-0">
-                                          <TourTimeInput
-                                            value={event.time}
-                                            disabled={isLocked}
-                                            onValueChange={value => {
-                                              const updated = [...itinerary];
-                                              updated[dIdx].scheduleEvents![eIdx] = { ...event, time: value };
-                                              setItinerary(updated);
-                                            }}
-                                            onValueCommit={value => {
-                                              const updated = [...itinerary];
-                                              updated[dIdx].scheduleEvents![eIdx] = { ...event, time: value };
-                                              setItinerary(updated);
-                                              handleSortDayByTime(dIdx);
-                                            }}
-                                            placeholder="--:--"
-                                            className="w-full h-8 text-xs font-bold text-center border-[#CBD5E1] rounded-xl px-1 bg-white text-gray-800"
-                                            title="Giờ của mốc lịch trình"
-                                          />
-                                        </div>
-                                        <div className="relative z-10 w-7 h-7 rounded-full bg-white border-2 border-slate-300 text-slate-500 flex items-center justify-center flex-shrink-0">
-                                          <Clock className="w-3.5 h-3.5" />
-                                        </div>
-                                        <div className="flex-1 flex items-center gap-2 p-2.5 rounded-2xl border border-[#CBD5E1] bg-slate-50">
-                                          <Input
-                                            value={event.text}
-                                            maxLength={500}
-                                            disabled={isLocked}
-                                            onChange={e => {
-                                              const updated = [...itinerary];
-                                              updated[dIdx].scheduleEvents![eIdx] = { ...event, text: e.target.value };
-                                              setItinerary(updated);
-                                            }}
-                                            className="flex-1 min-w-0 text-xs border-none shadow-none bg-transparent p-0 h-auto"
-                                            placeholder="Ví dụ: Tập trung tại điểm đón và lên xe"
-                                          />
-                                          <button type="button" disabled={isLocked || itemIdx === 0}
-                                            onClick={() => moveTimelineItem(dIdx, itemIdx, itemIdx - 1, items)}
-                                            className="p-1 text-gray-400 hover:text-[#F97316] disabled:opacity-20" title="Đổi thứ tự lên trên">
-                                            <ArrowUp className="w-3.5 h-3.5" />
-                                          </button>
-                                          <button type="button" disabled={isLocked || itemIdx === items.length - 1}
-                                            onClick={() => moveTimelineItem(dIdx, itemIdx, itemIdx + 1, items)}
-                                            className="p-1 text-gray-400 hover:text-[#F97316] disabled:opacity-20" title="Đổi thứ tự xuống dưới">
-                                            <ArrowDown className="w-3.5 h-3.5" />
-                                          </button>
-                                          <button type="button" disabled={isLocked}
-                                            onClick={() => {
-                                              const updated = [...itinerary];
-                                              updated[dIdx].scheduleEvents = (day.scheduleEvents || []).filter((_, index) => index !== eIdx);
-                                              setItinerary(updated);
-                                            }}
-                                            className="p-1 text-gray-400 hover:text-red-600 disabled:opacity-20" title="Xóa mốc lịch trình">
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                          </button>
-                                        </div>
-                                      </div>
-                                    );
-                                  }
                                   if (tItem.kind === "location") {
                                     const { loc, lIdx } = tItem;
                                     const isBeingDragged =
@@ -7520,7 +7607,7 @@ export function TourFormPage(props: TourFormPageProps) {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-2">
                   <div>
                     <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                      <DollarSign className="w-4 h-4 text-emerald-600" />
+                      <Banknote className="w-4 h-4 text-emerald-600" />
                       {ownershipCollaboration ? "Bảng giá riêng của Agency theo độ tuổi" : "Bảng giá vé theo phân loại độ tuổi"}
                     </h3>
                     <p className="text-xs text-gray-500 mt-0.5">
@@ -7702,6 +7789,24 @@ export function TourFormPage(props: TourFormPageProps) {
                 </span>
               </div>
             )}
+            {!props.customerMode && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                <p className="text-xs text-slate-600">Nhập nhanh cả 3 mục từ một file Excel (3 sheet: Bao gồm, Không bao gồm, Lưu ý). Mục đã có sẽ được bỏ qua.</p>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={downloadPolicyTemplate}
+                    className="px-3 py-1.5 text-xs rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 font-medium flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                    <Download className="w-3.5 h-3.5" /> File mẫu Excel
+                  </button>
+                  <button type="button" onClick={() => policyFileRef.current?.click()}
+                    className="px-3 py-1.5 text-xs rounded-lg border border-emerald-600/40 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-medium flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                    <FileSpreadsheet className="w-3.5 h-3.5" /> Nhập từ Excel
+                  </button>
+                  <input ref={policyFileRef} type="file" accept=".xlsx,.xls" className="hidden"
+                    onChange={(event) => { const file = event.target.files?.[0]; if (file) importPolicies(file); }} />
+                </div>
+              </div>
+            )}
+            {policyImportError && <NotificationMessage tone="error" message={policyImportError} />}
             {/* GIÁ BAO GỒM */}
             <div className="space-y-2">
               <Label className="text-xs font-bold text-emerald-800 flex items-center gap-1.5 uppercase">

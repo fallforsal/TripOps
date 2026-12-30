@@ -19,6 +19,7 @@ type RequestDto = {
   status: CustomTourRequest["status"]; createdAt: string;
   designedTourId: number | null; currentVersion: number | null;
   quotedPricePerPerson: number | null;
+  openUntil?: string | null;
 };
 type AgencyChoice = { id: string; name: string; address: string; phone: string; email: string; logoUrl?: string | null; description?: string | null; evidence: AgencyEvidence };
 
@@ -39,6 +40,7 @@ const fromDto = (r: RequestDto): CustomTourRequest => ({
   designedTourId: r.designedTourId == null ? undefined : String(r.designedTourId),
   currentVersion: r.currentVersion || undefined,
   quotedPricePerPerson: r.quotedPricePerPerson || undefined,
+  openUntil: r.openUntil || undefined,
 });
 export const requestAgencies = async (provinceCodes: string[] = [], signal?: AbortSignal): Promise<TourCompany[]> =>
   (await http<AgencyChoice[]>(`/tour-design-requests/agencies${provinceCodes.length ? `?provinceCode=${encodeURIComponent(provinceCodes.join(','))}` : ''}`, { signal })).map((a) => ({
@@ -51,22 +53,8 @@ export const customerDesignRequests = async () =>
   (await http<RequestDto[]>("/tour-design-requests")).map(fromDto);
 export const agencyDesignRequests = async () =>
   (await http<RequestDto[]>("/agency/tour-design-requests")).map(fromDto);
-export const submitDesignRequest = async (r: Omit<CustomTourRequest, "id" | "createdAt" | "status">) =>
-  fromDto(await http<RequestDto>("/tour-design-requests", { method: "POST", body: JSON.stringify({
-    initialChanges: r.initialChanges, sourceTourId: r.sourceTourId ? Number(r.sourceTourId) : null, agencyId: r.targetCompanyId, contactName: r.contactName, contactEmail: r.contactEmail,
-    contactPhone: r.contactPhone, destination: r.destinations,
-    departureProvinceCode: r.departureProvinceCode || null,
-    departureDate: r.departureDate, returnDate: r.returnDate,
-    numberOfPeople: Number(r.numberOfPeople), budgetPerPerson: r.budgetPerPerson ? Number(r.budgetPerPerson) : null,
-    hotelStars: r.hotelStars, additionalInfo: r.additionalInfo,
-    businessName: r.businessName,
-  }) }));
 export const cancelDesignRequest = async (id: string) =>
   fromDto(await http<RequestDto>(`/tour-design-requests/${Number(id)}/cancel`, { method: "POST" }));
-export const actOnDesignRequest = async (id: string, action: "review" | "reject", reason?: string) =>
-  fromDto(await http<RequestDto>(`/agency/tour-design-requests/${Number(id)}/action`, {
-    method: "POST", body: JSON.stringify({ action, reason }),
-  }));
 export const createDesignRequestTour = async (requestId: string, tour: Partial<Tour>) =>
   http<ApiTour>(`/agency/tour-design-requests/${Number(requestId)}/tours`, {
     method: "POST", body: JSON.stringify(toConfiguration(tour)),
@@ -77,8 +65,8 @@ export const customerRequestPlans = async (requestId: string) =>
   (await http<ApiTour[]>(`/tour-design-requests/${Number(requestId)}/plans`)).map((t) => ({ ...fromApiTour(t), customRequestId: requestId }));
 export const cloneDesignTour = async (requestId: string, tourId: string) =>
   fromApiTour(await http<ApiTour>(`/agency/tour-design-requests/${Number(requestId)}/clone`, { method: "POST", body: JSON.stringify({ tourId: Number(tourId) }) }));
-export const shareDesignTour = async (requestId: string, revision: number, version: number | null, shareAll = false) =>
-  fromApiTour(await http<ApiTour>(`/agency/tour-design-requests/${Number(requestId)}/share`, { method: "POST", body: JSON.stringify({ revision, version, hidden: version === null && !shareAll, shareAll }) }));
+export const shareDesignTour = async (requestId: string, revision: number, version: number | null) =>
+  fromApiTour(await http<ApiTour>(`/agency/tour-design-requests/${Number(requestId)}/share`, { method: "POST", body: JSON.stringify({ revision, version, hidden: version === null }) }));
 export const getDesignVersion = async (requestId: string, version: number) =>
   fromApiTour(await http<ApiTour>(`/agency/tour-design-requests/${Number(requestId)}/versions/${version}`));
 export const saveDesignTour = async (requestId: string, tour: Partial<Tour>, revision?: number) => {

@@ -37,7 +37,7 @@ export function CustomerFooter({
                 Tất cả hành trình
               </button>
               <button onClick={() => onNavigate?.("custom-tour")}>
-                Thiết kế tour riêng
+                Thiết kế tour
               </button>
               {onOpenAIAdvisor && (
                 <button onClick={onOpenAIAdvisor}>Tìm tour cùng AI</button>

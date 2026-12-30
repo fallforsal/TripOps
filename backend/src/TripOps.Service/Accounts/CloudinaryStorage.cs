@@ -9,7 +9,7 @@ namespace TripOps.Service.Accounts;
 public sealed class CloudinaryStorage(HttpClient http, IConfiguration config, IHostEnvironment environment)
 {
     private string Setting(string key) => config[$"Cloudinary:{key}"] is { Length: > 0 } value ? value
-        : throw new AccountException(503, "Chưa cấu hình Cloudinary trên server.");
+        : throw new AccountException(503, "Hệ thống chưa sẵn sàng nhận ảnh. Vui lòng liên hệ TripOps.");
     public async Task<string> Upload(string userId, byte[] bytes, string mime, CancellationToken ct)
         => await UploadImage(userId, bytes, mime, "licenses", authenticated: true, ct);
 

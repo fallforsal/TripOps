@@ -14,7 +14,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App(); await app.Initialize();
         using var customer=await app.Login("customer"); using var lead=await app.Login("agency"); using var partner=await app.Login("other");
-        var request=await DesignRequest(customer); await Receive(lead,request.Id);
+        var request=await DesignRequest(app);
         var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         await Read<TourDto>(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(null,Complete(),true)));
         await Read<DesignCoHostDto[]>(await lead.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other")));
@@ -36,7 +36,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App(); await app.Initialize();
         using var customer=await app.Login("customer"); using var lead=await app.Login("agency"); using var partner=await app.Login("other");
-        var request=await DesignRequest(customer); await Receive(lead,request.Id);
+        var request=await DesignRequest(app);
         var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         await Read<TourDto>(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(null,Complete(),true)));
         await Read<DesignCoHostDto[]>(await lead.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other")));
@@ -72,11 +72,10 @@ public sealed partial class TourFlowTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity,(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(clean.Revision,attempted,Version:second.Version))).StatusCode);
         var previous=await Read<TourDto>(await lead.GetAsync(root+$"/versions/{oldVersion}"));
         Assert.Contains(previous.Configuration.Timelines!.SelectMany(d=>d.Activities??[]),a=>a.AgencyId=="other");
-        var selected=await Read<TourDto>(await lead.PostAsJsonAsync(root+"/share",new ShareDesignVersionInput(clean.Revision,oldVersion,ShareAll:true)));
+        var selected=await Read<TourDto>(await lead.PostAsJsonAsync(root+"/share",new ShareDesignVersionInput(clean.Revision,oldVersion)));
         Assert.Equal(oldVersion,selected.SharedVersion);
-        // Selecting v1 changes the featured plan; both previously shared versions remain browsable.
         var customerPlans = await Read<TourDto[]>(await customer.GetAsync($"/api/v1/tour-design-requests/{request.Id}/plans"));
-        Assert.Equal(new[] { oldVersion, second.Version }.OrderBy(v => v), customerPlans.Select(p => p.Version).OrderBy(v => v));
+        Assert.Equal(oldVersion, Assert.Single(customerPlans).Version);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,(await lead.DeleteAsync(root+"/co-hosts/agency?removeContent=true")).StatusCode);
         var visible=await Read<TourDto>(await customer.GetAsync($"/api/v1/tour-design-requests/{request.Id}/tour"));
         var booking=await Read<BookingDto>(await customer.PostAsJsonAsync("/api/v1/bookings",DesignBooking(visible)),HttpStatusCode.Created);

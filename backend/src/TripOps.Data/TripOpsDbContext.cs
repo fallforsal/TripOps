@@ -46,6 +46,11 @@ public class TripOpsDbContext : DbContext
     public DbSet<BookingPriceAdjustment> BookingPriceAdjustments => Set<BookingPriceAdjustment>();
     public DbSet<BookingFinancialChange> BookingFinancialChanges => Set<BookingFinancialChange>();
     public DbSet<BookingAgency> BookingAgencies => Set<BookingAgency>();
+    public DbSet<AgencyAdvance> AgencyAdvances => Set<AgencyAdvance>();
+    public DbSet<AgencyDepositTransaction> AgencyDepositTransactions => Set<AgencyDepositTransaction>();
+    public DbSet<AgencyRepayment> AgencyRepayments => Set<AgencyRepayment>();
+    public DbSet<TourRequestOffer> TourRequestOffers => Set<TourRequestOffer>();
+    public DbSet<TourRequestOfferAgency> TourRequestOfferAgencies => Set<TourRequestOfferAgency>();
     public DbSet<BookingSupplierRequest> BookingSupplierRequests => Set<BookingSupplierRequest>();
     public DbSet<BookingQuotation> BookingQuotations => Set<BookingQuotation>();
 
@@ -161,6 +166,8 @@ public class TripOpsDbContext : DbContext
         DesignCoHostConfiguration.Configure(modelBuilder);
         modelBuilder.ConfigureBookingAlliance();
         modelBuilder.ConfigureBookingFinancialChanges();
+        modelBuilder.ConfigureAgencyAdvances();
+        modelBuilder.ConfigureTourRequestOffers();
         modelBuilder.Entity<TourDesignRequest>().Property(x => x.Revision).IsConcurrencyToken();
         modelBuilder.Entity<BookingSupplierRequest>().Property(x => x.Status).IsConcurrencyToken();
         modelBuilder.Entity<BookingSupplierRequest>().Property(x => x.AvailableQuantity).HasPrecision(19, 2);

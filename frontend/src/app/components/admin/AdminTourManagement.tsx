@@ -5,7 +5,7 @@ import {
   Edit,
   Trash,
   MapPin,
-  DollarSign,
+  Banknote,
   Users,
   Clock,
   Package,
@@ -162,7 +162,7 @@ export function AdminTourManagement({
         <div className="bg-gradient-to-br from-green-500 to-green-600 rounded-2xl p-6 text-white shadow-lg">
           <div className="flex items-center justify-between mb-4">
             <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center">
-              <DollarSign className="w-6 h-6" />
+              <Banknote className="w-6 h-6" />
             </div>
           </div>
           <p className="text-2xl font-bold mb-1">
@@ -260,7 +260,7 @@ export function AdminTourManagement({
                         <span>Max {tour.maxGuests} người</span>
                       </div>
                       <div className="flex items-center gap-2 text-gray-600 text-sm">
-                        <DollarSign className="w-4 h-4" />
+                        <Banknote className="w-4 h-4" />
                         <span className="font-semibold text-[#075985]">
                           {formatPrice(tour.price)}
                         </span>

@@ -62,7 +62,7 @@ public sealed partial class BookingFlowTests
     {
         using var app = await UtApp();
         var booking = await Book(app);
-        Assert.Equal((409, "Chỉ ký hợp đồng cho đơn đã được duyệt và chưa khởi hành."), await Rejects(() => StartSign(app, booking.Id)));
+        Assert.Equal((409, "Chỉ xác nhận đặt tour cho đơn đã được duyệt và chưa khởi hành."), await Rejects(() => StartSign(app, booking.Id)));
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed partial class BookingFlowTests
     {
         using var app = await UtApp();
         var booking = await SignedBooking(app);
-        Assert.Equal((409, "Bạn đã ký trực tuyến hợp đồng này."), await Rejects(() => StartSign(app, booking.Id)));
+        Assert.Equal((409, "Bạn đã xác nhận trực tuyến bản xác nhận đặt tour này."), await Rejects(() => StartSign(app, booking.Id)));
     }
 
     // ============================================================ F-27 BookingService.SendSignOtp
@@ -179,7 +179,7 @@ public sealed partial class BookingFlowTests
         using (app)
         {
             await SetBookingStatus(app, bookingId, BookingStatus.Cancelled);
-            Assert.Equal((409, "Đơn không còn ở trạng thái ký hợp đồng."), await Rejects(() => SendOtp(app, token)));
+            Assert.Equal((409, "Đơn không còn ở trạng thái xác nhận đặt tour."), await Rejects(() => SendOtp(app, token)));
         }
     }
 
@@ -211,7 +211,7 @@ public sealed partial class BookingFlowTests
         using (app)
         {
             var otp = (await SendOtp(app, token)).DevelopmentOtp!;
-            Assert.Equal((422, "Vui lòng xác nhận đã đọc và đồng ý nội dung hợp đồng."), await Rejects(() => Sign(app, token, otp, agreed: false)));
+            Assert.Equal((422, "Vui lòng xác nhận đã đọc và đồng ý điều khoản đặt tour."), await Rejects(() => Sign(app, token, otp, agreed: false)));
         }
     }
 
@@ -383,7 +383,7 @@ public sealed partial class BookingFlowTests
         using (app)
         {
             var booking = await Approved(app);
-            Assert.Equal((409, "Vui lòng ký hợp đồng trực tuyến trước khi thanh toán."), await Rejects(() => StartPay(app, booking.Id)));
+            Assert.Equal((409, "Vui lòng xác nhận đặt tour trực tuyến trước khi thanh toán."), await Rejects(() => StartPay(app, booking.Id)));
         }
     }
 

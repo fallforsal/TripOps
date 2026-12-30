@@ -97,6 +97,9 @@ export interface User {
 }
 
 export interface Location {
+  ticketPriceKind?: "none" | "free" | "estimated" | "unknown" | null;
+  ticketPricePerPerson?: number | null;
+  ticketPriceSource?: string | null;
   originalName?: string;
   changeReason?: string;
   id: string;
@@ -226,7 +229,6 @@ export interface DailyItinerary {
   date?: string; // Tour templates use day numbers before a departure is selected.
   title: string;
   description?: string;
-  scheduleEvents?: { id: string; time: string; text: string; createdByCompanyId?: string; createdByCompanyName?: string }[];
   locations: Location[];
   destinationCity?: string; // e.g. "Đà Lạt", "Nha Trang" — for multi-destination tours
   // Hotel & meals for this day (set by company)
@@ -1019,8 +1021,10 @@ export interface CustomTourRequest {
   targetCompanyId: string;
   targetCompanyName: string;
   // Lifecycle
-  status: "pending" | "reviewing" | "designed" | "quoted" | "accepted" | "rejected" | "cancelled" | "closed" | "booked";
+  status: "open" | "pending" | "reviewing" | "designed" | "quoted" | "accepted" | "rejected" | "cancelled" | "closed" | "booked";
   createdAt: string;
+  /** Yêu cầu mở: hạn khách chọn công ty (3 ngày sau khi gửi). */
+  openUntil?: string;
   // Company response & Designed tour
   companyNote?: string;
   quotedPricePerPerson?: number;
@@ -1030,6 +1034,14 @@ export interface CustomTourRequest {
   // Multi-company co-hosting / B2B partnership
   isCoHosted?: boolean;
   coHosts?: TourCoHost[];
+  /** Nếu là lời mời đồng tổ chức trên báo giá của Yêu cầu mở (khi chưa chọn công ty thắng thầu). */
+  openOfferMeta?: {
+    offerId: number;
+    offerStatus: "active" | "selected" | "declined" | "expired" | "cancelled";
+    expiresAt: string;
+    revision: number;
+    sharedVersion?: number;
+  };
 }
 
 // ============================================================================

@@ -46,7 +46,7 @@ export function UnifiedHeader({
   const menuItems = [
     { id: "home", label: "Trang chủ" },
     { id: "book-tours", label: "Đặt Tour" },
-    { id: "custom-tour", label: "Thiết kế tour theo yêu cầu" },
+    { id: "custom-tour", label: "Thiết kế tour" },
   ];
 
   const roleLabels = {
@@ -114,7 +114,7 @@ export function UnifiedHeader({
           {(!currentUser || currentUser.role === "user") && (
             <div className="hidden md:flex items-center gap-10">
               {menuItems.map((item) => {
-                const isActive = currentPage === item.id;
+                const isActive = currentPage === item.id || (item.id === "custom-tour" && currentPage === "ai-design");
                 return (
                   <button
                     key={item.id}

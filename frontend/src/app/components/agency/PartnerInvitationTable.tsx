@@ -25,6 +25,7 @@ import {
 } from "@/app/lib/designAlliance";
 import { http } from "@/app/lib/http";
 import { toast } from "@/app/lib/notifications";
+import { decideOpenOfferCoHost } from "@/app/services/openRequests";
 import { ChatWithButton } from "@/app/components/chat/ChatWithButton";
 import { Button } from "@/app/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/app/components/ui/dialog";
@@ -47,7 +48,11 @@ const tabs: { id: Filter; label: string }[] = [
   { id: "closed", label: "Đã kết thúc / Từ chối" },
 ];
 const closedStatuses = new Set(["rejected", "revoked", "removed"]);
-const closedRequest = (request: CustomTourRequest) => ["cancelled", "rejected", "closed"].includes(request.status);
+const closedRequest = (request: CustomTourRequest) =>
+  ["cancelled", "rejected", "closed"].includes(request.status) ||
+  (Boolean(request.openOfferMeta) && !["active", "selected"].includes(request.openOfferMeta!.offerStatus));
+const rowKey = (request: CustomTourRequest) =>
+  request.openOfferMeta ? `open-${request.openOfferMeta.offerId}` : `direct-${request.id}`;
 const money = (value: number) => `${value.toLocaleString("vi-VN")}đ`;
 const badgeStyle = (status?: TourCoHost["status"]) =>
   status === "accepted"
@@ -123,22 +128,30 @@ export function PartnerInvitationTable({ requests, company, tours, onChanged, on
     )
     .sort((a, b) => Math.max(...invitations(b).map(i => parseUtcTimestamp(i.invitedAt) || 0)) - Math.max(...invitations(a).map(i => parseUtcTimestamp(i.invitedAt) || 0)));
 
-  const inspectedRequest = inspecting ? requests.find(r => r.id === inspecting.request.id) || inspecting.request : null;
+  const inspectedRequest = inspecting
+    ? requests.find(r => rowKey(r) === rowKey(inspecting.request)) || inspecting.request
+    : null;
   const inspectedInvite = inspectedRequest
     ? invitations(inspectedRequest).find(i => i.version === inspecting?.version) || invitations(inspectedRequest)[0]
     : undefined;
   const inspectedLead = inspectedRequest?.coHosts?.find(host => host.companyId === inspectedRequest.targetCompanyId);
   const inspectedDetails = inspectedRequest ? resolveInvitationDetails(inspectedRequest, inspectedInvite) : null;
-  const inspectedMutable = inspectedRequest ? !closedRequest(inspectedRequest) : false;
+  const inspectedMutable = inspectedRequest
+    ? !closedRequest(inspectedRequest) && (!inspectedRequest.openOfferMeta || inspectedRequest.openOfferMeta.offerStatus === "active")
+    : false;
 
-  const quickAccept = async (requestId: string, ver: number) => {
+  const quickAccept = async (target: CustomTourRequest, ver: number) => {
     if (busy) return;
     setBusy(true);
     try {
-      await http(`/agency/tour-design-requests/${requestId}/co-hosts/decision`, {
-        method: "POST",
-        body: JSON.stringify({ action: "accept", version: ver }),
-      });
+      if (target.openOfferMeta) {
+        await decideOpenOfferCoHost(Number(target.id), { action: "accept", version: ver }, target.openOfferMeta.offerId);
+      } else {
+        await http(`/agency/tour-design-requests/${target.id}/co-hosts/decision`, {
+          method: "POST",
+          body: JSON.stringify({ action: "accept", version: ver }),
+        });
+      }
       await onChanged?.();
       toast.success("Đã nhận lời mời đồng tổ chức.");
     } catch (e) {
@@ -153,14 +166,26 @@ export function PartnerInvitationTable({ requests, company, tours, onChanged, on
     setBusy(true);
     setModalError("");
     try {
-      await http(`/agency/tour-design-requests/${inspectedRequest.id}/co-hosts/decision`, {
-        method: "POST",
-        body: JSON.stringify({
-          action: actionType,
-          version: inspectedInvite.version,
-          ...(actionType === "reject" ? { reason: reason.trim() } : {}),
-        }),
-      });
+      if (inspectedRequest.openOfferMeta) {
+        await decideOpenOfferCoHost(
+          Number(inspectedRequest.id),
+          {
+            action: actionType,
+            version: inspectedInvite.version,
+            ...(actionType === "reject" ? { reason: reason.trim() } : {}),
+          },
+          inspectedRequest.openOfferMeta.offerId,
+        );
+      } else {
+        await http(`/agency/tour-design-requests/${inspectedRequest.id}/co-hosts/decision`, {
+          method: "POST",
+          body: JSON.stringify({
+            action: actionType,
+            version: inspectedInvite.version,
+            ...(actionType === "reject" ? { reason: reason.trim() } : {}),
+          }),
+        });
+      }
       await onChanged?.();
       toast.success(actionType === "accept" ? "Đã nhận lời mời đồng tổ chức." : "Đã từ chối và gửi lý do cho Agency chủ trì.");
       setRejecting(false);
@@ -222,8 +247,9 @@ export function PartnerInvitationTable({ requests, company, tours, onChanged, on
             filter === "all" || closedRequest(request)
               ? all
               : all.filter(invite => (filter === "closed" ? closedStatuses.has(invite.status) : invite.status === filter));
+          const key = rowKey(request);
           const selected =
-            options.find(invite => invite.version === selectedVersions[request.id]) ||
+            options.find(invite => invite.version === selectedVersions[key]) ||
             options.find(invite => invite.version === request.currentVersion) ||
             options[0];
           const lead = request.coHosts?.find(host => host.companyId === request.targetCompanyId);
@@ -234,10 +260,13 @@ export function PartnerInvitationTable({ requests, company, tours, onChanged, on
               String(t.customRequestId) === String(request.id),
           );
           const thumb = linkedTour?.image || linkedTour?.images?.[0];
-          const isPending = selected?.status === "pending" && !closedRequest(request);
+          const isPending =
+            selected?.status === "pending" &&
+            !closedRequest(request) &&
+            (!request.openOfferMeta || request.openOfferMeta.offerStatus === "active");
 
           return (
-            <article key={request.id} className="p-5 transition-colors hover:bg-slate-50/60">
+            <article key={key} className="p-5 transition-colors hover:bg-slate-50/60">
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(240px,1.15fr)_minmax(260px,1.25fr)_minmax(240px,1fr)]">
                 {/* Cột 1: Agency chủ trì */}
                 <div className="space-y-3">
@@ -245,6 +274,11 @@ export function PartnerInvitationTable({ requests, company, tours, onChanged, on
                     <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-600">
                       #{request.id}
                     </span>
+                    {request.openOfferMeta && (
+                      <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-[#075985]">
+                        Yêu cầu mở
+                      </span>
+                    )}
                     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badgeStyle(selected?.status)}`}>
                       {isPending && <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />}
                       {selected ? designPartnerStatusLabel(selected.status) : "Lời mời đối tác"}
@@ -334,7 +368,9 @@ export function PartnerInvitationTable({ requests, company, tours, onChanged, on
 
                   {closedRequest(request) && (
                     <p className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
-                      Yêu cầu thiết kế đã đóng hoặc bị hủy.
+                      {request.openOfferMeta?.offerStatus === "declined"
+                        ? "Khách đã chọn công ty lữ hành khác cho yêu cầu mở này."
+                        : "Yêu cầu thiết kế đã đóng hoặc bị hủy."}
                     </p>
                   )}
                 </div>
@@ -349,7 +385,7 @@ export function PartnerInvitationTable({ requests, company, tours, onChanged, on
                       <select
                         aria-label={`Phiên bản hợp tác yêu cầu #${request.id}`}
                         value={selected?.version ?? ""}
-                        onChange={event => setSelectedVersions(previous => ({ ...previous, [request.id]: Number(event.target.value) }))}
+                        onChange={event => setSelectedVersions(previous => ({ ...previous, [key]: Number(event.target.value) }))}
                         className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 outline-none focus:border-[#075985] focus:ring-2 focus:ring-sky-100"
                       >
                         {options.map(invite => (
@@ -389,7 +425,7 @@ export function PartnerInvitationTable({ requests, company, tours, onChanged, on
                           size="sm"
                           disabled={busy}
                           className="flex-1 gap-1.5 bg-[#075985] text-white hover:bg-[#0369a1]"
-                          onClick={() => void quickAccept(request.id, selected?.version || 1)}
+                          onClick={() => void quickAccept(request, selected?.version || 1)}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           Chấp nhận

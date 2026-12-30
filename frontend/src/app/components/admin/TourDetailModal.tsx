@@ -4,7 +4,7 @@ import {
   MapPin,
   Clock,
   Users,
-  DollarSign,
+  Banknote,
   Star,
   Calendar,
   User,
@@ -84,7 +84,7 @@ export function TourDetailModal({
 
             <div className="bg-green-50 rounded-xl p-4">
               <div className="flex items-center gap-2 text-green-600 mb-1">
-                <DollarSign className="w-5 h-5" />
+                <Banknote className="w-5 h-5" />
                 <span className="font-semibold">Giá</span>
               </div>
               <p className="text-gray-900 font-bold">

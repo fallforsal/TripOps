@@ -273,7 +273,7 @@ public sealed partial class BookingFlowTests
         Use<FeedbackService, AgencyFeedbackDto>(app, s => s.Reply(agency, id, new FeedbackReplyRequest(reply), default));
 
     private static Task<int> ReplyNotices(App app) =>
-        InDb(app, db => db.WorkflowNotifications.CountAsync(n => n.UserId == "customer1" && n.Message.StartsWith("Agency đã trả lời đánh giá")));
+        InDb(app, db => db.WorkflowNotifications.CountAsync(n => n.UserId == "customer1" && n.Message.Contains("đã trả lời đánh giá")));
 
     [Fact]
     public async Task F43_UTCID01_agency_replies_to_review()

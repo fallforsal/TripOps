@@ -23,7 +23,7 @@ import {
   MessageSquare,
   ArrowRight,
   ListFilter,
-  DollarSign,
+  Banknote,
   ChevronRight,
 } from "lucide-react";
 import { ProviderGroupReservationRequest, Service } from "@/app/types";
@@ -352,7 +352,7 @@ export function ProviderGroupBookingRequests({
         <div className="p-4 rounded-2xl bg-sky-50/70 border border-sky-200 shadow-2xs space-y-1">
           <div className="flex items-center justify-between text-sky-800 text-xs">
             <span className="font-bold">Doanh số đã chốt</span>
-            <DollarSign className="w-4 h-4 text-sky-600" />
+            <Banknote className="w-4 h-4 text-sky-600" />
           </div>
           <div className="text-2xl font-black text-sky-900">
             {formatVND(stats.totalQuotedRevenue)}
@@ -555,7 +555,7 @@ export function ProviderGroupBookingRequests({
                       )}
                       {isQuoted && (
                         <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold bg-sky-100 text-sky-900 border border-sky-300">
-                          <DollarSign className="w-3.5 h-3.5 text-sky-600" />
+                          <Banknote className="w-3.5 h-3.5 text-sky-600" />
                           Đã gửi báo giá
                         </span>
                       )}

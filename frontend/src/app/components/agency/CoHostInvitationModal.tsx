@@ -16,7 +16,7 @@ import {
   Calendar,
   Users,
   ShieldCheck,
-  DollarSign,
+  Banknote,
   MapPin,
   Sparkles,
   PhoneCall,
@@ -228,7 +228,7 @@ export function CoHostInvitationModal({
 
             <div className="space-y-1.5">
               <Label className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
-                <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
+                <Banknote className="w-3.5 h-3.5 text-emerald-600" />
                 Ngân sách gợi ý cho chặng của đối tác (VNĐ/khách):
               </Label>
               <Input

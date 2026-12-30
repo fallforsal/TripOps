@@ -2,10 +2,13 @@ import { useState, type FormEvent } from "react";
 import { BedDouble, CalendarDays, Loader2, MapPin, RefreshCw, SquarePen, Users, UtensilsCrossed } from "lucide-react";
 import type { TourConfiguration } from "@/app/services/wf02Tours";
 import { AI_TOUR_MAX_DAYS, AI_TOUR_MAX_GUESTS, type AiTourDraftRequest } from "@/app/services/aiTourDraft";
+import { briefViolations } from "@/app/lib/aiTourBrief";
+import { formatVnd, type TourCostEstimate } from "@/app/lib/tourReview";
 
 /**
- * UC-038: form trong khung chat AI để Agency nhập điểm đến, số ngày và số khách.
- * Ô nhập là giao diện vẽ sẵn; AI chỉ chạy khi Agency bấm "Tạo".
+ * UC-038: form trong khung chat AI để Agency nhập điểm đến, số ngày, số khách và (tùy chọn) "Mô tả thêm".
+ * Mô tả thêm gồm lựa chọn nhanh theo nhóm + ô "Bắt buộc có" / "Tránh" / "Ghi chú khác", ghép thành các dòng "Nhãn: nội dung"
+ * để AI áp dụng đúng từng loại yêu cầu. Ô nhập là giao diện vẽ sẵn; AI chỉ chạy khi Agency bấm "Tạo".
  */
 export function AiTourDesignForm({
   initial,
@@ -18,8 +21,8 @@ export function AiTourDesignForm({
 }) {
   const [destination, setDestination] = useState(initial?.destination ?? "");
   const [days, setDays] = useState(String(initial?.durationDays ?? 3));
-  // Không còn ô "Mô tả thêm"; khi bấm tạo lại vẫn giữ mô tả của lần trước (nếu có).
-  const style = initial?.style ?? "";
+  // "Mô tả khác": Agency gõ tự do yêu cầu thêm (nơi phải đi, nơi cần tránh, ăn uống, giờ khởi hành...). Bấm "Tạo lại" giữ mô tả cũ.
+  const [note, setNote] = useState(initial?.style ?? "");
   const [guests, setGuests] = useState(initial?.groupSize ? String(initial.groupSize) : "");
   const [problem, setProblem] = useState("");
 
@@ -34,7 +37,7 @@ export function AiTourDesignForm({
     if (!guests.trim() || !Number.isInteger(size) || size < 1 || size > AI_TOUR_MAX_GUESTS)
       return setProblem(`Số khách phải từ 1 đến ${AI_TOUR_MAX_GUESTS}.`);
     setProblem("");
-    onSubmit({ destination: place, durationDays: count, groupSize: size, style: style.trim() || null });
+    onSubmit({ destination: place, durationDays: count, groupSize: size, style: note.trim() || null });
   };
 
   return (
@@ -74,6 +77,16 @@ export function AiTourDesignForm({
           required
         />
       </label>
+      <label>
+        <span>Mô tả khác</span>
+        <textarea
+          value={note}
+          onChange={(e) => setNote(e.target.value.slice(0, 2000))}
+          placeholder="Điểm tham quan mong muốn,...."
+          rows={3}
+          disabled={disabled}
+        />
+      </label>
       {problem && <p className="ai-design-problem" role="alert">{problem}</p>}
       <button type="submit" disabled={disabled}>
         {disabled ? <Loader2 size={14} className="ai-spin" aria-hidden="true" /> : null}
@@ -94,33 +107,30 @@ function SourceBadge({ item }: { item: ServiceItem }) {
   return <em className="ai-source outside">bên ngoài, cần xác minh</em>;
 }
 
-const FOLLOW_UPS = [
-  "Gợi ý chỗ ở cho tour này",
-  "Gợi ý ăn uống cho tour này",
-  "Lịch trình này có gì cần chỉnh?",
-];
-
 /** Thẻ tóm tắt khung tour AI vừa soạn, kèm "Mở để chỉnh sửa" và "Tạo lại". */
 export function AiTourDraftCard({
   draft,
+  style,
   busy,
   saving,
   savedTourId,
+  estimate,
   onOpen,
   onRegenerate,
-  onAsk,
 }: {
   draft: TourConfiguration;
+  /** "Mô tả thêm" đã gửi cho AI, để cảnh báo mục bắt buộc còn thiếu / mục cần tránh vẫn có. */
+  style?: string | null;
   busy: boolean;
   saving: boolean;
   savedTourId?: number;
+  estimate?: TourCostEstimate;
   onOpen: () => void;
   onRegenerate: () => void;
-  /** Hỏi tiếp trợ lý về chính khung tour này (chỗ ở, ăn uống...). */
-  onAsk: (question: string) => void;
 }) {
   const days = [...(draft.timelines || [])].sort((a, b) => a.dayNumber - b.dayNumber);
   const highlights = (draft.highlights || "").split("\n").filter(Boolean).slice(0, 3);
+  const violations = briefViolations(style, draft);
   return (
     <div className="ai-draft-card">
       <strong>{draft.name}</strong>
@@ -137,6 +147,13 @@ export function AiTourDraftCard({
           </>
         )}
       </span>
+      {(violations.missing.length > 0 || violations.forbidden.length > 0) && (
+        <p className="ai-draft-warning" role="status">
+          {violations.missing.length > 0 && <>Chưa có trong lịch trình: {violations.missing.join(", ")}. </>}
+          {violations.forbidden.length > 0 && <>Vẫn có mục cần tránh: {violations.forbidden.join(", ")}. </>}
+          Bấm "Tạo lại" hoặc sửa khi mở tour.
+        </p>
+      )}
       <ol className="ai-draft-days">
         {days.map((day) => (
           <li key={day.dayNumber}>
@@ -162,6 +179,26 @@ export function AiTourDraftCard({
         </ul>
       )}
 
+      {estimate && (() => {
+        const scenario = estimate.scenarios.find((s) => s.guests === draft.maxGuests) ?? estimate.scenarios[0];
+        const tickets = estimate.items.filter((item) => item.category === "Vé tham quan");
+        const part = (category: string) => estimate.items.filter((item) => item.category === category)
+          .reduce((sum, item) => sum + item.total, 0) / (scenario?.guests || 1);
+        const parts = [["Chỗ ở", part("Khách sạn")], ["Ăn uống", part("Ăn uống")], ["Vé tham quan", part("Vé tham quan")]]
+          .filter(([, amount]) => Number(amount) > 0).map(([label, amount]) => `${label} ${formatVnd(Number(amount))}`);
+        return scenario && scenario.costPerGuest > 0 ? (
+          <div className="ai-draft-cost">
+            <b>Chi phí đã tính: {formatVnd(scenario.costPerGuest)}/khách</b>
+            <small>{parts.join(" + ")}/khách.</small>
+            <b>Giá tour nháp người lớn: {formatVnd(scenario.suggestedPricePerGuest)}/khách</b>
+            <small>Trẻ em 2–11 tuổi: {formatVnd(Math.round(scenario.suggestedPricePerGuest * 0.8))}/khách (giảm 20%).</small>
+            <small>Giá gợi ý đã cộng lợi nhuận {estimate.marginPercent}% và phí sàn {estimate.feePercent}%; Agency có thể sửa khi mở tour.</small>
+            {tickets.some((item) => item.source === "AI ước tính") && <small>Giá vé AI ước tính; cần xác nhận với điểm tham quan.</small>}
+            {estimate.missing.length > 0 && <small>Chưa tính: {estimate.missing.map((item) => item.name).join(", ")}. Cần xác nhận trước khi chốt giá bán.</small>}
+          </div>
+        ) : null;
+      })()}
+
       <div className="ai-draft-actions">
         {savedTourId ? (
           <button type="button" className="primary" onClick={onOpen}>
@@ -170,17 +207,12 @@ export function AiTourDraftCard({
         ) : (
           <button type="button" className="primary" onClick={onOpen} disabled={busy || saving}>
             {saving ? <Loader2 size={14} className="ai-spin" aria-hidden="true" /> : <SquarePen size={14} aria-hidden="true" />}
-            Mở để chỉnh sửa
+            Tạo tour
           </button>
         )}
         <button type="button" onClick={onRegenerate} disabled={busy || saving}>
           <RefreshCw size={14} aria-hidden="true" /> Tạo lại
         </button>
-      </div>
-      <div className="ai-suggestions" aria-label="Hỏi thêm về khung tour này">
-        {FOLLOW_UPS.map((question) => (
-          <button key={question} type="button" onClick={() => onAsk(question)} disabled={busy || saving}>{question}</button>
-        ))}
       </div>
     </div>
   );

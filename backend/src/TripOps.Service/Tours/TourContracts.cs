@@ -37,12 +37,12 @@ public sealed record PricingTierInput([Required, StringLength(100)] string Name,
 public sealed record AgencyPricingInput(string AgencyId, PricingTierInput[] Tiers);
 public sealed record TimelineInput([Range(1, 365)] int DayNumber, [Required, StringLength(255)] string Title,
     [StringLength(10000)] string? Description = null,
-    ActivityInput[]? Activities = null, MealInput[]? Meals = null, AccommodationInput[]? Accommodations = null, string? AgencyId = null,
-    ScheduleEventInput[]? ScheduleEvents = null);
-public sealed record ScheduleEventInput([Required, StringLength(500)] string Text, TimeSpan Time,
-    [StringLength(100)] string? Id = null, [StringLength(36)] string? AgencyId = null);
+    ActivityInput[]? Activities = null, MealInput[]? Meals = null, AccommodationInput[]? Accommodations = null, string? AgencyId = null);
 public sealed record ActivityInput([Required, StringLength(255)] string Name,
-    [StringLength(10000)] string? Description = null, TimeSpan? EstimatedTime = null, [Range(0, 1000)] int OrderIndex = 0, [StringLength(100)] string? Id = null, [StringLength(36)] string? AgencyId = null);
+    [StringLength(10000)] string? Description = null, TimeSpan? EstimatedTime = null, [Range(0, 1000)] int OrderIndex = 0, [StringLength(100)] string? Id = null, [StringLength(36)] string? AgencyId = null,
+    [RegularExpression("^(none|free|estimated|unknown)$")] string? TicketPriceKind = null,
+    [Range(typeof(decimal), "0", "9999999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] decimal? TicketPricePerPerson = null,
+    [StringLength(100)] string? TicketPriceSource = null);
 /// <summary>Per-tour snapshot of an Agency-supplied hotel/restaurant (kept in the immutable tour version).</summary>
 public sealed record SupplierSnapshotInput([StringLength(500)] string? Address = null, [StringLength(255)] string? Area = null,
     [StringLength(150)] string? ContactName = null, [StringLength(30)] string? ContactPhone = null,
@@ -79,6 +79,23 @@ public sealed record DuplicateTourRequest([Required, StringLength(255)] string N
 /// <param name="GroupSize">Số khách dự kiến của đoàn; dùng để AI chọn khách sạn, nhà hàng đủ sức chứa.</param>
 public sealed record AiDraftRequest([Required, StringLength(255)] string Destination,
     [Range(1, 365)] int DurationDays, [StringLength(2000)] string? Style = null, [Range(1, 1000)] int? GroupSize = null);
+public sealed record AiAttractionOptionRequest([Required, StringLength(255)] string Name, [Required, StringLength(255)] string Destination);
+
+/// <summary>
+/// Điểm khách muốn đưa vào lộ trình, kèm vị trí theo kiến thức của AI:
+/// "in_area" (trong/gần điểm đến), "elsewhere" (ở tỉnh khác, Area ghi nơi đó), "unknown" (AI không chắc).
+/// </summary>
+public sealed record AiAttractionCheck(ActivityInput Activity, string Location = "unknown", string? Area = null);
+
+/// <summary>Khách muốn đổi một điểm sang "điểm khác" mà không nói điểm nào: AI chọn một điểm có thật ở điểm đến, khác các điểm đã có.</summary>
+public sealed record AiAlternativeAttractionRequest(
+    [Required, StringLength(255)] string Destination,
+    [Required, StringLength(255)] string Replacing,
+    [MaxLength(60)] IReadOnlyList<string>? Existing = null);
+
+/// <summary>Kết quả trả khách: Location "elsewhere" thì không đưa vào lộ trình, Message giải thích lý do.</summary>
+public sealed record CustomerAttractionResult(string Name, string? Description, string? TicketPriceKind, decimal? TicketPricePerPerson,
+    string? TicketPriceSource, string Location, string? Area, string? Message);
 
 /// <summary>
 /// UC-038: khách sạn/nhà hàng AI được phép chọn khi soạn tour, theo thứ tự ưu tiên:
@@ -130,6 +147,18 @@ public sealed class TourException(int status, string message) : Exception(messag
 public interface IItineraryDraftGenerator
 {
     Task<TourConfiguration> Generate(AiDraftRequest request, CancellationToken ct);
+
+    /// <summary>Phân loại giá vé tham khảo cho một điểm Agency muốn thay trong bản nháp.</summary>
+    Task<ActivityInput> SuggestAttraction(AiAttractionOptionRequest request, CancellationToken ct)
+        => Task.FromResult(new ActivityInput(request.Name.Trim(), TicketPriceKind: "unknown"));
+
+    /// <summary>Gợi ý một điểm tham quan có thật ở điểm đến thay cho Replacing, không trùng Existing. Không gợi ý được thì null.</summary>
+    Task<ActivityInput?> SuggestAlternative(AiAlternativeAttractionRequest request, CancellationToken ct)
+        => Task.FromResult<ActivityInput?>(null);
+
+    /// <summary>Như SuggestAttraction, thêm vị trí của điểm so với điểm đến của tour (khách tự thêm/đổi điểm).</summary>
+    async Task<AiAttractionCheck> CheckAttraction(AiAttractionOptionRequest request, CancellationToken ct)
+        => new(await SuggestAttraction(request, ct));
 
     /// <summary>Bước 2: chọn chỗ ở, ăn uống cho khung tour từ danh sách ứng viên (ưu tiên A → P → bên ngoài).</summary>
     Task<AiServicePlan> PlanServices(TourConfiguration outline, AiDraftRequest request, IReadOnlyList<AiServiceCandidate> candidates, CancellationToken ct)

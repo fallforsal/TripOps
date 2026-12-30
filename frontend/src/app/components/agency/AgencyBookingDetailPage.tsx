@@ -1436,7 +1436,7 @@ export function AgencyBookingDetailPage({
         setPassengersList(fromApiBooking(updated, [booking.tour]).passengers || []);
         onBookingChanged?.(updated);
         window.dispatchEvent(new Event("booking-suppliers-changed"));
-        toast.success("Đã thêm khách. Yêu cầu bổ sung đã gửi đến Provider của các dịch vụ trên sàn đang chọn.");
+        toast.success("Đã thêm khách. Yêu cầu bổ sung đã gửi đến nhà cung cấp của các dịch vụ trên sàn đang chọn.");
       } else if (editingPassengerId) {
         const edited = passengersList.find(p => p.id === editingPassengerId);
         const next = passengersList.map(p => p.participantIndex === edited?.participantIndex ? {
@@ -1554,7 +1554,7 @@ export function AgencyBookingDetailPage({
         <p className="mt-1 whitespace-pre-line text-sm">{isRejectedBooking ? bookingRefusalReason(booking.bookingNotes, booking.cancellationReason) : agencyCancellationNotice(booking.cancellation, booking.bookingNotes, booking.cancellationReason)}</p>
       </div>}
 
-      {!isClosedBooking && (isCoHostedTour || (booking.bookingAgencies?.length ?? 0) > 1) && <BookingFinancialChangesPanel bookingId={booking.id} expectedTotal={booking.totalPrice} isHost={isCurrentCompanyLead} canAmend={canAmend} agencies={agenciesList} onChanged={onBookingChanged} refreshKey={booking.totalPrice} />}
+      {!isClosedBooking && <BookingFinancialChangesPanel surchargeOnly={!isCoHostedTour && (booking.bookingAgencies?.length ?? 0) <= 1} bookingId={booking.id} expectedTotal={booking.totalPrice} isHost={isCurrentCompanyLead} canAmend={canAmend} agencies={agenciesList} onChanged={onBookingChanged} refreshKey={booking.totalPrice} />}
       <BookingStagePassengers booking={booking} rows={passengersList} isHost={isCurrentCompanyLead} viewerAgencyId={companyId} canAmend={canAmend}
         onAdd={handleOpenAddPassenger} onEdit={handleOpenEditPassenger} onChanged={dto => {
           setPassengersList(fromApiBooking(dto, [booking.tour]).passengers || []); onBookingChanged?.(dto);
@@ -1708,7 +1708,7 @@ export function AgencyBookingDetailPage({
                       Quy trình duyệt booking &amp; Thỏa thuận liên minh
                     </p>
                     <p className="text-[11px] text-gray-600 leading-relaxed">
-                      Công ty chủ trì chủ động duyệt booking. Khách ký hợp đồng và thanh toán theo lịch; phản hồi Provider được theo dõi riêng cho từng dịch vụ.
+                      Công ty chủ trì chủ động duyệt booking. Khách xác nhận đặt tour và thanh toán theo lịch; phản hồi Provider được theo dõi riêng cho từng dịch vụ.
                     </p>
                   </div>
                 </div>
@@ -2824,13 +2824,6 @@ export function AgencyBookingDetailPage({
                                 time: string;
                                 minutes: number;
                                 meal: any;
-                              }
-                              | {
-                                kind: "schedule";
-                                key: string;
-                                time: string;
-                                minutes: number;
-                                text: string;
                               };
 
                             const timelineItems: UnifiedItem[] = [
@@ -2855,13 +2848,6 @@ export function AgencyBookingDetailPage({
                                   meal,
                                 };
                               }),
-                              ...(day.scheduleEvents || []).map((event, index) => ({
-                                kind: "schedule" as const,
-                                key: event.id || `schedule-${index}`,
-                                time: event.time,
-                                minutes: parseTimeToMinutes(event.time),
-                                text: event.text,
-                              })),
                             ];
 
                             timelineItems.sort((a, b) => a.minutes - b.minutes);
@@ -2881,15 +2867,6 @@ export function AgencyBookingDetailPage({
 
                                 <div className="space-y-3">
                                   {timelineItems.map((item) => {
-                                    if (item.kind === "schedule") {
-                                      return (
-                                        <div key={item.key} className="relative flex items-start gap-2.5">
-                                          <div className="w-[72px] flex-shrink-0 text-right pr-1 pt-2 text-[11px] font-bold font-mono text-slate-600">{item.time}</div>
-                                          <div className="relative z-10 mt-1.5 w-7 h-7 flex-shrink-0 rounded-full border-2 border-slate-300 bg-white text-slate-500 flex items-center justify-center"><Clock className="w-3.5 h-3.5" /></div>
-                                          <div className="flex-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">{item.text}</div>
-                                        </div>
-                                      );
-                                    }
                                     if (item.kind === "location") {
                                       const { loc, time } = item;
                                       const ownsLocation = !!companyId && (loc.createdByCompanyId || booking.companyId) === companyId;
@@ -3219,7 +3196,7 @@ export function AgencyBookingDetailPage({
                       <span className="font-extrabold text-[#075985] text-base whitespace-nowrap">{formatVND(booking.totalPrice)}</span>
                     </div>
                     <div className="flex flex-wrap justify-end gap-1">
-                      {hasBeenApproved ? <Button size="sm" variant="ghost" disabled={!canAddSurcharge} onClick={() => setSurchargeOpen(true)} className="h-7 gap-1 px-2 text-xs text-sky-800"><Plus className="h-3.5 w-3.5" /> Thêm phụ thu</Button> : <>
+                      {hasBeenApproved ? <Button size="sm" variant="ghost" disabled={!canAddSurcharge} onClick={() => setSurchargeOpen(true)} className="h-7 gap-1 px-2 text-xs text-sky-800"><Plus className="h-3.5 w-3.5" /> Điều chỉnh phụ thu</Button> : <>
                         <Button size="sm" variant="ghost" disabled={!canChangePrice || !onUpdateBookingPrice}
                           onClick={() => { setNewPriceInput(""); setPriceNoteInput(""); setPriceModalOpen(true); }}
                           className="h-7 px-2 text-xs text-sky-800 gap-1" title={canChangePrice ? "Điều chỉnh giá trước khi duyệt" : "Giá tour đã khóa sau khi duyệt"}>

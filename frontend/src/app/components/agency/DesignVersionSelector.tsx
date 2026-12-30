@@ -6,9 +6,9 @@ import type { Tour } from "@/app/types";
 
 type Version = { version: number; configuration: { name: string; images?: string[] } };
 
-export function DesignVersionSelector({ requestId, tour, sharedVersion, shareAllVersions, reload, disabled, updatingVersion, onChange }: {
-  requestId: string; tour: Tour; sharedVersion?: number; shareAllVersions?: boolean; reload: number;
-  disabled: boolean; updatingVersion?: number | "all"; onChange: (selection: number | "all" | null) => void;
+export function DesignVersionSelector({ requestId, tour, sharedVersion, reload, disabled, updatingVersion, onChange }: {
+  requestId: string; tour: Tour; sharedVersion?: number; reload: number;
+  disabled: boolean; updatingVersion?: number; onChange: (selection: number | null) => void;
 }) {
   const [versions, setVersions] = useState<Version[]>([]);
   const [error, setError] = useState("");
@@ -31,7 +31,7 @@ export function DesignVersionSelector({ requestId, tour, sharedVersion, shareAll
   const displayed = rows.find(row => row.version === sharedVersion);
   const name = displayed?.configuration.name || tour.name;
   const image = displayed ? displayed.configuration.images?.[0] : tour.image;
-  const selectValue = shareAllVersions && sharedVersion ? "all" : sharedVersion ? String(sharedVersion) : "";
+  const selectValue = sharedVersion ? String(sharedVersion) : "";
 
   return (
     <div className="min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
@@ -54,12 +54,11 @@ export function DesignVersionSelector({ requestId, tour, sharedVersion, shareAll
               disabled={disabled || loading || !!error}
               onChange={e => {
                 const val = e.target.value;
-                onChange(val === "all" ? "all" : val ? Number(val) : null);
+                onChange(val ? Number(val) : null);
               }}
               className="h-9 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 outline-none transition focus:border-[#075985] focus:ring-2 focus:ring-sky-100 disabled:bg-slate-100 disabled:opacity-70"
             >
               <option value="">Chưa cho khách xem</option>
-              <option value="all">Cho khách xem toàn bộ ({rows.length} phiên bản)</option>
               {rows.map(row => (
                 <option key={row.version} value={row.version}>
                   Chỉ cho xem v{row.version}

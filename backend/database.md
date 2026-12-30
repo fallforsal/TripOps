@@ -1,6 +1,28 @@
 // TripOps database schema, generated from the EF Core design-time model.
 // Regenerate: dotnet run --project scripts/SchemaDoc
 
+Table agency_advances {
+  account_holder nvarchar(150)
+  account_number nvarchar(50)
+  agency_id nvarchar(36) [not null]
+  amount decimal(12,2) [not null]
+  bank_name nvarchar(100)
+  bank_reference_code nvarchar(100)
+  booking_agency_id int [not null]
+  booking_id int [not null]
+  created_at datetime2 [not null]
+  created_by nvarchar(36)
+  gateway_id nvarchar(100)
+  id int [not null]
+  method nvarchar(20) [not null]
+  note nvarchar(500)
+  reference nvarchar(60) [not null]
+  stage int [not null]
+  status nvarchar(30) [not null]
+  transferred_at datetime2
+  updated_at datetime2
+}
+
 Table agency_contract_templates {
   additional_terms nvarchar(max)
   agency_id nvarchar(36) [not null]
@@ -12,6 +34,49 @@ Table agency_contract_templates {
   is_active bit [not null]
   name nvarchar(120) [not null]
   updated_at datetime2 [not null]
+}
+
+Table agency_deposit_transactions {
+  agency_id nvarchar(36) [not null]
+  amount decimal(12,2) [not null]
+  bank_reference_code nvarchar(100)
+  checkout_url nvarchar(500)
+  completed_at datetime2
+  created_at datetime2 [not null]
+  created_by nvarchar(36)
+  expires_at datetime2
+  id int [not null]
+  kind nvarchar(20) [not null]
+  method nvarchar(20) [not null]
+  note nvarchar(500)
+  order_code bigint
+  repayment_id int
+  status nvarchar(20) [not null]
+  updated_at datetime2
+}
+
+Table agency_repayments {
+  agency_id nvarchar(36) [not null]
+  amount decimal(12,2) [not null]
+  bank_reference_code nvarchar(100)
+  booking_agency_id int [not null]
+  booking_id int [not null]
+  cancel_reason nvarchar(1000)
+  checkout_url nvarchar(500)
+  created_at datetime2 [not null]
+  due_at datetime2 [not null]
+  id int [not null]
+  kind nvarchar(20) [not null]
+  link_expires_at datetime2
+  note nvarchar(500)
+  order_code bigint
+  paid_at datetime2
+  paid_method nvarchar(20)
+  reminders_sent int [not null]
+  resolved_at datetime2
+  resolved_by nvarchar(36)
+  status nvarchar(20) [not null]
+  updated_at datetime2
 }
 
 Table agency_suppliers {
@@ -39,6 +104,7 @@ Table booking_agencies {
   bank_reference_code nvarchar(100)
   booking_id int [not null]
   created_at datetime2
+  debt_deducted decimal(12,2) [not null]
   fee_percent decimal(5,2)
   final_amount decimal(12,2) [not null]
   id int [not null]
@@ -325,6 +391,8 @@ Table business_profiles {
   business_license_url nvarchar(max)
   business_name nvarchar(255)
   created_at datetime2
+  deposit_balance decimal(12,2) [not null]
+  deposit_required decimal(12,2) [not null]
   description nvarchar(max)
   id int [not null]
   LogoUrl nvarchar(max)
@@ -659,6 +727,35 @@ Table tour_provinces {
   id int [not null]
   province_code nvarchar(32) [not null]
   tour_id int [not null]
+}
+
+Table tour_request_offer_agencies {
+  agency_id nvarchar(36) [not null]
+  assigned_at datetime2 [not null]
+  communication_notes nvarchar(max)
+  id int [not null]
+  is_host bit [not null]
+  responded_at datetime2
+  stage_area nvarchar(255) [not null]
+  status varchar(20) [not null]
+  suggested_budget decimal(12,2)
+  tour_request_offer_id int [not null]
+  version_number int [not null]
+}
+
+Table tour_request_offers {
+  agency_id nvarchar(36) [not null]
+  created_at datetime2 [not null]
+  id int [not null]
+  note nvarchar(2000)
+  plan_json nvarchar(max)
+  price_per_guest decimal(12,2)
+  quoted_at datetime2
+  revision int [not null]
+  sent_at datetime2
+  status varchar(20) [not null]
+  tour_design_request_id int [not null]
+  updated_at datetime2 [not null]
 }
 
 Table tour_restaurants {

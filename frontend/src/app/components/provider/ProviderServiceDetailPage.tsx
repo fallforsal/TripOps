@@ -20,7 +20,6 @@ import {
   AlertTriangle,
   Layers,
   Calendar,
-  DollarSign,
   Users,
   ShieldCheck,
   Info,

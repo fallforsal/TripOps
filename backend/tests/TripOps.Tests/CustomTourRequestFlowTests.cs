@@ -1,18 +1,54 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TripOps.Data;
+using TripOps.Data.Entities;
+using TripOps.Data.Enums;
 using TripOps.Service.Tours;
 using TripOps.Service.Bookings;
 namespace TripOps.Tests;
 public sealed partial class TourFlowTests
 {
-    private static async Task<DesignRequestDto> DesignRequest(HttpClient customer) => await Read<DesignRequestDto>(await customer.PostAsJsonAsync("/api/v1/tour-design-requests",
-        new CreateDesignRequestInput("agency", "Customer", "customer@example.test", "0900000000", "Da Lat", DateTime.UtcNow.Date.AddDays(20), DateTime.UtcNow.Date.AddDays(21), 2)), HttpStatusCode.Created);
-    private static async Task Receive(HttpClient agency, int id) => _ = await Read<DesignRequestDto>(await agency.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{id}/action", new DesignRequestAction("review")));
-    private static async Task<TourDto> Share(HttpClient agency, int id, TourDto plan) => await Read<TourDto>(await agency.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{id}/share", new ShareDesignVersionInput(plan.Revision,plan.Version)));
-    private static async Task<(DesignRequestDto Request, TourDto Plan)> SharedDesign(HttpClient customer, HttpClient agency, TourConfiguration? config = null)
+    private static async Task<DesignRequestDto> DesignRequest(App app, string agencyId = "agency", CustomRequestStatus status = CustomRequestStatus.InProgress)
     {
-        var request = await DesignRequest(customer); await Receive(agency,request.Id);
+        var id = 0;
+        await app.Inspect(async db =>
+        {
+            var row = new TourDesignRequest
+            {
+                CustomerId = "customer",
+                AgencyId = agencyId,
+                ContactName = "Customer",
+                ContactEmail = "customer@example.test",
+                ContactPhone = "0900000000",
+                Destination = "Da Lat",
+                StartDate = DateTime.UtcNow.Date.AddDays(20),
+                EndDate = DateTime.UtcNow.Date.AddDays(21),
+                NumberOfGuests = 2,
+                Status = status,
+            };
+            db.TourDesignRequests.Add(row);
+            if (status == CustomRequestStatus.InProgress)
+                db.TourDesignRequestAgencies.Add(new TourDesignRequestAgency
+                {
+                    TourDesignRequest = row,
+                    AgencyId = agencyId,
+                    IsHost = true,
+                    Status = "accepted",
+                    RespondedAt = DateTime.UtcNow,
+                });
+            await db.SaveChangesAsync();
+            id = row.Id;
+        });
+        using var scope = app.Services.CreateScope();
+        var requests = scope.ServiceProvider.GetRequiredService<DesignRequestService>();
+        return (await requests.List("customer", false, CancellationToken.None)).Single(r => r.Id == id);
+    }
+    private static async Task<TourDto> Share(HttpClient agency, int id, TourDto plan) => await Read<TourDto>(await agency.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{id}/share", new ShareDesignVersionInput(plan.Revision,plan.Version)));
+    private static async Task<(DesignRequestDto Request, TourDto Plan)> SharedDesign(App app, HttpClient agency, TourConfiguration? config = null)
+    {
+        var request = await DesignRequest(app);
         var draft = await Read<TourDto>(await agency.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{request.Id}/tours", config ?? Complete()),HttpStatusCode.Created);
         var plan = await Read<TourDto>(await agency.PostAsJsonAsync($"{Root}/{draft.Id}/complete",new TourCommand(draft.Revision)));
         return (request,await Share(agency,request.Id,plan));
@@ -21,15 +57,15 @@ public sealed partial class TourFlowTests
         [new ParticipantInput("One",null,null,null,null,null),new ParticipantInput("Two",null,null,null,null,null)],TourVersion:plan.Version,TourRevision:plan.Revision);
 
     [Fact]
-    public async Task Design_customer_can_book_an_unshared_version_when_all_versions_are_shared_after_reopen()
+    public async Task Design_customer_can_book_shared_version_after_reopen()
     {
         await using var app = new App(); await app.Initialize();
         using var customer = await app.Login("customer"); using var agency = await app.Login("agency");
-        var (request, first) = await SharedDesign(customer, agency);
+        var (request, first) = await SharedDesign(app, agency);
         var root = $"/api/v1/agency/tour-design-requests/{request.Id}";
         var second = await Read<TourDto>(await agency.PutAsJsonAsync(root + "/tour",
             new SaveDesignTourInput(first.Revision, first.Configuration with { Name = "Second option" }, CreateNewVersion: true, Version: first.Version)));
-        await Read<TourDto>(await agency.PostAsJsonAsync(root + "/share", new ShareDesignVersionInput(second.Revision, first.Version, ShareAll: true)));
+        await Read<TourDto>(await agency.PostAsJsonAsync(root + "/share", new ShareDesignVersionInput(second.Revision, second.Version)));
         var plans = await Read<TourDto[]>(await customer.GetAsync($"/api/v1/tour-design-requests/{request.Id}/plans"));
         var selected = Assert.Single(plans, p => p.Version == second.Version);
         var booking = await Read<BookingDto>(await customer.PostAsJsonAsync("/api/v1/bookings", DesignBooking(selected)), HttpStatusCode.Created);
@@ -44,24 +80,10 @@ public sealed partial class TourFlowTests
     }
 
     [Fact]
-    public async Task Design_decision_requires_reason_and_only_target_agency_can_receive()
-    {
-        await using var app=new App();await app.Initialize();using var customer=await app.Login("customer");using var agency=await app.Login("agency");using var other=await app.Login("other");
-        var request=await DesignRequest(customer);var url=$"/api/v1/agency/tour-design-requests/{request.Id}/action";
-        Assert.Equal(HttpStatusCode.Forbidden,(await customer.PostAsJsonAsync(url,new DesignRequestAction("review"))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound,(await other.PostAsJsonAsync(url,new DesignRequestAction("review"))).StatusCode);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity,(await agency.PostAsJsonAsync(url,new DesignRequestAction("reject"," "))).StatusCode);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity,(await agency.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{request.Id}/tours",Complete())).StatusCode);
-        var rejected=await Read<DesignRequestDto>(await agency.PostAsJsonAsync(url,new DesignRequestAction("reject","Không đủ nhân sự")));
-        Assert.Equal("rejected",rejected.Status);Assert.Equal("Không đủ nhân sự",rejected.RejectionReason);Assert.NotNull(rejected.RespondedAt);
-        Assert.Equal(rejected.RejectionReason,Assert.Single(await Read<DesignRequestDto[]>(await customer.GetAsync("/api/v1/tour-design-requests"))).RejectionReason);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity,(await agency.PostAsJsonAsync(url,new DesignRequestAction("review"))).StatusCode);
-    }
-    [Fact]
     public async Task Design_save_and_share_are_separate_and_one_request_has_one_tour()
     {
         await using var app=new App();await app.Initialize();using var customer=await app.Login("customer");using var agency=await app.Login("agency");using var other=await app.Login("other");
-        var request=await DesignRequest(customer);await Receive(agency,request.Id);
+        var request=await DesignRequest(app);
         var draft=await Read<TourDto>(await agency.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{request.Id}/tours",Complete()),HttpStatusCode.Created);
         Assert.Empty(await Read<TourDto[]>(await customer.GetAsync($"/api/v1/tour-design-requests/{request.Id}/plans")));
         Assert.Equal(HttpStatusCode.UnprocessableEntity,(await agency.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{request.Id}/tours",Complete())).StatusCode);
@@ -78,7 +100,7 @@ public sealed partial class TourFlowTests
     public async Task Design_customer_books_shared_snapshot_while_agency_has_unshared_changes(bool completeAgain)
     {
         await using var app=new App();await app.Initialize();using var customer=await app.Login("customer");using var agency=await app.Login("agency");
-        var (request,plan)=await SharedDesign(customer,agency);
+        var (request,plan)=await SharedDesign(app,agency);
         var edited=await Read<TourDto>(await agency.PutAsJsonAsync($"/api/v1/agency/tour-design-requests/{request.Id}/tour",new SaveDesignTourInput(plan.Revision,plan.Configuration with {Name="Not shared",BasePrice=9000000},CreateNewVersion:true,Version:plan.Version)));
         if(completeAgain)await Read<TourDto>(await agency.PostAsJsonAsync($"{Root}/{plan.Id}/complete",new TourCommand(edited.Revision)));
         var visible=await Read<TourDto>(await customer.GetAsync($"/api/v1/tour-design-requests/{request.Id}/tour"));Assert.Equal(plan.Configuration.Name,visible.Configuration.Name);Assert.Equal(plan.Version,visible.Version);
@@ -94,7 +116,7 @@ public sealed partial class TourFlowTests
     public async Task Design_shares_any_existing_plan_without_restore_and_booking_freezes_selected_version()
     {
         await using var app=new App();await app.Initialize();using var customer=await app.Login("customer");using var agency=await app.Login("agency");
-        var(request,plan)=await SharedDesign(customer,agency);
+        var(request,plan)=await SharedDesign(app,agency);
         var url=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var next=await Read<TourDto>(await agency.PutAsJsonAsync(url+"/tour",new SaveDesignTourInput(plan.Revision,plan.Configuration with {BasePrice=4000000},CreateNewVersion:true,Version:1)));
         next=await Share(agency,request.Id,next);
@@ -120,7 +142,7 @@ public sealed partial class TourFlowTests
     public async Task Design_clone_copies_owned_tour_without_mutating_source_or_allowing_second_plan()
     {
         await using var app=new App();await app.Initialize();using var customer=await app.Login("customer");using var agency=await app.Login("agency");using var other=await app.Login("other");
-        var source=await Create(agency);var request=await DesignRequest(customer);await Receive(agency,request.Id);
+        var source=await Create(agency);var request=await DesignRequest(app);
         Assert.Equal(HttpStatusCode.NotFound,(await other.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{request.Id}/clone",new DesignCloneInput(source.Id))).StatusCode);
         var clone=await Read<TourDto>(await agency.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{request.Id}/clone",new DesignCloneInput(source.Id)),HttpStatusCode.Created);
         Assert.NotEqual(source.Id,clone.Id);Assert.True(clone.IsRequest);Assert.Equal(request.Id,clone.DesignRequestId);Assert.Null(clone.SharedVersion);
@@ -134,7 +156,7 @@ public sealed partial class TourFlowTests
     {
         await using var app = new App(); await app.Initialize();
         using var customer = await app.Login("customer"); using var agency = await app.Login("agency"); using var other = await app.Login("other");
-        var request = await DesignRequest(customer);
+        var request = await DesignRequest(app);
         var conversation = await Read<System.Text.Json.JsonElement>(await customer.PostAsJsonAsync("/api/v1/chat/conversations", new { userId = "agency" }));
         var chatUrl = $"/api/v1/chat/conversations/{conversation.GetProperty("id").GetInt32()}/messages";
         var context = new TripOps.Service.Chat.ChatContextInput("design-request", request.Id);
@@ -159,7 +181,7 @@ public sealed partial class TourFlowTests
         var config = Complete() with { Timelines = [new TimelineInput(1, "Arrival",
             Activities: [new ActivityInput("Visit", EstimatedTime: TimeSpan.FromHours(9))],
             Accommodations: [new AccommodationInput("Platform hotel", "Da Lat", ServiceId: 102)]), new TimelineInput(2, "Departure")] };
-        var (_, plan) = await SharedDesign(customer, agency, config);
+        var (_, plan) = await SharedDesign(app, agency, config);
         var booking = await Read<BookingDto>(await customer.PostAsJsonAsync("/api/v1/bookings", DesignBooking(plan)), HttpStatusCode.Created);
         var providerRequest = Assert.Single(await Read<ProviderRequestView[]>(await provider.GetAsync("/api/v1/provider/booking-requests")));
         await Read<ProviderRequestView>(await provider.PostAsJsonAsync($"/api/v1/provider/booking-requests/{providerRequest.Id}/respond",

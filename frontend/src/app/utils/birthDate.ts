@@ -20,3 +20,18 @@ export function birthDateToIso(text: string, today = new Date()): string {
   if (date > new Date(today.getFullYear(), today.getMonth(), today.getDate())) return "";
   return `${yyyy}-${mm}-${dd}`;
 }
+
+/**
+ * Ngày sinh lấy từ file Excel hoặc ô nhập → "YYYY-MM-DD", hoặc "" nếu thiếu / không có thật / ở tương lai / trước 1900.
+ * Nhận cả số ngày kiểu Excel (vd 33008) khi ô được định dạng Date.
+ */
+export function validBirthDate(raw: unknown, today = new Date()): string {
+  const text = String(raw ?? "").trim();
+  if (!text) return "";
+  if (/^\d{5}$/.test(text)) {
+    const date = new Date(Date.UTC(1899, 11, 30) + Number(text) * 86400000);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return birthDateToIso(`${pad(date.getUTCDate())}/${pad(date.getUTCMonth() + 1)}/${date.getUTCFullYear()}`, today);
+  }
+  return birthDateToIso(formatBirthDateInput(text), today);
+}

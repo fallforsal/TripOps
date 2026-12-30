@@ -1,11 +1,12 @@
+import { clearFormDrafts } from "@/app/lib/formDraft";
 import { isTravelStyle } from "@/app/data/travelStyles";
 import { ChatTourPage } from "@/app/components/chat/ChatTourPage";
 import { getAllAgencyGuides } from "@/app/services/agencyGuides";
 import { http } from "@/app/lib/http";
 import { completeAgencyTour } from "@/app/services/wf02Tours";
 import { TOURS_CHANGED_EVENT } from "@/app/services/aiTourDraft";
-import { requestAgencies, customerDesignRequests, agencyDesignRequests, submitDesignRequest,
-  cancelDesignRequest, actOnDesignRequest, saveDesignTour, customerRequestPlans } from "@/app/services/customTourRequests";
+import { requestAgencies, customerDesignRequests, agencyDesignRequests,
+  cancelDesignRequest, saveDesignTour, customerRequestPlans } from "@/app/services/customTourRequests";
 import { toast } from "@/app/lib/notifications";
 import { fetchServicePosts, createServicePost, updateServicePost, deleteServicePost,
   approveServicePost, rejectServicePost, toggleServicePost, setServiceAvailability } from "@/app/services/servicePosts";
@@ -77,7 +78,6 @@ import { RegisterScreen } from "@/app/components/RegisterScreen";
 import { UnifiedHeader } from "@/app/components/UnifiedHeader";
 import { HomePage } from "@/app/components/HomePage";
 import { PublicFooter } from "@/app/components/PublicFooter";
-import { UserDashboard } from "@/app/components/user/UserDashboard";
 import { GuideAppDownloadPage } from "@/app/components/guide/GuideAppDownloadPage";
 import { AdminDashboard } from "@/app/components/admin/AdminDashboard";
 import { ProviderDashboard } from "@/app/components/provider/ProviderDashboard";
@@ -102,7 +102,6 @@ import {
   BookingFormPage,
   BookingSubmitData,
 } from "@/app/components/user/BookingFormPage";
-import { CustomTourRequestPage } from "@/app/components/user/CustomTourRequestPage";
 import { UserBookingDetailPage } from "@/app/components/user/UserBookingDetailPage";
 import { AITourRecommenderModal } from "@/app/components/ai/AITourRecommenderModal";
 import { CustomerHeader } from "@/app/components/customer/CustomerHeader";
@@ -113,6 +112,7 @@ import {
 } from "@/app/components/customer/tour-search";
 import { useHistoryScroll } from "@/app/components/customer/useHistoryScroll";
 import { MyRequestsPage } from "@/app/components/customer/MyRequestsPage";
+import { AiTourDesignPage, readAiDesignPrefill, type AiDesignPrefill } from "@/app/components/customer/AiTourDesignPage";
 import { MyComplaintsPage } from "@/app/components/customer/MyComplaintsPage";
 import {
   User,
@@ -162,6 +162,8 @@ function Application() {
   const [showLogin, setShowLogin] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
   const [currentPage, setCurrentPage] = useState<string>("home");
+  /** Trang "Thiết kế tour với AI": thông tin điền sẵn từ khung chat (#/ai-design?dest=...). */
+  const [aiDesignPrefill, setAiDesignPrefill] = useState<AiDesignPrefill>({});
   const [previousPage, setPreviousPage] = useState<string>("home");
   const [tours, setTours] = useState<Tour[]>([]);
   const [toursLoaded, setToursLoaded] = useState(false);
@@ -175,6 +177,8 @@ function Application() {
   const [selectedUserBooking, setSelectedUserBooking] =
     useState<Booking | null>(null);
   const [bookingTour, setBookingTour] = useState<Tour | null>(null);
+  const bookingTourRef = useRef<Tour | null>(bookingTour);
+  bookingTourRef.current = bookingTour;
   const [bookingCustomData, setBookingCustomData] = useState<{
     customHotelChanges?: CustomHotelChange[];
     customMealChanges?: CustomMealChange[];
@@ -184,7 +188,6 @@ function Application() {
   const [providerGroupRequests, setProviderGroupRequests] = useState<
     ProviderGroupReservationRequest[]
   >([]);
-  const [sourceDesignTour, setSourceDesignTour] = useState<Tour | undefined>();
   const [customTourRequests, setCustomTourRequests] = useState<
     CustomTourRequest[]
   >([]);
@@ -363,6 +366,7 @@ function Application() {
       setSessionError(e instanceof Error ? e.message : "Không thể đăng xuất");
       return;
     }
+    clearFormDrafts();
     setUsers([]);
     setCompanies([]);
     setCurrentUser(null);
@@ -437,13 +441,31 @@ function Application() {
         const params = new URLSearchParams(query);
         const requestId=params.get("requestId"), version=Number(params.get("version"));
         if(requestId && version>0) {
+          const active = bookingTourRef.current;
+          if (
+            active &&
+            String(active.id) === tourId &&
+            String(active.customRequestId ?? "") === requestId &&
+            Number(active.version ?? 1) === version
+          ) {
+            setCurrentPage("booking-form");
+            return;
+          }
           setBookingTour(null);
           const expectedHash=window.location.hash;
           void customerRequestPlans(requestId).then(plans=>{
             if(window.location.hash!==expectedHash)return;
             const selected=plans.find(p=>p.id===tourId && p.version===version);
             if(!selected){toast.error("Phiên bản này chưa được Agency cho phép đặt.");return;}
-            setBookingTour(selected);setCurrentPage("booking-form");
+            setBookingTour((current) =>
+              current &&
+              String(current.id) === tourId &&
+              String(current.customRequestId ?? "") === requestId &&
+              Number(current.version ?? 1) === version
+                ? current
+                : selected,
+            );
+            setCurrentPage("booking-form");
           }).catch(e=>toast.error(e instanceof Error?e.message:"Không tải được phiên bản tour."));
           return;
         }
@@ -451,7 +473,7 @@ function Application() {
           (t) => t.id === tourId || t.tourCode === tourId,
         );
         if (found) {
-          setBookingTour(found);
+          setBookingTour((current) => (current?.id === found.id ? current : found));
           setCurrentPage("booking-form");
         }
       } else if (rawHash === "my-bookings") {
@@ -481,8 +503,9 @@ function Application() {
               });
           }
         }
-      } else if (rawHash === "custom-tour") {
-        setCurrentPage("custom-tour");
+      } else if (rawHash === "custom-tour" || rawHash === "ai-design") {
+        setAiDesignPrefill(readAiDesignPrefill(query));
+        setCurrentPage("ai-design");
       } else if (rawHash === "my-requests") {
         setCurrentPage("my-requests");
       } else if (rawHash === "my-complaints") {
@@ -566,8 +589,7 @@ function Application() {
     autoCheckPayment(match[1]);
   }, [currentUser?.role, bookings]);
 
-  const handleNavigate = (page: string, criteria?: TourSearchCriteria, designSource?: Tour) => {
-    if (page === "custom-tour") setSourceDesignTour(designSource);
+  const handleNavigate = (page: string, criteria?: TourSearchCriteria) => {
     navigateForward(() => {
       setCurrentPage(page);
       setSelectedTour(null);
@@ -672,6 +694,7 @@ function Application() {
       return;
     }
     navigateForward(() => {
+      bookingTourRef.current = tour;
       setBookingTour(tour);
       setBookingCustomData(customData ?? null);
       setCurrentPage("booking-form");
@@ -754,7 +777,7 @@ function Application() {
       );
       setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
       if (selectedUserBooking?.id === bookingId) setSelectedUserBooking(updated);
-      toast.success("Đã hủy đơn đặt tour trên máy chủ.");
+      toast.success("Đã hủy đơn đặt tour.");
     } catch (err) {
       // Ví dụ: đơn đã có tiền (409) — máy chủ không cho tự hủy.
       toast.error(err instanceof Error ? err.message : "Không thể hủy đơn đặt tour.");
@@ -812,7 +835,7 @@ function Application() {
     try {
       return await startSignSession(Number(bookingId));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không tạo được mã ký hợp đồng.");
+      toast.error(err instanceof Error ? err.message : "Không tạo được mã xác nhận đặt tour.");
       return null;
     }
   };
@@ -830,11 +853,16 @@ function Application() {
   const handleAgencyCancelBooking = async (bookingId: string, reason: string): Promise<boolean> => {
     try {
       const updated = applyServerBooking(await agencyCancelBooking(Number(bookingId), reason));
-      toast.success(
-        updated.status === "cancelled"
-          ? "Đã hủy đơn đặt tour."
-          : "Đã hủy đơn. Admin sẽ hoàn tiền cho khách theo chính sách.",
-      );
+      if (updated.status !== "cancelled") {
+        // Agency đang giữ tiền TripOps đã ứng: đơn chỉ được hủy sau khi hoàn đủ (48 giờ).
+        toast.warning(
+          "Đơn chưa bị hủy vì bạn đang giữ tiền TripOps đã ứng trước. Hoàn đủ trong 48 giờ thì đơn mới được hủy; " +
+            "quá hạn thì yêu cầu hủy mất hiệu lực và bạn vẫn phải tổ chức tour.",
+        );
+        window.location.hash = "#/agency/finance?tab=liabilities";
+        return true;
+      }
+      toast.success((updated.paidAmount ?? 0) > 0 ? "Đã hủy đơn. Admin sẽ hoàn tiền cho khách theo chính sách." : "Đã hủy đơn đặt tour.");
       return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Không hủy được đơn.");
@@ -944,15 +972,15 @@ function Application() {
       currentUser,
     );
     setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
-    toast.success("Đã từ chối đơn đặt tour trên máy chủ.");
+    toast.success("Đã từ chối đơn đặt tour.");
   };
 
   const handleApproveAndQuoteProviderRequest = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleRejectProviderRequest = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Admin / Company actions
@@ -964,7 +992,7 @@ function Application() {
         currentUser,
       );
       setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
-      toast.success("Đã xác nhận đơn đặt tour trên máy chủ.");
+      toast.success("Đã xác nhận đơn đặt tour.");
       return true;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Không duyệt được đơn. Vui lòng thử lại.");
@@ -973,7 +1001,7 @@ function Application() {
   };
 
   const handleUpdateBookingAgencies = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleUpdateAttractionCheckins = async (bookingId:string,checkins:BookingAttractionCheckin[]) => {
@@ -986,15 +1014,15 @@ function Application() {
   };
 
   const handleUpdateIncidents = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleMarkDepositPaid = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleMarkFullyPaid = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleAssignGuide = async (
@@ -1009,7 +1037,7 @@ function Application() {
       currentUser,
     );
     setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
-    toast.success("Đã phân công hướng dẫn viên trên máy chủ.");
+    toast.success("Đã phân công hướng dẫn viên.");
   };
 
   const handleUpdateAssignedGuides = async (
@@ -1036,11 +1064,11 @@ function Application() {
   };
 
   const handleCreateTour = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleEditTour = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Provider actions
@@ -1054,7 +1082,7 @@ function Application() {
   const handleSubmitService = async (data: Omit<Service, "id" | "status" | "createdAt">) => {
     const created = await createServicePost({ ...data, status: "pending" });
     setServices((previous) => [created, ...previous]);
-    toast.success("Đã gửi bài đăng lên máy chủ, đang chờ Admin duyệt.");
+    toast.success("Đã gửi bài đăng, đang chờ duyệt.");
   };
 
   const handleEditService = (service: Service) => {
@@ -1081,7 +1109,7 @@ function Application() {
   };
 
   const handleUpdateProviderProfile = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Service moderation actions (for Admin)
@@ -1107,48 +1135,48 @@ function Application() {
 
   // Provider actions - Room bookings
   const handleApproveRoomBooking = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleRejectRoomBooking = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Admin actions - Provider approval
   const handleApproveProvider = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleRejectProvider = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Admin actions - User status update
   const handleUpdateUserStatus = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Platform admin - Company management
   const handleApproveCompany = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleRejectCompany = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleSuspendCompany = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Admin updates system bank account
   const handleUpdateSystemBank = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Admin settles completed tour payment to company
   const handleSettleBooking = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Company adjusts total booking price & logs adjustment history
@@ -1228,20 +1256,13 @@ function Application() {
   };
 
   // Custom tour requests
-  const handleSubmitCustomTourRequest = async (data: Omit<CustomTourRequest, "id" | "createdAt" | "status">) => {
-    await submitDesignRequest(data);
-    await refreshCustomRequests();
-  };
-
   const handleCancelCustomTourRequest = async (id: string) => {
     await cancelDesignRequest(id);
     await refreshCustomRequests();
   };
 
-  const handleUpdateCustomTourRequest = async (id: string, update: Partial<CustomTourRequest>) => {
-    if (update.status === "reviewing" || update.status === "rejected")
-      await actOnDesignRequest(id, update.status === "reviewing" ? "review" : "reject", update.rejectionReason);
-    await refreshCustomRequests();
+  const handleUpdateCustomTourRequest = async (_id: string, _update: Partial<CustomTourRequest>) => {
+    await Promise.all([refreshCustomRequests(), refreshTours()]);
   };
 
   // Company admin - tour CRUD
@@ -1330,7 +1351,7 @@ function Application() {
 
   // Tour moderation handlers (Admin)
   const handleApproveTour = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   const handleToggleHideTour = async (id: string, reason?: string) => {
@@ -1350,7 +1371,7 @@ function Application() {
   };
 
   const handleRejectTour = (..._args: any[]) => {
-    toast.error("Chức năng này chưa được triển khai API trong đợt hiện tại.");
+    toast.error("Chức năng này chưa hỗ trợ.");
   };
 
   // Passenger update handler (User / Company)
@@ -1600,15 +1621,14 @@ function Application() {
             : "flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-6"
         }
       >
-        {currentPage === "custom-tour" ? (
-          <CustomTourRequestPage
-            sourceTour={sourceDesignTour}
-            companies={companies}
+        {currentPage === "custom-tour" || currentPage === "ai-design" ? (
+          <AiTourDesignPage
+            key={JSON.stringify(aiDesignPrefill)}
             currentUser={currentUser}
+            prefill={aiDesignPrefill}
             onBack={() => goBack(() => handleNavigate("home"))}
-            onSubmit={handleSubmitCustomTourRequest}
             onShowLogin={() => setShowLogin(true)}
-            onViewMyRequests={() => handleNavigate("my-requests")}
+            onSent={(id) => { window.location.hash = `#/my-requests?requestId=${id}`; }}
           />
         ) : currentPage === "booking-form" && bookingTour ? (
           <ErrorBoundary fallbackTitle="Không thể tải form đặt tour">
@@ -1720,6 +1740,7 @@ function Application() {
               onUpdateRefundAccount={handleUpdateRefundAccount}
               onStartWebSign={handleStartWebSign}
               onRefreshContract={handleRefreshContract}
+              onBookingChanged={(dto) => { applyServerBooking(dto); }}
               onBack={() => {
                 goBack(() => handleNavigate("my-bookings"));
               }}

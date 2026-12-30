@@ -15,7 +15,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");using var admin=await app.Login("admin");
-        var request=await DesignRequest(customer);await Receive(lead,request.Id);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var request=await DesignRequest(app);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var configuration=Complete();
         configuration.Timelines![0]=configuration.Timelines[0] with {
             Accommodations=configuration.Timelines[0].Accommodations!.Select(h=>h.IsDefault?h with {ServiceId=102}:h).ToArray(),
@@ -80,7 +80,7 @@ public sealed partial class TourFlowTests
         var surcharge=new BookingSurchargeInput(50000,"Phụ thu chặng B",removed.TotalAmount,Guid.NewGuid(),"other");
         Assert.Equal(HttpStatusCode.Forbidden,(await partner.PostAsJsonAsync(baseUrl+"/surcharges",surcharge)).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,(await lead.PostAsJsonAsync(baseUrl+"/surcharges",surcharge with {BeneficiaryAgencyId="pending"})).StatusCode);
-        var charged=await Read<BookingDto>(await lead.PostAsJsonAsync(baseUrl+"/surcharges",surcharge));
+        var charged=await SurchargeConsent.Charge(lead,customer,created.Id,surcharge);
         var audit=await Read<BookingDto>(await admin.GetAsync($"/api/v1/admin/bookings/{created.Id}/allocations"));
         Assert.Equal(1550000,audit.BookingAgencies!.Single(a=>a.AgencyId=="other").FinalAmount);
         Assert.Equal(2250000,audit.BookingAgencies!.Single(a=>a.AgencyId=="agency").FinalAmount);
@@ -160,7 +160,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var request=await DesignRequest(customer);await Receive(lead,request.Id);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var request=await DesignRequest(app);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var configuration=Complete();
         configuration.Timelines![0]=configuration.Timelines[0] with {
             Accommodations=configuration.Timelines[0].Accommodations!.Select(h=>h.IsDefault?h with {ServiceId=102}:h).ToArray(),
@@ -210,7 +210,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var request=await DesignRequest(customer);await Receive(lead,request.Id);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var request=await DesignRequest(app);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var configuration=Complete();
         configuration.Timelines![0]=configuration.Timelines[0] with {
             Accommodations=configuration.Timelines[0].Accommodations!.Select(h=>h.IsDefault?h with {ServiceId=102}:h).ToArray(),

@@ -123,7 +123,7 @@ public sealed class AccountService(TripOpsDbContext db, CloudinaryStorage storag
             throw new AccountException(400, "Xác nhận mật khẩu không khớp.");
         var guide = await db.Users.SingleOrDefaultAsync(u => u.Id == guideId &&
             u.Role == UserRole.TourGuide && u.AgencyId == agencyId, ct)
-            ?? throw new AccountException(404, "Không tìm thấy tài khoản HDV thuộc Agency của bạn. Hồ sơ mẫu chưa có trong database không thể đổi mật khẩu.");
+            ?? throw new AccountException(404, "Không tìm thấy tài khoản hướng dẫn viên thuộc công ty của bạn.");
         guide.PasswordHash = hasher.HashPassword(guide, request.NewPassword);
         PasswordService.RecordPasswordChange(guide, DateTime.UtcNow, mustChangePassword: true);
         await db.SaveChangesAsync(ct);
@@ -141,7 +141,8 @@ public sealed class AccountService(TripOpsDbContext db, CloudinaryStorage storag
         var url = user.BusinessProfile?.BusinessLicenseUrl;
         if (image is not null) url = await storage.Upload(id, image, mime!, ct);
         if (url is null) throw new AccountException(400, "Vui lòng tải ảnh giấy phép.");
-        var profile = user.BusinessProfile ?? new BusinessProfile { UserId = user.Id };
+        var profile = user.BusinessProfile ?? new BusinessProfile { UserId = user.Id,
+            DepositRequired = user.Role == UserRole.TravelAgency ? BusinessProfile.DefaultAgencyDeposit : 0 };
         if (user.BusinessProfile is null) db.BusinessProfiles.Add(profile);
         profile.BusinessName = request.BusinessName.Trim(); profile.TaxCode = request.TaxCode.Trim();
         profile.BusinessAddress = request.BusinessAddress.Trim(); profile.Description = request.Description?.Trim();
@@ -282,13 +283,14 @@ public sealed class AccountService(TripOpsDbContext db, CloudinaryStorage storag
             if (new[] { request.BusinessName, request.TaxCode, request.BusinessAddress, request.BusinessLicenseUrl }.Any(string.IsNullOrWhiteSpace))
                 throw new AccountException(400, "Vui lòng nhập đủ tên doanh nghiệp, mã số thuế, địa chỉ và liên kết giấy phép.");
             if (!Uri.TryCreate(request.BusinessLicenseUrl, UriKind.Absolute, out var license) || license.Scheme is not ("http" or "https"))
-                throw new AccountException(400, "Liên kết giấy phép phải là URL HTTP hoặc HTTPS.");
+                throw new AccountException(400, "Ảnh giấy phép không hợp lệ. Vui lòng tải ảnh lên lại.");
             if (await db.BusinessProfiles.AnyAsync(p => p.TaxCode == request.TaxCode!.Trim(), ct))
                 throw new AccountException(409, "Mã số thuế đã được sử dụng.");
             user.BusinessProfile = new BusinessProfile { UserId = user.Id, BusinessName = request.BusinessName!.Trim(),
                 TaxCode = request.TaxCode!.Trim(), BusinessAddress = request.BusinessAddress!.Trim(),
                 BusinessLicenseUrl = request.BusinessLicenseUrl!.Trim(), Description = request.Description?.Trim(),
-                Status = BusinessProfileStatus.Approved, ApprovedAt = DateTime.UtcNow };
+                Status = BusinessProfileStatus.Approved, ApprovedAt = DateTime.UtcNow,
+                DepositRequired = role == UserRole.TravelAgency ? BusinessProfile.DefaultAgencyDeposit : 0 };
         }
         if (role == UserRole.TourGuide)
         {

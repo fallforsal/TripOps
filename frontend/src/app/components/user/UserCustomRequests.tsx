@@ -36,6 +36,7 @@ const STATUS_CONFIG: Record<
   CustomTourRequest["status"],
   { label: string; color: string; icon: React.ReactNode }
 > = {
+  open: { label: "Đang nhận báo giá", color: "bg-sky-50 text-[#075985] border-sky-200", icon: <Clock className="w-3.5 h-3.5" /> },
   booked: { label: "Đã đặt tour", color: "bg-emerald-50 text-emerald-700", icon: <CheckCircle className="w-3.5 h-3.5" /> },
   closed: { label: "Đã đóng", color: "bg-slate-100 text-slate-600", icon: <XCircle className="w-3.5 h-3.5" /> },
   pending: { label: "Chờ xử lý", color: "bg-gray-100 text-gray-600 border-gray-200", icon: <Clock className="w-3.5 h-3.5" /> },
@@ -417,7 +418,7 @@ export function UserCustomRequests({
                     </div>
 
                     <p className="text-gray-700 text-xs leading-relaxed">
-                      Để mang đến trải nghiệm tuyệt vời nhất cho đoàn, chuyến đi được hợp tác điều phối giữa <strong>Đơn vị chủ trì</strong> (chịu trách nhiệm ký kết hợp đồng, bảo hiểm và xe vận chuyển chính) cùng <strong>Công ty bản địa chuyên tuyến</strong> (cung cấp HDV am hiểu phong tục và dịch vụ chuyên sâu tại chỗ).
+                      Để mang đến trải nghiệm tuyệt vời nhất cho đoàn, chuyến đi được hợp tác điều phối giữa <strong>Đơn vị chủ trì</strong> (chịu trách nhiệm chính với đoàn, bảo hiểm và xe vận chuyển chính) cùng <strong>Công ty bản địa chuyên tuyến</strong> (cung cấp HDV am hiểu phong tục và dịch vụ chuyên sâu tại chỗ).
                     </p>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

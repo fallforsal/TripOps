@@ -84,7 +84,7 @@ public sealed partial class BookingQuotationService
     }
 
     public async Task NotifyAllianceBooking(Booking b,CancellationToken ct) {
-        NotifyAgencies(b,$"Có booking {b.BookingCode}. Vui lòng xem danh sách khách và điều phối chặng của công ty.");
+        NotifyAgencies(b,$"Có đơn đặt tour mới {b.BookingCode}. Vui lòng xem danh sách khách và phần hành trình công ty bạn phụ trách.");
         await Db.SaveChangesAsync(ct);
     }
 }

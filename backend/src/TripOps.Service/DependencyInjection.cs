@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<Tours.TourService>();
         services.AddScoped<Tours.AgencyDiscoveryService>();
         services.AddScoped<Tours.DesignRequestService>();
+        services.AddScoped<Tours.OpenTourRequestService>();
         services.AddScoped<Notifications.WorkflowNotificationService>();
         services.AddScoped<Bookings.BookingQuotationService>();
         // Đọc cấu hình lúc dựng service (không đọc sớm) để appsettings/user-secrets/test override đều có hiệu lực.
@@ -48,6 +49,8 @@ public static class DependencyInjection
         services.AddSingleton(sp => Settlements.SettlementOptions.From(sp.GetRequiredService<IConfiguration>()));
         services.AddScoped<Settlements.AgencySettlementService>();
         services.AddHostedService<Settlements.SettlementWorker>();
+        services.AddScoped<Settlements.AgencyLiabilityService>();
+        services.AddHostedService<Settlements.AgencyLiabilityWorker>();
         // Agency chủ trì xem (chỉ đọc) lịch sử hoàn tiền của khách — UC-068/UC-069.
         services.AddScoped<Refunds.AgencyRefundsService>();
         // Đánh giá tour (sao Agency tính bằng công thức) và khiếu nại khách ↔ Admin.
@@ -71,6 +74,10 @@ public static class DependencyInjection
         services.AddScoped<Ai.CustomerProfileReply>();
         services.AddScoped<Ai.GuestAssistantService>();
         services.AddScoped<Ai.AgencyAssistantService>();
+        // Trợ lý Agency: công cụ chỉ đọc booking của chính Agency; kiểm tra tour + giá tạm tính (code tính, AI chỉ giải thích).
+        services.AddScoped<Ai.AgencyBookingTools>();
+        services.AddScoped<Tours.TourReviewService>();
+        services.AddScoped<Ai.AgencyTourReviewTool>();
         return services;
     }
 }

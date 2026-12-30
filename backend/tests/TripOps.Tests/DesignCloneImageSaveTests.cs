@@ -15,8 +15,7 @@ public sealed partial class TourFlowTests
         using var agency = await app.Login("agency");
         using var customer = await app.Login("customer");
         var source = await Create(agency);
-        var request = await DesignRequest(customer);
-        await Receive(agency, request.Id);
+        var request = await DesignRequest(app);
         var url = $"/api/v1/agency/tour-design-requests/{request.Id}";
         var clone = await Read<TourDto>(await agency.PostAsJsonAsync(url + "/clone", new DesignCloneInput(source.Id)), HttpStatusCode.Created);
 

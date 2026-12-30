@@ -16,7 +16,6 @@ import {
   ChevronDown,
   ChevronUp,
   TrendingUp,
-  DollarSign,
 } from "lucide-react";
 import { RejectServiceModal } from "./RejectServiceModal";
 

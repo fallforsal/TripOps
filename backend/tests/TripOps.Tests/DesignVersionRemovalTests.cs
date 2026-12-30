@@ -12,7 +12,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var request=await DesignRequest(customer);await Receive(lead,request.Id);
+        var request=await DesignRequest(app);
         var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var v1=await Read<TourDto>(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(null,Complete(),true)));
         var v2=await Read<TourDto>(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(v1.Revision,v1.Configuration,true,CreateNewVersion:true,Version:1)));
@@ -43,7 +43,7 @@ public sealed partial class TourFlowTests
         var untouched=await Read<TourDto>(await lead.GetAsync(root+"/versions/2"));
         Assert.Equal(v2.Configuration.Name,untouched.Configuration.Name);Assert.Equal(v2.Configuration.BasePrice,untouched.Configuration.BasePrice);
         Assert.Equal(HttpStatusCode.NoContent,(await partner.PostAsJsonAsync(root+"/lifecycle",new DesignLifecycleInput("archive"))).StatusCode);
-        await app.Inspect(async db=>Assert.Contains(await db.WorkflowNotifications.Where(n=>n.UserId=="other" && n.RequestId==request.Id).ToListAsync(),n=>n.Message.Contains("gỡ bạn khỏi phiên bản v1")));
+        await app.Inspect(async db=>Assert.Contains(await db.WorkflowNotifications.Where(n=>n.UserId=="other" && n.RequestId==request.Id).ToListAsync(),n=>n.Message.Contains("gỡ bạn khỏi phiên bản 1")));
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var request=await DesignRequest(customer);await Receive(lead,request.Id);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
+        var request=await DesignRequest(app);var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         await Read<TourDto>(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(null,Complete(),true)));
         await Read<DesignCoHostDto[]>(await lead.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other",Version:1)));
         Assert.Equal(HttpStatusCode.NoContent,(await partner.PostAsJsonAsync(root+"/co-hosts/decision",new DesignCoHostDecision("accept",Version:1))).StatusCode);

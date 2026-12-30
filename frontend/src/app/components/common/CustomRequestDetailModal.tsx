@@ -1,6 +1,7 @@
 import { confirmAction } from "@/app/lib/notificationDialogs";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { CustomTourRequest, Tour } from "@/app/types";
+import { agencyOpenRequest, planToRequestItinerary, type RequestItineraryDay } from "@/app/services/openRequests";
 import {
   Dialog,
   DialogContent,
@@ -35,7 +36,8 @@ import {
   Briefcase,
 } from "lucide-react";
 import { toast } from "@/app/lib/notifications";
-import { DesignRequestAgencyActions, type DesignRequestDecision } from "@/app/components/agency/DesignRequestAgencyActions";
+import { customerNote } from "@/app/lib/requestNote";
+import { ChosenAgencyCard } from "@/app/components/customer/ChosenAgencyCard";
 
 export interface CustomRequestDetailModalProps {
   isOpen: boolean;
@@ -48,14 +50,15 @@ export interface CustomRequestDetailModalProps {
   onViewTour?: (tour: Tour) => void;
   onCancelRequest?: (requestId: string) => Promise<void> | void;
   onBookTour?: (tour: Tour) => Promise<void> | void;
-  agencyActionBusy?: boolean;
-  onAgencyDecision?: (request: CustomTourRequest, decision: DesignRequestDecision) => Promise<void>;
+  /** Lộ trình dự kiến (yêu cầu mở): mỗi ngày kèm các hoạt động, không ghi giờ. */
+  itinerary?: { day: number; title: string; items: string[] }[];
 }
 
 const STATUS_CONFIG: Record<
   CustomTourRequest["status"],
   { label: string; bg: string; text: string; border: string; icon: React.ReactNode }
 > = {
+  open: { label: "Đang nhận báo giá", bg: "bg-sky-50", text: "text-[#075985]", border: "border-sky-200", icon: <Clock className="w-3.5 h-3.5" /> },
   booked: { label: "Đã đặt tour", bg: "bg-emerald-50", text: "text-emerald-800", border: "border-emerald-200", icon: <CheckCircle2 className="w-3.5 h-3.5" /> },
   closed: { label: "Đã đóng", bg: "bg-slate-100", text: "text-slate-600", border: "border-slate-200", icon: <XCircle className="w-3.5 h-3.5" /> },
   pending: {
@@ -151,12 +154,26 @@ export function CustomRequestDetailModal({
   onViewTour,
   onCancelRequest,
   onBookTour,
-  agencyActionBusy = false,
-  onAgencyDecision,
+  itinerary,
 }: CustomRequestDetailModalProps) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [fetchedItinerary, setFetchedItinerary] = useState<{ requestId: string; days: RequestItineraryDay[] } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || userRole !== "agency" || itinerary || !request?.id || !/^\d+$/.test(request.id)) return;
+    let alive = true;
+    const controller = new AbortController();
+    void agencyOpenRequest(Number(request.id), controller.signal)
+      .then((detail) => {
+        if (!alive || !detail.plan) return;
+        setFetchedItinerary({ requestId: request.id, days: planToRequestItinerary(detail.plan) });
+      })
+      .catch(() => undefined);
+    return () => { alive = false; controller.abort(); };
+  }, [isOpen, userRole, itinerary, request?.id]);
 
   if (!request) return null;
+  const displayItinerary = itinerary ?? (fetchedItinerary?.requestId === request.id ? fetchedItinerary.days : undefined);
   const Title = embedded ? "h2" : DialogTitle;
   const Description = embedded ? "p" : DialogDescription;
 
@@ -213,17 +230,16 @@ export function CustomRequestDetailModal({
           <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-4 space-y-3">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#075985]">
               <Building2 className="w-4 h-4 text-[#075985]" />
-              <span>1. Đơn vị Lữ hành phụ trách (Travel Agency)</span>
+              <span>1. {userRole === "customer" ? "Công ty lữ hành phụ trách" : "Đơn vị Lữ hành phụ trách (Travel Agency)"}</span>
             </div>
 
-            <div className="text-xs bg-white p-3.5 rounded-lg border border-slate-200">
-              <div>
-                <span className="text-slate-400 block font-medium">Công ty lữ hành:</span>
-                <span className="text-sm font-bold text-slate-900 block mt-0.5">
-                  {request.targetCompanyName || "TripOps Travel"}
-                </span>
+            {request.targetCompanyId ? (
+              <ChosenAgencyCard variant="section" agencyId={request.targetCompanyId} fallbackName={request.targetCompanyName} />
+            ) : (
+              <div className="text-xs bg-white p-3.5 rounded-lg border border-slate-200 text-slate-500">
+                Chưa chọn công ty lữ hành.
               </div>
-            </div>
+            )}
           </div>
 
           {request.rejectionReason && <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><strong>Lý do Agency từ chối:</strong><p className="mt-1 whitespace-pre-wrap">{request.rejectionReason}</p></div>}
@@ -279,12 +295,16 @@ export function CustomRequestDetailModal({
               <div className="sm:col-span-2">
                 <span className="text-slate-400 block font-medium">Email người liên hệ:</span>
                 <div className="flex items-center gap-2 mt-0.5">
-                  <a
-                    href={`mailto:${request.contactEmail}`}
-                    className="text-xs font-semibold text-[#075985] hover:underline"
-                  >
-                    {request.contactEmail}
-                  </a>
+                  {request.contactEmail ? (
+                    <a
+                      href={`mailto:${request.contactEmail}`}
+                      className="text-xs font-semibold text-[#075985] hover:underline"
+                    >
+                      {request.contactEmail}
+                    </a>
+                  ) : (
+                    <span className="text-xs font-bold text-[#075985]">—</span>
+                  )}
                   {request.contactEmail && (
                     <button
                       type="button"
@@ -375,7 +395,7 @@ export function CustomRequestDetailModal({
               {/* Tiêu chuẩn khách sạn */}
               <div>
                 <span className="text-slate-400 block font-medium">Tiêu chuẩn khách sạn / lưu trú:</span>
-                <span className="text-xs font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200 inline-block mt-0.5">
+                <span className="text-sm font-bold text-slate-900 block mt-0.5">
                   {request.hotelStars
                     ? request.hotelStars === "homestay"
                       ? "Homestay / Trải nghiệm bản địa"
@@ -387,19 +407,39 @@ export function CustomRequestDetailModal({
               </div>
             </div>
 
-            {/* Ghi chú & Yêu cầu riêng */}
-            {request.additionalInfo ? (
+            {/* Lộ trình dự kiến do AI gợi ý lúc khách gửi yêu cầu */}
+            {displayItinerary && displayItinerary.length > 0 && (
+              <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-3">
+                <span className="text-xs font-semibold text-slate-700 block">Lộ trình dự kiến (AI tạo cho khách):</span>
+                <ol className="space-y-3">
+                  {displayItinerary.map((d) => (
+                    <li key={d.day} className="text-xs text-slate-600">
+                      <b className="text-slate-900">Ngày {d.day}: {d.title}</b>
+                      {d.items.length > 0 && (
+                        <ul className="mt-1 space-y-0.5 pl-1">
+                          {d.items.map((item, i) => (
+                            <li key={i} className="flex items-start gap-1.5">
+                              <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#075985]" aria-hidden="true" />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
+            {/* Chỉ hiện khi khách tự ghi (không hiện dòng tiêu chuẩn/giá hệ thống tự ghi ở yêu cầu cũ). */}
+            {customerNote(request.additionalInfo) && (
               <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-1">
                 <span className="text-xs font-semibold text-slate-700 block">
                   Sở thích ẩm thực, hoạt động đặc thù hoặc lưu ý riêng của đoàn:
                 </span>
-                <p className="text-xs text-slate-800 italic leading-relaxed bg-[#F8FAFC] p-3 rounded-md border border-slate-200">
-                  "{request.additionalInfo}"
+                <p className="whitespace-pre-wrap text-xs text-slate-800 italic leading-relaxed bg-[#F8FAFC] p-3 rounded-md border border-slate-200">
+                  "{customerNote(request.additionalInfo)}"
                 </p>
-              </div>
-            ) : (
-              <div className="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-400 italic">
-                Khách hàng không có ghi chú thêm về ẩm thực hoặc hoạt động đặc thù.
               </div>
             )}
           </div>
@@ -418,18 +458,9 @@ export function CustomRequestDetailModal({
 
           <div className="flex flex-wrap items-center justify-end gap-2">
             {/* Agency Actions */}
-            {userRole === "agency" && onAgencyDecision && (
-              <DesignRequestAgencyActions
-                request={request}
-                hasTour={Boolean(matchingTour)}
-                busy={agencyActionBusy}
-                onDecide={onAgencyDecision}
-              />
-            )}
             {userRole === "agency" && onStartDesignTour && request.status !== "pending" && ["reviewing","designed"].includes(request.status) && (
               <Button
                 type="button"
-                disabled={agencyActionBusy}
                 onClick={() => {
                   onClose();
                   onStartDesignTour(request, matchingTour || null);

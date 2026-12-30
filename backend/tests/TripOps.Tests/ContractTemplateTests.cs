@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
 using TripOps.Service.Bookings;
 using TripOps.Service.Contracts;
 using TripOps.Service.Payments;
@@ -7,7 +8,7 @@ using TripOps.Service.Tours;
 
 namespace TripOps.Tests;
 
-// Mẫu hợp đồng riêng của Agency: chính sách hủy do Agency soạn được dùng để tính phí thật, booking giữ bản chụp lúc đặt.
+// Điều khoản hợp đồng: bảng phí hủy và các điều do TripOps ban hành, áp dụng chung; booking giữ bản chụp lúc đặt.
 public sealed partial class BookingFlowTests
 {
     private static ContractTemplateRequest CustomTemplate(string? extra = "Khách mang theo CCCD bản gốc.") => new(
@@ -32,8 +33,9 @@ public sealed partial class BookingFlowTests
             terms.TableRows().Select(r => r.Range));
         Assert.Equal(["10%", "40%", "80%", "100%", "100%"], terms.TableRows().Select(r => r.Fee));
 
-        // Mặc định TripOps giữ nguyên bảng cũ.
-        Assert.Equal(25m, CancellationPolicy.FeePercent(15, false));
+        // Bảng mặc định TripOps: 20% / 40% / 60% / 80%, còn 1–2 ngày 100%.
+        Assert.Equal(40m, CancellationPolicy.FeePercent(15, false));
+        Assert.Equal(100m, CancellationPolicy.FeePercent(2, false));
         Assert.Same(ContractTerms.Default, ContractTerms.Parse(null));
         Assert.Same(ContractTerms.Default, ContractTerms.Parse("{not json"));
         var roundTrip = ContractTerms.Parse(ContractTerms.Validate(CustomTemplate().Tiers, "x", "y").ToJson());
@@ -73,74 +75,6 @@ public sealed partial class BookingFlowTests
     }
 
     [Fact]
-    public async Task Agency_template_is_saved_validated_and_shown_on_the_public_tour()
-    {
-        using var app = new App(); await app.Initialize();
-        var agency = await app.Client("agency1@example.test");
-        var initial = (await agency.GetFromJsonAsync<ContractTemplateDto>("/api/v1/agency/contract-template"))!;
-        Assert.True(initial.IsDefault);
-        Assert.Equal(25m, initial.Tiers.Single(t => t.MinDays == 15).FeePercent);
-
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agency.PutAsJsonAsync("/api/v1/agency/contract-template",
-            new ContractTemplateRequest([new CancellationTier(30, 50m), new CancellationTier(7, 20m)], null, null))).StatusCode);
-        var customer = await app.Client("customer1@example.test");
-        Assert.Equal(HttpStatusCode.Forbidden, (await customer.PutAsJsonAsync("/api/v1/agency/contract-template", CustomTemplate())).StatusCode);
-
-        var saved = await Read<ContractTemplateDto>(await agency.PutAsJsonAsync("/api/v1/agency/contract-template", CustomTemplate()));
-        Assert.False(saved.IsDefault);
-        Assert.Equal([30, 14, 5], saved.Tiers.Select(t => t.MinDays));
-        Assert.Equal("Khách mang theo CCCD bản gốc.", saved.AdditionalTerms);
-        var again = (await agency.GetFromJsonAsync<ContractTemplateDto>("/api/v1/agency/contract-template"))!;
-        Assert.Equal(saved.Tiers, again.Tiers);
-
-        // Agency khác vẫn dùng mặc định; trang tour công khai hiển thị chính sách của Agency sở hữu tour.
-        var other = (await (await app.Client("agency2@example.test")).GetFromJsonAsync<ContractTemplateDto>("/api/v1/agency/contract-template"))!;
-        Assert.True(other.IsDefault);
-        var tour = (await app.CreateClient().GetFromJsonAsync<PublicTourDto>("/api/v1/tours/1"))!;
-        Assert.Equal("40%", tour.CancellationPolicy!.Rows.Single(r => r.Range == "Từ 14 đến 29 ngày").Fee);
-        Assert.Equal("Mùa cao điểm Tết áp dụng như ngày thường.", tour.CancellationPolicy.Note);
-        Assert.False(tour.CancellationPolicy.IsDefault);
-    }
-
-    [Fact]
-    public async Task Customer_cancellation_uses_the_policy_snapshot_taken_when_booking()
-    {
-        var clock = new TestClock { Fixed = DateTime.UtcNow };
-        using var app = PayOsApp(new FakePayOs(), clock); await app.Initialize();
-        var agency = await app.Client("agency1@example.test");
-        await Read<ContractTemplateDto>(await agency.PutAsJsonAsync("/api/v1/agency/contract-template", CustomTemplate()));
-
-        var (customer, _, booking) = await ApprovedBooking(app, Sample() with { StartDate = DateTime.UtcNow.Date.AddDays(20) });
-        await Read<BookingDto>(await customer.PostAsJsonAsync($"/api/v1/bookings/{booking.Id}/deposit", new BookingDepositRequest(1500000, "DEP-T1", null)));
-
-        // Agency đổi mẫu sau khi khách đã đặt: đơn cũ vẫn theo bản chụp (còn 16 ngày → mốc 14 ngày → 40%).
-        await Read<ContractTemplateDto>(await agency.PutAsJsonAsync("/api/v1/agency/contract-template",
-            new ContractTemplateRequest([new CancellationTier(1, 0m)], null, null)));
-        clock.Fixed = clock.Fixed.Value.AddDays(4);
-        var quote = (await customer.GetFromJsonAsync<CancellationQuoteDto>($"/api/v1/bookings/{booking.Id}/cancellation-quote"))!;
-        Assert.Equal("customer", quote.Mode);
-        Assert.Equal(40m, quote.FeePercent);
-        Assert.Equal(1200000m, quote.Fee);      // 40% × 3.000.000đ
-        Assert.Equal(300000m, quote.RefundAmount);
-        Assert.Equal("40%", quote.Policy!.Rows.Single(r => r.Range == "Từ 14 đến 29 ngày").Fee);
-
-        var cancelled = await Read<BookingDto>(await customer.PostAsJsonAsync($"/api/v1/bookings/{booking.Id}/cancellation-requests", CancelWithBank()));
-        Assert.Equal("Cancelled", cancelled.Status);
-        Assert.Equal(300000m, cancelled.Cancellation!.SuggestedRefund);
-
-        // Đơn mới đặt sau khi đổi mẫu dùng chính sách mới (0% từ 1 ngày).
-        var (_, _, second) = await ApprovedBooking(app, Sample() with { StartDate = DateTime.UtcNow.Date.AddDays(20) });
-        await Read<BookingDto>(await customer.PostAsJsonAsync($"/api/v1/bookings/{second.Id}/deposit", new BookingDepositRequest(1500000, "DEP-T2", null)));
-        clock.Fixed = clock.Fixed.Value.AddDays(4);
-        var secondQuote = (await customer.GetFromJsonAsync<CancellationQuoteDto>($"/api/v1/bookings/{second.Id}/cancellation-quote"))!;
-        Assert.Equal(0m, secondQuote.FeePercent);
-        Assert.Equal(1500000m, secondQuote.RefundAmount);
-
-        // Hợp đồng của đơn đang hiệu lực tải được theo chính sách trong bản chụp của đơn đó.
-        Assert.Equal(HttpStatusCode.OK, (await customer.GetAsync($"/api/v1/files/contracts/{second.Id}/document")).StatusCode);
-    }
-
-    [Fact]
     public void Clauses_keep_only_real_edits_and_fall_back_to_default()
     {
         var payment = ContractClauses.Get(ContractClauses.Payment).DefaultText;
@@ -170,98 +104,33 @@ public sealed partial class BookingFlowTests
     }
 
     [Fact]
-    public async Task Agency_sees_all_clauses_edits_and_restores_them()
+    public async Task Every_tour_uses_the_tripops_policy_and_a_saved_agency_template_no_longer_applies()
     {
-        using var app = new App(); await app.Initialize();
-        var agency = await app.Client("agency1@example.test");
-        var initial = (await agency.GetFromJsonAsync<ContractTemplateDto>("/api/v1/agency/contract-template"))!;
-        Assert.Equal(["program", "price", "payment", "cancellation", "changes", "duties", "closing"], initial.Clauses.Select(c => c.Key));
-        Assert.All(initial.Clauses, c => { Assert.False(c.IsCustom); Assert.Equal(c.DefaultText, c.Text); });
+        var clock = new TestClock { Fixed = DateTime.UtcNow };
+        using var app = PayOsApp(new FakePayOs(), clock); await app.Initialize();
+        // Mẫu Agency lưu trước đây (0% tới sát ngày) không còn được dùng cho tour hay đơn mới.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TripOps.Data.TripOpsDbContext>();
+            var agencyId = db.Users.Single(u => u.Email == "agency1@example.test").Id;
+            db.AgencyContractTemplates.Add(new TripOps.Data.Entities.AgencyContractTemplate
+            {
+                AgencyId = agencyId, Name = "Cũ", IsActive = true,
+                CancellationTiers = ContractTerms.Validate([new CancellationTier(1, 0m)], null, null).TiersJson(),
+            });
+            await db.SaveChangesAsync();
+        }
 
-        var saved = await Read<ContractTemplateDto>(await agency.PutAsJsonAsync("/api/v1/agency/contract-template",
-            CustomTemplate() with { Clauses = new Dictionary<string, string?> { ["changes"] = "1. Bên A được đổi khách sạn cùng hạng." } }));
-        var changes = saved.Clauses.Single(c => c.Key == "changes");
-        Assert.True(changes.IsCustom);
-        Assert.Equal("1. Bên A được đổi khách sạn cùng hạng.", changes.Text);
-        Assert.False(saved.Clauses.Single(c => c.Key == "duties").IsCustom);
+        var tour = (await app.CreateClient().GetFromJsonAsync<PublicTourDto>("/api/v1/tours/1"))!;
+        Assert.True(tour.CancellationPolicy!.IsDefault);
+        Assert.Equal(["20%", "40%", "60%", "80%", "100%", "100%"], tour.CancellationPolicy.Rows.Select(r => r.Fee));
 
-        var restored = await Read<ContractTemplateDto>(await agency.PutAsJsonAsync("/api/v1/agency/contract-template", CustomTemplate()));
-        Assert.All(restored.Clauses, c => Assert.False(c.IsCustom));
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agency.PutAsJsonAsync("/api/v1/agency/contract-template",
-            CustomTemplate() with { Clauses = new Dictionary<string, string?> { ["unknown"] = "x" } })).StatusCode);
-    }
-
-    [Fact]
-    public async Task Agency_previews_unsaved_template_and_customer_sees_saved_sample_on_tour()
-    {
-        using var app = new App(); await app.Initialize();
-        var agency = await app.Client("agency1@example.test");
-        var draft = CustomTemplate() with { Clauses = new Dictionary<string, string?> { ["duties"] = "• Bên A: đón khách tại khách sạn." } };
-        var preview = await agency.PostAsJsonAsync("/api/v1/files/contract-template/preview", draft);
-        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
-        Assert.Equal("application/pdf", preview.Content.Headers.ContentType?.MediaType);
-        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString((await preview.Content.ReadAsByteArrayAsync())[..4]));
-        // Xem trước không lưu mẫu.
-        Assert.True((await agency.GetFromJsonAsync<ContractTemplateDto>("/api/v1/agency/contract-template"))!.IsDefault);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agency.PostAsJsonAsync("/api/v1/files/contract-template/preview",
-            new ContractTemplateRequest([], null, null))).StatusCode);
-        var customer = await app.Client("customer1@example.test");
-        Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsJsonAsync("/api/v1/files/contract-template/preview", draft)).StatusCode);
-
-        // Khách (chưa đăng nhập) xem hợp đồng mẫu của tour công khai.
-        var sample = await app.CreateClient().GetAsync("/api/v1/files/tours/1/contract-sample");
-        Assert.Equal(HttpStatusCode.OK, sample.StatusCode);
-        Assert.Equal("application/pdf", sample.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(HttpStatusCode.NotFound, (await app.CreateClient().GetAsync("/api/v1/files/tours/999999/contract-sample")).StatusCode);
-    }
-
-    [Fact]
-    public async Task Agency_keeps_several_named_templates_and_switches_back_to_an_old_one()
-    {
-        using var app = new App(); await app.Initialize();
-        var agency = await app.Client("agency1@example.test");
-        var guest = app.CreateClient();
-        async Task<string> PublicFee() =>
-            (await guest.GetFromJsonAsync<PublicTourDto>("/api/v1/tours/1"))!.CancellationPolicy!.Rows.First().Fee;
-
-        var normal = await Read<ContractTemplateDto>(await agency.PostAsJsonAsync("/api/v1/agency/contract-templates",
-            new ContractTemplateRequest([new CancellationTier(30, 0m), new CancellationTier(7, 50m)], null, null, Name: "Mùa thường", Activate: true)));
-        var tet = await Read<ContractTemplateDto>(await agency.PostAsJsonAsync("/api/v1/agency/contract-templates",
-            new ContractTemplateRequest([new CancellationTier(45, 30m), new CancellationTier(10, 80m)], "Áp dụng dịp Tết", null, Name: "Lễ Tết")));
-        Assert.True(normal.IsActive);
-        Assert.False(tet.IsActive);
-        Assert.Equal("0%", await PublicFee()); // mẫu đang áp dụng: Mùa thường
-
-        var list = (await agency.GetFromJsonAsync<List<ContractTemplateSummaryDto>>("/api/v1/agency/contract-templates"))!;
-        Assert.Equal(["Mùa thường", "Lễ Tết"], list.Select(t => t.Name)); // mẫu đang áp dụng đứng đầu
-        Assert.Equal("từ 45 ngày 30% · từ 10 ngày 80%", list[1].CancellationSummary);
-
-        // Tết tới: chọn "Lễ Tết"; hết Tết: dùng lại "Mùa thường" mà không phải nhập lại.
-        Assert.True((await Read<ContractTemplateDto>(await agency.PostAsync($"/api/v1/agency/contract-templates/{tet.Id}/activate", null))).IsActive);
-        Assert.Equal("30%", await PublicFee());
-        Assert.Equal("Lễ Tết", (await agency.GetFromJsonAsync<ContractTemplateDto>("/api/v1/agency/contract-template"))!.Name);
-        await Read<ContractTemplateDto>(await agency.PostAsync($"/api/v1/agency/contract-templates/{normal.Id}/activate", null));
-        Assert.Equal("0%", await PublicFee());
-        Assert.False((await agency.GetFromJsonAsync<ContractTemplateDto>($"/api/v1/agency/contract-templates/{tet.Id}"))!.IsActive);
-
-        // Nhân bản, trùng tên, xóa.
-        var copy = await Read<ContractTemplateDto>(await agency.PostAsync($"/api/v1/agency/contract-templates/{tet.Id}/duplicate", null));
-        Assert.Equal(("Lễ Tết (bản sao)", false, "Áp dụng dịp Tết"), (copy.Name, copy.IsActive, copy.CancellationNote));
-        Assert.Equal(HttpStatusCode.Conflict, (await agency.PostAsJsonAsync("/api/v1/agency/contract-templates",
-            new ContractTemplateRequest([new CancellationTier(1, 0m)], null, null, Name: "lễ tết"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await agency.DeleteAsync($"/api/v1/agency/contract-templates/{normal.Id}")).StatusCode); // đang áp dụng
-        Assert.Equal(HttpStatusCode.NoContent, (await agency.DeleteAsync($"/api/v1/agency/contract-templates/{copy.Id}")).StatusCode);
-
-        // Agency khác không thấy, không sửa được mẫu của công ty này.
-        var other = await app.Client("agency2@example.test");
-        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/v1/agency/contract-templates/{tet.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync($"/api/v1/agency/contract-templates/{tet.Id}/activate", null)).StatusCode);
-        Assert.Empty((await other.GetFromJsonAsync<List<ContractTemplateSummaryDto>>("/api/v1/agency/contract-templates"))!);
-
-        // Quay về mẫu mặc định TripOps: các mẫu đã lưu vẫn còn để dùng lại.
-        Assert.True((await Read<ContractTemplateDto>(await agency.PostAsync("/api/v1/agency/contract-templates/use-default", null))).IsDefault);
-        Assert.True((await guest.GetFromJsonAsync<PublicTourDto>("/api/v1/tours/1"))!.CancellationPolicy!.IsDefault);
-        Assert.Equal(2, (await agency.GetFromJsonAsync<List<ContractTemplateSummaryDto>>("/api/v1/agency/contract-templates"))!.Count);
-        Assert.All((await agency.GetFromJsonAsync<List<ContractTemplateSummaryDto>>("/api/v1/agency/contract-templates"))!, t => Assert.False(t.IsActive));
+        var (customer, _, booking) = await ApprovedBooking(app, Sample() with { StartDate = DateTime.UtcNow.Date.AddDays(20) });
+        await Read<BookingDto>(await customer.PostAsJsonAsync($"/api/v1/bookings/{booking.Id}/deposit", new BookingDepositRequest(1500000, "DEP-T1", null)));
+        clock.Fixed = clock.Fixed.Value.AddDays(4);
+        var quote = (await customer.GetFromJsonAsync<CancellationQuoteDto>($"/api/v1/bookings/{booking.Id}/cancellation-quote"))!;
+        Assert.Equal(40m, quote.FeePercent);        // còn 16 ngày
+        Assert.Equal(1200000m, quote.Fee);          // 40% × 3.000.000đ
+        Assert.Equal(300000m, quote.RefundAmount);
     }
 }

@@ -111,7 +111,7 @@ export function ImageUploadManager({
                   <button
                     type="button"
                     onClick={handleAddImage}
-                    className="px-6 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors flex items-center gap-2"
+                    className="btn-lift px-6 py-2 bg-[#075985] text-white rounded-lg hover:bg-[#F97316] transition-colors flex items-center gap-2"
                   >
                     <Upload className="w-4 h-4" />
                     Thêm
@@ -232,7 +232,7 @@ export function ImageUploadManager({
                   type="button"
                   onClick={handleSave}
                   disabled={images.length === 0}
-                  className={`flex-1 px-6 py-3 rounded-lg transition-colors font-semibold ${images.length === 0
+                  className={`btn-lift flex-1 px-6 py-3 rounded-lg transition-colors font-semibold ${images.length === 0
                       ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                       : "bg-[#075985] text-white hover:from-blue-700 hover:to-purple-700"
                     }`}

@@ -26,10 +26,12 @@ interface CancellationStatusCardProps {
   cancellation: CancellationRequestDto;
   /** Chỉ khách mới được nhập tài khoản nhận hoàn. */
   onSaveRefundAccount?: (input: RefundAccountInput) => Promise<boolean>;
+  /** Màn hình của khách: chỉ lý do, số tiền hoàn, mã giao dịch. Chỉ hiện phí hủy khi khách thật sự bị trừ phí. */
+  customerView?: boolean;
 }
 
 /** Trạng thái yêu cầu hủy/hoàn tiền của một đơn: số liệu lấy nguyên từ máy chủ. */
-export function CancellationStatusCard({ cancellation: c, onSaveRefundAccount }: CancellationStatusCardProps) {
+export function CancellationStatusCard({ cancellation: c, onSaveRefundAccount, customerView = false }: CancellationStatusCardProps) {
   const pending = c.status === "Pending" || c.status === "Reviewing";
   const needsAccount = pending && !c.hasRefundAccount && c.suggestedRefund > 0;
   const [bankName, setBankName] = useState("");
@@ -67,10 +69,16 @@ export function CancellationStatusCard({ cancellation: c, onSaveRefundAccount }:
     if (ok) setError("");
   };
 
+  const fee = Math.min(c.fee, c.paidAmount);
+  const showBreakdown = !customerView || fee > 0;
+  // Đơn cũ lưu kèm chuyện tiền ứng giữa TripOps và Agency trong lý do: không cho khách thấy.
+  const customerReason = c.reasonDetail?.replace(/\s*\(đã hoàn [\d.,]+\s*đ tiền ứng\)\s*$/i, "").trim()
+    || (REASON_LABELS[c.reason] ?? c.reason);
+
   const tone = pending
     ? "border-amber-300 bg-amber-50"
     : c.status === "Completed"
-      ? "border-emerald-300 bg-emerald-50"
+      ? customerView ? "border-rose-300 bg-rose-50" : "border-emerald-300 bg-emerald-50"
       : "border-gray-300 bg-gray-50";
 
   return (
@@ -78,6 +86,8 @@ export function CancellationStatusCard({ cancellation: c, onSaveRefundAccount }:
       <div className="flex items-center gap-2 font-bold text-sm">
         {pending ? (
           <Clock className="w-4 h-4 text-amber-600" />
+        ) : c.status === "Completed" && customerView ? (
+          <XCircle className="w-4 h-4 text-rose-600" />
         ) : c.status === "Completed" ? (
           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
         ) : (
@@ -89,20 +99,30 @@ export function CancellationStatusCard({ cancellation: c, onSaveRefundAccount }:
             ? "Đã hủy đơn và hoàn tất hoàn tiền"
             : "Yêu cầu hủy đã bị từ chối"}
       </div>
-      <p>
-        {REASON_LABELS[c.reason] ?? c.reason} · gửi lúc {formatVietnamDateTime(c.createdAt)}
-        {c.requestedByRole === "agency" ? " (do công ty lữ hành gửi)" : ""}
-      </p>
-      {c.reasonDetail && <p className="text-gray-600 italic">“{c.reasonDetail}”</p>}
-      <div className="grid grid-cols-3 gap-2 pt-1">
-        <div>
-          <span className="block text-[10px] text-gray-500">Đã thanh toán</span>
-          <strong>{formatVND(c.paidAmount)}</strong>
-        </div>
-        <div>
-          <span className="block text-[10px] text-gray-500">Phí hủy ({c.feePercent}%)</span>
-          <strong>{formatVND(Math.min(c.fee, c.paidAmount))}</strong>
-        </div>
+      {customerView ? (
+        <p>Lý do: {customerReason}</p>
+      ) : (
+        <>
+          <p>
+            {REASON_LABELS[c.reason] ?? c.reason} · gửi lúc {formatVietnamDateTime(c.createdAt)}
+            {c.requestedByRole === "agency" ? " (do công ty lữ hành gửi)" : ""}
+          </p>
+          {c.reasonDetail && <p className="text-gray-600 italic">“{c.reasonDetail}”</p>}
+        </>
+      )}
+      <div className={`grid gap-2 pt-1 ${showBreakdown ? "grid-cols-3" : "grid-cols-1"}`}>
+        {showBreakdown && (
+          <>
+            <div>
+              <span className="block text-[10px] text-gray-500">Đã thanh toán</span>
+              <strong>{formatVND(c.paidAmount)}</strong>
+            </div>
+            <div>
+              <span className="block text-[10px] text-gray-500">Phí hủy ({c.feePercent}%)</span>
+              <strong>{formatVND(fee)}</strong>
+            </div>
+          </>
+        )}
         <div>
           <span className="block text-[10px] text-gray-500">{c.status === "Completed" ? "Đã hoàn" : "Dự kiến hoàn"}</span>
           <strong className="text-emerald-700">{formatVND(c.approvedRefundAmount ?? c.suggestedRefund)}</strong>
@@ -115,7 +135,7 @@ export function CancellationStatusCard({ cancellation: c, onSaveRefundAccount }:
           {c.completedAt ? ` · ${formatVietnamDateTime(c.completedAt)}` : ""}
         </p>
       )}
-      {c.adminNote && <p>Ghi chú của Admin: {c.adminNote}</p>}
+      {!customerView && c.adminNote && <p>Ghi chú của Admin: {c.adminNote}</p>}
       {c.status === "Rejected" && c.rejectionReason && <p>Lý do từ chối: {c.rejectionReason}</p>}
 
       {needsAccount && (

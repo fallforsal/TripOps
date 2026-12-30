@@ -21,4 +21,10 @@ public string? BankAccountNumber { get; set; }
 public string? BankAccountHolder { get; set; }
 /// <summary>Lần đổi tài khoản nhận gần nhất (UTC). Vừa đổi trong 24 giờ thì không chuyển tự động.</summary>
 public DateTime? BankAccountUpdatedAt { get; set; }
+/// <summary>Mức ký quỹ mặc định của Agency mới đăng ký (Admin chỉnh riêng từng Agency).</summary>
+public const decimal DefaultAgencyDeposit = 5_000_000m;
+/// <summary>Mức ký quỹ Agency phải duy trì (Admin đặt). Agency mới đăng ký: 5.000.000đ; Agency có từ trước và nhà cung cấp: 0.</summary>
+public decimal DepositRequired { get; set; }
+/// <summary>Số dư ký quỹ hiện có (tính lại mỗi khi sổ ký quỹ thay đổi).</summary>
+public decimal DepositBalance { get; set; }
 }

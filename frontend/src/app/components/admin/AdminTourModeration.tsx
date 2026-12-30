@@ -19,7 +19,6 @@ import {
   ShieldAlert,
   ArrowRight,
   Info,
-  DollarSign,
   Layers,
 } from "lucide-react";
 import { Button } from "@/app/components/ui/button";

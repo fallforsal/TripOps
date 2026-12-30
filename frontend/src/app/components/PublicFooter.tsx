@@ -42,8 +42,8 @@ export function PublicFooter() {
                 </a>
               </li>
               <li>
-                <a href="#tours" className="hover:text-white transition-colors">
-                  Thiết kế tour riêng
+                <a href="#/ai-design" className="hover:text-white transition-colors">
+                  Thiết kế tour với AI
                 </a>
               </li>
             </ul>

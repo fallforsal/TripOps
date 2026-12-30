@@ -52,7 +52,7 @@ public sealed partial class BookingFlowTests
                 await db.SaveChangesAsync();
             }
 
-        // Còn 16 ngày, quá 72 giờ → phí 25% × 3.000.000đ = 750.000đ; đã trả 1.500.000đ → hoàn khách 750.000đ.
+        // Còn 16 ngày, quá 72 giờ → phí 40% × 3.000.000đ = 1.200.000đ; đã trả 1.500.000đ → hoàn khách 300.000đ.
         clock.Fixed = clock.Fixed.Value.AddDays(4);
         await Read<BookingDto>(await customer.PostAsJsonAsync($"/api/v1/bookings/{booking.Id}/cancellation-requests", CancelWithBank()));
         var admin = await app.Client("admin1@example.test");
@@ -60,13 +60,13 @@ public sealed partial class BookingFlowTests
         Assert.DoesNotContain((await admin.GetFromJsonAsync<List<SettlementDto>>("/api/v1/admin/settlements"))!, s => s.BookingId == booking.Id);
 
         var refund = Assert.Single((await admin.GetFromJsonAsync<List<AdminRefundDto>>("/api/v1/admin/refunds?status=Pending"))!);
-        await Read<AdminRefundDto>(await admin.PostAsJsonAsync($"/api/v1/admin/refunds/{refund.Id}/approve", new RefundApprovalRequest(750000, "FT-CS-1", null)));
+        await Read<AdminRefundDto>(await admin.PostAsJsonAsync($"/api/v1/admin/refunds/{refund.Id}/approve", new RefundApprovalRequest(300000, "FT-CS-1", null)));
 
         var rows = (await admin.GetFromJsonAsync<List<SettlementDto>>("/api/v1/admin/settlements"))!.Where(s => s.BookingId == booking.Id).ToList();
         Assert.All(rows, s =>
         {
             Assert.True(s.FromCancellation);
-            Assert.Equal(750000m, s.CancellationFeeRetained);
+            Assert.Equal(1200000m, s.CancellationFeeRetained);
             Assert.Equal("Ready", s.Status);
             Assert.Equal(10m, s.FeePercent);
             Assert.Empty(s.PayoutBlockers);
@@ -76,15 +76,15 @@ public sealed partial class BookingFlowTests
         {
             var lead = rows.Single(s => s.IsHost);
             var partner = rows.Single(s => !s.IsHost);
-            Assert.Equal((500000m, 50000m, 450000m), (lead.GrossAmount, lead.PlatformFee, lead.NetPayout));       // 2/3 phí hủy
-            Assert.Equal((250000m, 25000m, 225000m), (partner.GrossAmount, partner.PlatformFee, partner.NetPayout)); // 1/3 phí hủy
+            Assert.Equal((800000m, 80000m, 720000m), (lead.GrossAmount, lead.PlatformFee, lead.NetPayout));       // 2/3 phí hủy
+            Assert.Equal((400000m, 40000m, 360000m), (partner.GrossAmount, partner.PlatformFee, partner.NetPayout)); // 1/3 phí hủy
             var partnerView = (await (await app.Client("agency2@example.test")).GetFromJsonAsync<List<SettlementDto>>("/api/v1/agency/settlements"))!;
-            Assert.Equal(225000m, partnerView.Single(s => s.BookingId == booking.Id).NetPayout);
+            Assert.Equal(360000m, partnerView.Single(s => s.BookingId == booking.Id).NetPayout);
         }
         else
         {
             var only = Assert.Single(rows);
-            Assert.Equal((750000m, 75000m, 675000m), (only.GrossAmount, only.PlatformFee, only.NetPayout));
+            Assert.Equal((1200000m, 120000m, 1080000m), (only.GrossAmount, only.PlatformFee, only.NetPayout));
         }
         using var check = app.Services.CreateScope();
         Assert.True(await check.ServiceProvider.GetRequiredService<TripOpsDbContext>().WorkflowNotifications

@@ -8,9 +8,9 @@ namespace TripOps.Tests;
 
 public sealed partial class TourFlowTests
 {
-    private static async Task<BookingDto> FinancialAlliance(HttpClient customer,HttpClient lead,HttpClient partner)
+    private static async Task<BookingDto> FinancialAlliance(App app,HttpClient customer,HttpClient lead,HttpClient partner)
     {
-        var request=await DesignRequest(customer);await Receive(lead,request.Id);
+        var request=await DesignRequest(app);
         var root=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var initial=await Read<TourDto>(await lead.PutAsJsonAsync(root+"/tour",new SaveDesignTourInput(null,Complete(),true)));
         await Read<DesignCoHostDto[]>(await lead.PostAsJsonAsync(root+"/co-hosts",new InviteDesignCoHost("other","Partner stage")));
@@ -30,7 +30,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var b=await FinancialAlliance(customer,lead,partner);var root=$"/api/v1/agency/bookings/{b.Id}";
+        var b=await FinancialAlliance(app,customer,lead,partner);var root=$"/api/v1/agency/bookings/{b.Id}";
         b=await Read<BookingDto>(await lead.PostAsJsonAsync(root+"/decision",new BookingDecisionRequest("approve",null)));
         var baseTotal=b.TotalAmount;var leadAmount=b.BookingAgencies!.Single(a=>a.IsHost).FinalAmount;
         var partnerAmount=b.BookingAgencies!.Single(a=>!a.IsHost).FinalAmount;var url=$"/api/v1/bookings/{b.Id}/financial-changes";
@@ -46,6 +46,11 @@ public sealed partial class TourFlowTests
         Assert.Equal(HttpStatusCode.Forbidden,(await partner.PostAsJsonAsync(url+$"/{pending.Id}/decision",new FinancialChangeDecision("approve",partnerAmount))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,(await partner.PostAsJsonAsync(url,proposal with{AgencyId="agency",RequestId=Guid.NewGuid()})).StatusCode);
         b=await Read<BookingDto>(await lead.PostAsJsonAsync(url+$"/{pending.Id}/decision",new FinancialChangeDecision("approve",baseTotal)));
+        // Chủ trì duyệt xong vẫn chưa cộng tiền; khách đồng ý mới cộng.
+        Assert.Equal(baseTotal,b.TotalAmount);Assert.DoesNotContain(b.PaymentSchedule!,p=>p.Stage=="surcharge");
+        Assert.Equal("AwaitingCustomer",Assert.Single(await Read<FinancialChangeDto[]>(await customer.GetAsync(url))).Status);
+        await SurchargeConsent.Agree(customer,b.Id);
+        b=await Read<BookingDto>(await lead.GetAsync(root));
         Assert.Equal(baseTotal+100000,b.TotalAmount);Assert.Equal(baseTotal,b.BaseTourAmount);Assert.Equal("Confirmed",b.Status);
         Assert.Equal(leadAmount,b.BookingAgencies!.Single(a=>a.IsHost).FinalAmount);
         Assert.Equal(partnerAmount+100000,b.BookingAgencies!.Single(a=>!a.IsHost).FinalAmount);
@@ -66,7 +71,7 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");using var admin=await app.Login("admin");
-        var b=await FinancialAlliance(customer,lead,partner);var root=$"/api/v1/agency/bookings/{b.Id}";
+        var b=await FinancialAlliance(app,customer,lead,partner);var root=$"/api/v1/agency/bookings/{b.Id}";
         b=await Read<BookingDto>(await lead.PostAsJsonAsync(root+"/decision",new BookingDecisionRequest("approve",null)));
         var original=b.TotalAmount;var contract=b.Contract!.Id;
         await app.Inspect(async db=>{(await db.BookingContracts.SingleAsync(c=>c.Id==contract)).Status="Verified";await db.SaveChangesAsync();});
@@ -104,20 +109,20 @@ public sealed partial class TourFlowTests
     {
         await using var app=new App();await app.Initialize();
         using var customer=await app.Login("customer");using var lead=await app.Login("agency");using var partner=await app.Login("other");
-        var b=await FinancialAlliance(customer,lead,partner);var root=$"/api/v1/agency/bookings/{b.Id}";
+        var b=await FinancialAlliance(app,customer,lead,partner);var root=$"/api/v1/agency/bookings/{b.Id}";
         b=await Read<BookingDto>(await lead.PostAsJsonAsync(root+"/decision",new BookingDecisionRequest("approve",null)));
         var baseAmount=b.TotalAmount;
         await app.Inspect(async db=>{(await db.BookingContracts.SingleAsync(c=>c.Id==b.Contract!.Id)).Status="Verified";await db.SaveChangesAsync();});
-        b=await Read<BookingDto>(await lead.PostAsJsonAsync(root+"/surcharges",new BookingSurchargeInput(baseAmount,"Phụ thu chặng B độc lập",b.TotalAmount,Guid.NewGuid(),"other")));
+        b=await SurchargeConsent.Charge(lead,customer,b.Id,new BookingSurchargeInput(baseAmount,"Phụ thu chặng B độc lập",b.TotalAmount,Guid.NewGuid(),"other"));
         var fee=Assert.Single(b.PaymentSchedule!,p=>p.Stage=="surcharge");
         await Read<BookingDto>(await customer.PostAsJsonAsync($"/api/v1/bookings/{b.Id}/deposit",new BookingDepositRequest(fee.Outstanding,"fee-before-deposit",null,fee.Id)));
         b=await Read<BookingDto>(await lead.GetAsync(root));
         var url=$"/api/v1/bookings/{b.Id}/financial-changes";
-        var proposal=Assert.Single(await Read<FinancialChangeDto[]>(await partner.PostAsJsonAsync(url,new FinancialChangeInput(-baseAmount-100000,"Giảm giá gồm phí bổ sung chặng B",b.BookingAgencies!.Single(a=>!a.IsHost).FinalAmount,Guid.NewGuid()))));
+        var proposal=Assert.Single(await Read<FinancialChangeDto[]>(await partner.PostAsJsonAsync(url,new FinancialChangeInput(-baseAmount-100000,"Giảm giá gồm phí bổ sung chặng B",b.BookingAgencies!.Single(a=>!a.IsHost).FinalAmount,Guid.NewGuid()))),x=>x.Status=="Pending");
         b=await Read<BookingDto>(await lead.PostAsJsonAsync(url+$"/{proposal.Id}/decision",new FinancialChangeDecision("approve",b.TotalAmount)));
         Assert.Equal(baseAmount-100000,b.TotalAmount);
         Assert.Equal(0,b.PaymentSchedule!.Sum(p=>p.Outstanding));
-        Assert.Equal(100000,Assert.Single(await Read<FinancialChangeDto[]>(await customer.GetAsync(url))).RefundAmount);
+        Assert.Equal(100000,Assert.Single(await Read<FinancialChangeDto[]>(await customer.GetAsync(url)),x=>x.Amount<0).RefundAmount);
         Assert.Equal(b.TotalAmount,b.BookingAgencies!.Sum(a=>a.FinalAmount));
     }
 }

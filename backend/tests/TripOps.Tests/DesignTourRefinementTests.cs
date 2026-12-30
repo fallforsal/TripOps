@@ -28,7 +28,7 @@ public sealed partial class TourFlowTests
         await using var app = new App(); await app.Initialize();
         using var customer = await app.Login("customer"); using var agency = await app.Login("agency");
         var source = await Create(agency);
-        var request = await DesignRequest(customer); await Receive(agency, request.Id);
+        var request = await DesignRequest(app);
         var clone = await Read<TourDto>(await agency.PostAsJsonAsync($"/api/v1/agency/tour-design-requests/{request.Id}/clone", new DesignCloneInput(source.Id)), HttpStatusCode.Created);
         var day = clone.Configuration.Timelines![0];
         Assert.Equal("Restaurant", Assert.Single(day.Meals!).RestaurantName);
@@ -45,7 +45,7 @@ public sealed partial class TourFlowTests
     {
         await using var app = new App(); await app.Initialize();
         using var customer = await app.Login("customer"); using var agency = await app.Login("agency"); using var other = await app.Login("other");
-        var request = await DesignRequest(customer); await Receive(agency, request.Id);
+        var request = await DesignRequest(app);
         var url = $"/api/v1/agency/tour-design-requests/{request.Id}";
         var first = await Read<TourDto>(await agency.PutAsJsonAsync(url+"/tour", new SaveDesignTourInput(null, Complete("Plan one"))));
         Assert.Equal(1, first.Version);
@@ -77,7 +77,7 @@ public sealed partial class TourFlowTests
     public async Task Design_incomplete_version_can_be_saved_but_cannot_be_shared()
     {
         await using var app=new App();await app.Initialize();using var customer=await app.Login("customer");using var agency=await app.Login("agency");
-        var request=await DesignRequest(customer);await Receive(agency,request.Id);
+        var request=await DesignRequest(app);
         var url=$"/api/v1/agency/tour-design-requests/{request.Id}";
         var draft=await Read<TourDto>(await agency.PutAsJsonAsync(url+"/tour",new SaveDesignTourInput(null,new TourConfiguration("Incomplete"))));
         Assert.Equal(1,draft.Version);
@@ -93,7 +93,7 @@ public sealed partial class TourFlowTests
     {
         await using var app = new App(); await app.Initialize();
         using var customer = await app.Login("customer"); using var agency = await app.Login("agency");
-        var request = await DesignRequest(customer); await Receive(agency, request.Id);
+        var request = await DesignRequest(app);
         var config = Complete() with { Timelines = [new(1, "Arrival", Accommodations: [
             new("Private hotel", "Da Lat", SupplierSource: "AGENCY_SUPPLIER", Supplier:
                 new(Address: "18 Tran Phu, Da Lat", Area: "Lam Dong", ContactName: "Internal contact", ContactPhone: "0900000000", ReferencePrice: 700000))
